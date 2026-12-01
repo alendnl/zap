@@ -167,17 +167,22 @@ export default function DedicatedContestPage({ params }: PageProps) {
     );
   }
 
-  // Error / Not Found state
-  if (contestError || !contest) {
+  // Error / Not Found / Draft state
+  if (contestError || !contest || contest.status === "DRAFT") {
+    const isDraft = contest?.status === "DRAFT";
     return (
       <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b0f17] flex flex-col items-center justify-center p-4">
         <div className="bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-3xl max-w-md w-full p-8 text-center shadow-xl space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
             <AlertTriangle className="w-6 h-6" />
           </div>
-          <h2 className="text-lg font-bold text-[#0f172a] dark:text-white">Contest Not Found</h2>
+          <h2 className="text-lg font-bold text-[#0f172a] dark:text-white">
+            {isDraft ? "Contest Not Published Yet" : "Contest Not Found"}
+          </h2>
           <p className="text-xs text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
-            {contestError || `We couldn't find an assessment matching "${slug}". It may have been unpublished or removed.`}
+            {isDraft
+              ? `The assessment "${contest.title}" is currently in draft mode and is not open to participants.`
+              : contestError || `We couldn't find an assessment matching "${slug}". It may have been unpublished or removed.`}
           </p>
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
             <Link
@@ -246,7 +251,13 @@ export default function DedicatedContestPage({ params }: PageProps) {
         {/* Contest Header Card */}
         <div className="bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold font-mono uppercase tracking-wide">
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-bold font-mono uppercase tracking-wide ${
+                contest.status === "ARCHIVED"
+                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              }`}
+            >
               {contest.status} Assessment
             </span>
             <span className="px-3 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-bold font-mono">
@@ -322,6 +333,18 @@ export default function DedicatedContestPage({ params }: PageProps) {
               <li>Your progress and code drafts are synchronized automatically.</li>
             </ul>
           </div>
+
+          {contest.status === "ARCHIVED" && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">This assessment has been archived.</p>
+                <p className="opacity-90 mt-0.5">
+                  New attempts are closed. If you previously submitted this assessment, you can still open your completed scorecard.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Student Profile Gate or Start Action */}
           {!student ? (

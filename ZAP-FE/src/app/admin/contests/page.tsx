@@ -40,12 +40,19 @@ import { AdminHeader } from "@/components/AdminHeader";
 import type { Student } from "@/types/auth";
 import type {
   Contest,
+  ContestStatus,
   ContestSummary,
   ContestFormData,
   SelectionMode,
   MCQRandomRule,
   CodingRandomRule,
 } from "@/types/contest";
+
+const CONTEST_STATUS_BADGE: Record<ContestStatus, string> = {
+  PUBLISHED: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+  DRAFT: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20",
+  ARCHIVED: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+};
 import type { MCQQuestionSummary } from "@/types/mcq";
 import type { QuestionSummary } from "@/types/question";
 
@@ -117,6 +124,7 @@ export default function AdminContestsPage() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
@@ -376,13 +384,29 @@ export default function AdminContestsPage() {
       };
 
       await contestApi.create(payload);
-      setSuccessNotice(`Contest "${formData.title}" created and published successfully!`);
+      setSuccessNotice(`Contest "${formData.title}" created (${formData.status}) successfully!`);
       setActiveTab("directory");
       void loadContests();
     } catch (err: any) {
       setErrorNotice(err.message || "Failed to create contest.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Update contest status (DRAFT / PUBLISHED / ARCHIVED)
+  const handleStatusChange = async (id: string, title: string, newStatus: ContestStatus) => {
+    setErrorNotice(null);
+    setSuccessNotice(null);
+    setUpdatingStatusId(id);
+    try {
+      await contestApi.update(id, { status: newStatus });
+      setSuccessNotice(`Contest "${title}" state updated to ${newStatus}.`);
+      void loadContests();
+    } catch (err: any) {
+      setErrorNotice(err.message || "Failed to update contest state.");
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -538,10 +562,28 @@ export default function AdminContestsPage() {
         {/* TAB 1: CONTESTS DIRECTORY */}
         {activeTab === "directory" && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-xs font-semibold text-[#64748b] dark:text-[#94a3b8] uppercase font-mono">
-                Active Contests ({contests.length})
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-semibold text-[#64748b] dark:text-[#94a3b8] uppercase font-mono">
+                  Contests ({contests.length})
+                </span>
+                <div className="flex items-center gap-1 bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] p-1 rounded-xl">
+                  {(["ALL", "PUBLISHED", "DRAFT", "ARCHIVED"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setContestFilter(st)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        contestFilter === st
+                          ? "bg-purple-600 text-white shadow-xs"
+                          : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                      }`}
+                    >
+                      {st === "ALL" ? "All" : st.charAt(0) + st.slice(1).toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={loadContests}
@@ -575,7 +617,11 @@ export default function AdminContestsPage() {
                   >
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold font-mono">
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono ${
+                            CONTEST_STATUS_BADGE[c.status] || CONTEST_STATUS_BADGE.PUBLISHED
+                          }`}
+                        >
                           {c.status}
                         </span>
                         <span className="text-[10px] font-mono text-[#64748b] dark:text-[#94a3b8]">
@@ -620,7 +666,18 @@ export default function AdminContestsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <select
+                        aria-label={`Change state for ${c.title}`}
+                        value={c.status}
+                        disabled={updatingStatusId === c.id}
+                        onChange={(e) => handleStatusChange(c.id, c.title, e.target.value as ContestStatus)}
+                        className="px-2.5 py-1.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] text-xs font-semibold text-[#0f172a] dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500 cursor-pointer disabled:opacity-50"
+                      >
+                        <option value="PUBLISHED">Published</option>
+                        <option value="DRAFT">Draft</option>
+                        <option value="ARCHIVED">Archived</option>
+                      </select>
                       <Link
                         href={`/admin/contests/analytics?contest=${c.slug}`}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 text-xs font-semibold text-purple-700 dark:text-purple-300 hover:bg-purple-500/20 cursor-pointer"
@@ -753,6 +810,21 @@ export default function AdminContestsPage() {
                     onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value) || 60 })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] text-xs font-mono text-[#0f172a] dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#0f172a] dark:text-white">
+                    Contest State <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formData.status}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value as ContestStatus })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] text-xs font-semibold text-[#0f172a] dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500 cursor-pointer"
+                  >
+                    <option value="PUBLISHED">Published (Visible to students)</option>
+                    <option value="DRAFT">Draft (Hidden from students)</option>
+                    <option value="ARCHIVED">Archived (Closed for attempts)</option>
+                  </select>
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">

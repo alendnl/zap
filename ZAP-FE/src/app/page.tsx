@@ -214,7 +214,7 @@ export default function Home() {
       if (contestParam) {
         setActiveTab("contest");
         void contestApi.get(contestParam).then((c) => {
-          if (c) {
+          if (c && c.status === "PUBLISHED") {
             setActiveContestOverview({
               id: c.id,
               title: c.title,

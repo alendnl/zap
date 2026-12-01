@@ -173,9 +173,10 @@ class ContestService:
             if len(self._memory_contests) == 0:
                 self.seed_sample_contest(force=False)
 
+        normalized_status = status.strip().upper() if status else None
         query = {}
-        if status and status != "ALL":
-            query["status"] = status
+        if normalized_status and normalized_status != "ALL":
+            query["status"] = normalized_status
 
         results = []
         if coll is not None:
@@ -186,7 +187,7 @@ class ContestService:
                 results.append(doc)
         else:
             for doc in self._memory_contests.values():
-                if status and status != "ALL" and doc.get("status") != status:
+                if normalized_status and normalized_status != "ALL" and str(doc.get("status", "")).upper() != normalized_status:
                     continue
                 clean = dict(doc)
                 clean["id"] = str(clean.get("id") or clean.get("_id"))
@@ -298,7 +299,7 @@ class ContestService:
         if not existing:
             return None
 
-        update_data = {k: v for k, v in payload.model_dump(exclude_unset=True).items() if v is not None}
+        update_data = {k: v for k, v in payload.model_dump(mode="json", exclude_unset=True).items() if v is not None}
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()
 
         coll = self._get_contests_coll()
@@ -539,6 +540,8 @@ class ContestService:
         contest = self.get_contest(contest_id_or_slug)
         if not contest:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
+        if contest.status == ContestStatus.DRAFT:
+            raise PermissionError("This contest is currently in draft mode and is not available.")
 
         coll = self._get_submissions_coll()
         now = datetime.now(timezone.utc).isoformat()
@@ -604,6 +607,9 @@ class ContestService:
                     timeSpentSeconds=clean_sub.get("timeSpentSeconds", (contest.durationMinutes or 90) * 60),
                 )
 
+            if contest.status == ContestStatus.ARCHIVED:
+                raise PermissionError("This contest has been archived and is no longer accepting attempts.")
+
             # Resuming IN_PROGRESS session
             return ContestStartResponse(
                 contest=contest,
@@ -619,6 +625,9 @@ class ContestService:
                 proctoring=existing_doc.get("proctoring"),
                 timeSpentSeconds=existing_doc.get("timeSpentSeconds", 0),
             )
+
+        if contest.status == ContestStatus.ARCHIVED:
+            raise PermissionError("This contest has been archived and is no longer accepting attempts.")
 
         # First-time candidate entry: resolve questions and initialize session
         resolved_mcqs = []
@@ -820,6 +829,10 @@ class ContestService:
         contest = self.get_contest(contest_id_or_slug)
         if not contest:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
+        if contest.status == ContestStatus.DRAFT:
+            raise PermissionError("This contest is currently in draft mode and cannot be synced.")
+        if contest.status == ContestStatus.ARCHIVED:
+            raise PermissionError("This contest has been archived and is no longer accepting updates.")
 
         coll = self._get_submissions_coll()
         now = datetime.now(timezone.utc).isoformat()
@@ -1169,6 +1182,8 @@ class ContestService:
         contest = self.get_contest(contest_id_or_slug)
         if not contest:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
+        if contest.status == ContestStatus.DRAFT:
+            raise PermissionError("This contest is currently in draft mode and cannot be submitted.")
 
         coll = self._get_submissions_coll()
         id_conditions = [{"studentId": submit_data.studentId}]
@@ -1196,6 +1211,9 @@ class ContestService:
             clean = dict(existing_doc)
             clean.pop("_id", None)
             return ContestSubmitResponse(**clean)
+
+        if contest.status == ContestStatus.ARCHIVED and not existing_doc:
+            raise PermissionError("This contest has been archived and is no longer accepting submissions.")
 
         # Detect timeout and auto-submit flag
         is_timeout = self._is_session_expired(contest, existing_doc) if existing_doc else False

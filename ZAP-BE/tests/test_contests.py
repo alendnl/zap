@@ -934,5 +934,120 @@ def test_admin_submissions_and_analytics_auto_finalizes_expired_candidates():
     assert cand.get("isAutoSubmitted") is True
 
 
+def test_contest_lifecycle_states_draft_published_archived():
+    """Verifies admin can create/transition contests between DRAFT, PUBLISHED, and ARCHIVED,
+    and student access/listing reflects the current state."""
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+
+    # 1. Admin creates a DRAFT contest
+    create_res = client.post(
+        "/api/v1/contests",
+        headers=admin_headers,
+        json={
+            "title": "Lifecycle State Test Contest",
+            "slug": "lifecycle-state-test-contest",
+            "description": "Testing DRAFT -> PUBLISHED -> ARCHIVED transitions",
+            "durationMinutes": 30,
+            "hasMcq": True,
+            "hasCoding": False,
+            "mcqConfig": {
+                "enabled": True,
+                "mode": "RANDOM",
+                "randomRules": [{"category": "DSA", "difficulty": "ALL", "count": 2}],
+                "totalQuestions": 2,
+                "pointsPerQuestion": 1,
+            },
+            "status": "DRAFT",
+            "totalPoints": 2,
+        },
+    )
+    assert create_res.status_code == 201
+    contest_id = create_res.json()["id"]
+    assert create_res.json()["status"] == "DRAFT"
+
+    # 2. Listed under DRAFT, excluded from PUBLISHED
+    draft_list = client.get("/api/v1/contests?status=DRAFT").json()
+    assert any(c["id"] == contest_id for c in draft_list)
+    pub_list = client.get("/api/v1/contests?status=PUBLISHED").json()
+    assert not any(c["id"] == contest_id for c in pub_list)
+
+    # 3. Student cannot start, sync, or submit a DRAFT contest
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-draft-1"
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/sync",
+        json={"studentId": "cand-draft-1", "timeSpentSeconds": 10},
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/submit",
+        json={"studentId": "cand-draft-1", "mcqAnswers": {}},
+    ).status_code == 403
+
+    # 4. Admin transitions state to PUBLISHED
+    pub_res = client.put(
+        f"/api/v1/contests/{contest_id}",
+        headers=admin_headers,
+        json={"status": "PUBLISHED"},
+    )
+    assert pub_res.status_code == 200
+    assert pub_res.json()["status"] == "PUBLISHED"
+
+    pub_list_after = client.get("/api/v1/contests?status=PUBLISHED").json()
+    assert any(c["id"] == contest_id for c in pub_list_after)
+
+    # 5. Student A starts & submits; Student B starts (stays IN_PROGRESS)
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted"
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/submit",
+        json={"studentId": "cand-pub-submitted", "mcqAnswers": {}},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog"
+    ).status_code == 200
+
+    # 6. Admin transitions state to ARCHIVED
+    arch_res = client.put(
+        f"/api/v1/contests/{contest_id}",
+        headers=admin_headers,
+        json={"status": "ARCHIVED"},
+    )
+    assert arch_res.status_code == 200
+    assert arch_res.json()["status"] == "ARCHIVED"
+
+    arch_list = client.get("/api/v1/contests?status=ARCHIVED").json()
+    assert any(c["id"] == contest_id for c in arch_list)
+    pub_list_final = client.get("/api/v1/contests?status=PUBLISHED").json()
+    assert not any(c["id"] == contest_id for c in pub_list_final)
+
+    # 7. New student and unsubmitted student are blocked; already-submitted student can view results
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-arch-new"
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog"
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/sync",
+        json={"studentId": "cand-pub-inprog", "timeSpentSeconds": 20},
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/contests/{contest_id}/submit",
+        json={"studentId": "cand-arch-new", "mcqAnswers": {}},
+    ).status_code == 403
+
+    view_res = client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted"
+    )
+    assert view_res.status_code == 200
+    assert view_res.json()["alreadySubmitted"] is True
+
+    # Cleanup
+    assert client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers).status_code == 204
+
+
+
 
 
