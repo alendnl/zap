@@ -352,6 +352,42 @@ if __name__ == "__main__":
                 except Exception:
                     pass
 
+        # equalizeCustomerFrequencies (n, k, customers)
+        if not parsed_args and (getattr(target_fn, "__name__", "") == "equalizeCustomerFrequencies" or (len(params) == 3 and any(p.name == "customers" for p in params))):
+            tokens = raw_stdin.split()
+            if len(tokens) >= 2:
+                try:
+                    n_val = int(tokens[0])
+                    k_val = int(tokens[1])
+                    customers = tokens[2:2 + n_val]
+                    parsed_args = [n_val, k_val, customers]
+                except Exception:
+                    pass
+
+        # countSingleRevisionPairs (n, codes)
+        if not parsed_args and (getattr(target_fn, "__name__", "") == "countSingleRevisionPairs" or (len(params) == 2 and any(p.name == "codes" for p in params))):
+            tokens = raw_stdin.split()
+            if tokens:
+                try:
+                    n_val = int(tokens[0])
+                    codes = tokens[1:1 + n_val]
+                    parsed_args = [n_val, codes]
+                except Exception:
+                    pass
+
+        # countReconciledIntervals (n, a, b, c)
+        if not parsed_args and (getattr(target_fn, "__name__", "") == "countReconciledIntervals" or (len(params) == 4 and [p.name for p in params] == ["n", "a", "b", "c"])):
+            tokens = raw_stdin.split()
+            if tokens:
+                try:
+                    n_val = int(tokens[0])
+                    a_vals = [int(x) for x in tokens[1:1 + n_val]]
+                    b_vals = [int(x) for x in tokens[1 + n_val:1 + 2 * n_val]]
+                    c_vals = [int(x) for x in tokens[1 + 2 * n_val:1 + 3 * n_val]]
+                    parsed_args = [n_val, a_vals, b_vals, c_vals]
+                except Exception:
+                    pass
+
         # dynamicRiskAssessment (n, q, riskScores, connections, operations)
         if not parsed_args and (getattr(target_fn, "__name__", "") == "dynamicRiskAssessment" or (len(params) == 5 and any(p.name in ("riskScores", "connections") for p in params))):
             tokens = raw_stdin.split()
@@ -586,6 +622,7 @@ def _prepare_node_harness(source: str) -> str:
     }
 
     if (!targetFn) return;
+    const targetFnName = (targetFn.name || '').replace(/^bound\\s+/, '');
 
     if (targetFn.length === 0) {
         try {
@@ -704,6 +741,39 @@ def _prepare_node_harness(source: str) -> str:
                 const sigs = lines.slice(1, 1 + nVal);
                 const ops = lines.slice(1 + nVal, 1 + nVal + qVal);
                 args = [nVal, qVal, sigs, ops];
+            } catch (_) {}
+        }
+    }
+    if (args.length === 0 && targetFnName === 'equalizeCustomerFrequencies') {
+        const tokens = raw.trim().split(/\\s+/);
+        if (tokens.length >= 2) {
+            try {
+                const nVal = parseInt(tokens[0], 10);
+                const kVal = parseInt(tokens[1], 10);
+                const customers = tokens.slice(2, 2 + nVal);
+                args = [nVal, kVal, customers];
+            } catch (_) {}
+        }
+    }
+    if (args.length === 0 && targetFnName === 'countSingleRevisionPairs') {
+        const tokens = raw.trim().split(/\\s+/);
+        if (tokens.length >= 1) {
+            try {
+                const nVal = parseInt(tokens[0], 10);
+                const codes = tokens.slice(1, 1 + nVal);
+                args = [nVal, codes];
+            } catch (_) {}
+        }
+    }
+    if (args.length === 0 && targetFnName === 'countReconciledIntervals') {
+        const tokens = raw.trim().split(/\\s+/);
+        if (tokens.length >= 1) {
+            try {
+                const nVal = parseInt(tokens[0], 10);
+                const aVals = tokens.slice(1, 1 + nVal).map(x => parseInt(x, 10));
+                const bVals = tokens.slice(1 + nVal, 1 + 2 * nVal).map(x => parseInt(x, 10));
+                const cVals = tokens.slice(1 + 2 * nVal, 1 + 3 * nVal).map(x => parseInt(x, 10));
+                args = [nVal, aVals, bVals, cVals];
             } catch (_) {}
         }
     }
@@ -1242,6 +1312,47 @@ int main() {
         for (size_t i = 0; i < res.size(); i++) {
             std::cout << res[i] << "\n";
         }
+    }
+    return 0;
+}
+"""
+    elif re.search(r'\bequalizeCustomerFrequencies\s*\(', source):
+        driver += r"""
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+    int n, k;
+    if (std::cin >> n >> k) {
+        std::vector<std::string> customers(n);
+        for (int i = 0; i < n; i++) std::cin >> customers[i];
+        sol.equalizeCustomerFrequencies(n, k, customers);
+    }
+    return 0;
+}
+"""
+    elif re.search(r'\bcountSingleRevisionPairs\s*\(', source):
+        driver += r"""
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+    int n;
+    if (std::cin >> n) {
+        std::vector<std::string> codes(n);
+        for (int i = 0; i < n; i++) std::cin >> codes[i];
+        sol.countSingleRevisionPairs(n, codes);
+    }
+    return 0;
+}
+"""
+    elif re.search(r'\bcountReconciledIntervals\s*\(', source):
+        driver += r"""
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+    int n;
+    if (std::cin >> n) {
+        std::vector<long long> a(n), b(n), c(n);
+        for (int i = 0; i < n; i++) std::cin >> a[i];
+        for (int i = 0; i < n; i++) std::cin >> b[i];
+        for (int i = 0; i < n; i++) std::cin >> c[i];
+        sol.countReconciledIntervals(n, a, b, c);
     }
     return 0;
 }
@@ -1916,6 +2027,56 @@ int main() {
     return 0;
 }
 """
+    elif re.search(r'\bequalizeCustomerFrequencies\s*\(', source):
+        driver += r"""
+    int n, k;
+    if (scanf("%d %d", &n, &k) == 2) {
+        char** customers = (char**)malloc(n * sizeof(char*));
+        for (int i = 0; i < n; i++) {
+            customers[i] = (char*)malloc(64 * sizeof(char));
+            scanf("%63s", customers[i]);
+        }
+        equalizeCustomerFrequencies(n, k, customers);
+        for (int i = 0; i < n; i++) free(customers[i]);
+        free(customers);
+    }
+    return 0;
+}
+"""
+    elif re.search(r'\bcountSingleRevisionPairs\s*\(', source):
+        driver += r"""
+    int n;
+    if (scanf("%d", &n) == 1) {
+        char** codes = (char**)malloc(n * sizeof(char*));
+        for (int i = 0; i < n; i++) {
+            codes[i] = (char*)malloc(256 * sizeof(char));
+            scanf("%255s", codes[i]);
+        }
+        countSingleRevisionPairs(n, codes);
+        for (int i = 0; i < n; i++) free(codes[i]);
+        free(codes);
+    }
+    return 0;
+}
+"""
+    elif re.search(r'\bcountReconciledIntervals\s*\(', source):
+        driver += r"""
+    int n;
+    if (scanf("%d", &n) == 1) {
+        long long* a = (long long*)malloc(n * sizeof(long long));
+        long long* b = (long long*)malloc(n * sizeof(long long));
+        long long* c = (long long*)malloc(n * sizeof(long long));
+        for (int i = 0; i < n; i++) scanf("%lld", &a[i]);
+        for (int i = 0; i < n; i++) scanf("%lld", &b[i]);
+        for (int i = 0; i < n; i++) scanf("%lld", &c[i]);
+        countReconciledIntervals(n, a, b, c);
+        free(a);
+        free(b);
+        free(c);
+    }
+    return 0;
+}
+"""
     elif re.search(r'\bsolution\s*\(', source):
         driver += r"""
     solution();
@@ -2240,8 +2401,11 @@ def _prepare_java_harness(source: str) -> str:
         Object res = target.invoke(instance, invokedArgs);
 
         if (target.getReturnType().equals(void.class)) {
-            if (invokedArgs.length > 0 && invokedArgs[0] != null) {
-                _zapPrint(invokedArgs[0], target.getName());
+            String mName = target.getName();
+            if (!mName.equals("equalizeCustomerFrequencies") && !mName.equals("countSingleRevisionPairs") && !mName.equals("countReconciledIntervals")) {
+                if (invokedArgs.length > 0 && invokedArgs[0] != null) {
+                    _zapPrint(invokedArgs[0], mName);
+                }
             }
         } else {
             _zapPrint(res, target.getName());
@@ -2531,6 +2695,54 @@ def _prepare_java_harness(source: str) -> str:
                 args[1] = q;
                 args[2] = sigs;
                 args[3] = ops;
+                return args;
+            }
+        }
+
+        if (methodName.equals("equalizeCustomerFrequencies")) {
+            String[] tokens = raw.trim().split("\\s+");
+            if (tokens.length >= 2) {
+                int n = Integer.parseInt(tokens[0]);
+                int k = Integer.parseInt(tokens[1]);
+                String[] customers = new String[n];
+                for (int i = 0; i < n; i++) {
+                    customers[i] = tokens[2 + i];
+                }
+                args[0] = n;
+                args[1] = k;
+                args[2] = customers;
+                return args;
+            }
+        }
+
+        if (methodName.equals("countSingleRevisionPairs")) {
+            String[] tokens = raw.trim().split("\\s+");
+            if (tokens.length >= 1) {
+                int n = Integer.parseInt(tokens[0]);
+                String[] codes = new String[n];
+                for (int i = 0; i < n; i++) {
+                    codes[i] = tokens[1 + i];
+                }
+                args[0] = n;
+                args[1] = codes;
+                return args;
+            }
+        }
+
+        if (methodName.equals("countReconciledIntervals")) {
+            String[] tokens = raw.trim().split("\\s+");
+            if (tokens.length >= 1) {
+                int n = Integer.parseInt(tokens[0]);
+                long[] a = new long[n];
+                long[] b = new long[n];
+                long[] c = new long[n];
+                for (int i = 0; i < n; i++) a[i] = Long.parseLong(tokens[1 + i]);
+                for (int i = 0; i < n; i++) b[i] = Long.parseLong(tokens[1 + n + i]);
+                for (int i = 0; i < n; i++) c[i] = Long.parseLong(tokens[1 + 2 * n + i]);
+                args[0] = n;
+                args[1] = a;
+                args[2] = b;
+                args[3] = c;
                 return args;
             }
         }

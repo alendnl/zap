@@ -1498,3 +1498,582 @@ function genomicMutationEngine(n, q, signatures, operations) {
     result = judge.judge(runner, code, test_cases)
     assert result.verdict == "ACCEPTED"
     assert result.passed_tests == 1
+
+
+# ==================== HM20: Customer Frequency Equalization ====================
+
+HM20_TEST_CASES = [
+    {"id": "tc-1", "visibility": "PUBLIC", "input": "8 2\na a a a b b c c", "expectedOutput": "2 2 3", "enabled": True},
+    {"id": "tc-2", "visibility": "PUBLIC", "input": "6 3\na a b b c c", "expectedOutput": "0 2 3", "enabled": True},
+    {"id": "tc-3", "visibility": "PUBLIC", "input": "5 2\nx x x y z", "expectedOutput": "2 1 3", "enabled": True},
+    {"id": "tc-4", "visibility": "HIDDEN", "input": "10 2\na a a a a b b b c c", "expectedOutput": "4 3 2", "enabled": True},
+    {"id": "tc-5", "visibility": "HIDDEN", "input": "4 3\na a b c", "expectedOutput": "1 1 3", "enabled": True},
+    {"id": "tc-6", "visibility": "HIDDEN", "input": "7 4\na a a b b c d", "expectedOutput": "3 1 4", "enabled": True},
+]
+
+
+def test_harness_python_equalize_customer_frequencies():
+    runner = get_runner("python")
+    judge = JudgeEngine()
+    code = """
+from collections import Counter
+
+class Solution:
+    def equalizeCustomerFrequencies(self, n: int, k: int, customers: list[str]) -> None:
+        freqs = sorted(Counter(customers).values(), reverse=True)
+        if len(freqs) < k:
+            print(-1)
+            return
+        total = n
+        best = None
+        best_del = -1
+        best_t = -1
+        best_ret = 0
+        for i in range(k - 1, len(freqs)):
+            t = freqs[i]
+            if i + 1 < len(freqs) and freqs[i + 1] == t:
+                continue
+            retained = i + 1
+            deletions = total - retained * t
+            cand = (deletions, -t)
+            if best is None or cand < best:
+                best = cand
+                best_del = deletions
+                best_t = t
+                best_ret = retained
+        print(f"{best_del} {best_t} {best_ret}")
+"""
+    result = judge.judge(runner, code, HM20_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM20_TEST_CASES)
+
+
+def test_harness_node_equalize_customer_frequencies():
+    if not shutil.which("node"):
+        pytest.skip("Node.js not installed")
+    runner = get_runner("node")
+    judge = JudgeEngine()
+    code = """
+class Solution {
+    equalizeCustomerFrequencies(n, k, customers) {
+        const counts = new Map();
+        for (const c of customers) counts.set(c, (counts.get(c) || 0) + 1);
+        const freqs = Array.from(counts.values()).sort((a, b) => b - a);
+        if (freqs.length < k) {
+            console.log(-1);
+            return;
+        }
+        let bestDel = Infinity, bestT = -1, bestRet = 0;
+        for (let i = k - 1; i < freqs.length; i++) {
+            const t = freqs[i];
+            if (i + 1 < freqs.length && freqs[i + 1] === t) continue;
+            const retained = i + 1;
+            const deletions = n - retained * t;
+            if (deletions < bestDel || (deletions === bestDel && t > bestT)) {
+                bestDel = deletions;
+                bestT = t;
+                bestRet = retained;
+            }
+        }
+        console.log(`${bestDel} ${bestT} ${bestRet}`);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM20_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM20_TEST_CASES)
+
+
+def test_harness_cpp_equalize_customer_frequencies():
+    if not (shutil.which("g++") or shutil.which("clang++")):
+        pytest.skip("C++ compiler not installed")
+    runner = get_runner("cpp")
+    judge = JudgeEngine()
+    code = """
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <algorithm>
+using namespace std;
+
+class Solution {
+public:
+    void equalizeCustomerFrequencies(int n, int k, vector<string>& customers) {
+        unordered_map<string, int> counts;
+        for (const auto& c : customers) counts[c]++;
+        vector<int> freqs;
+        freqs.reserve(counts.size());
+        for (const auto& kv : counts) freqs.push_back(kv.second);
+        sort(freqs.rbegin(), freqs.rend());
+        if ((int)freqs.size() < k) {
+            cout << -1 << '\\n';
+            return;
+        }
+        long long bestDel = -1, bestT = -1, bestRet = 0;
+        for (int i = k - 1; i < (int)freqs.size(); i++) {
+            long long t = freqs[i];
+            if (i + 1 < (int)freqs.size() && freqs[i + 1] == t) continue;
+            long long retained = i + 1;
+            long long deletions = (long long)n - retained * t;
+            if (bestDel == -1 || deletions < bestDel || (deletions == bestDel && t > bestT)) {
+                bestDel = deletions;
+                bestT = t;
+                bestRet = retained;
+            }
+        }
+        cout << bestDel << ' ' << bestT << ' ' << bestRet << '\\n';
+    }
+};
+"""
+    result = judge.judge(runner, code, HM20_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM20_TEST_CASES)
+
+
+def test_harness_c_equalize_customer_frequencies():
+    if not (shutil.which("gcc") or shutil.which("clang")):
+        pytest.skip("C compiler not installed")
+    runner = get_runner("c")
+    judge = JudgeEngine()
+    code = """
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int cmp_str_ptr(const void* a, const void* b) {
+    return strcmp(*(const char* const*)a, *(const char* const*)b);
+}
+static int cmp_int_desc(const void* a, const void* b) {
+    return (*(const int*)b) - (*(const int*)a);
+}
+
+void equalizeCustomerFrequencies(int n, int k, char** customers) {
+    qsort(customers, n, sizeof(char*), cmp_str_ptr);
+    int* freqs = (int*)malloc(n * sizeof(int));
+    int m = 0;
+    for (int i = 0; i < n; ) {
+        int j = i;
+        while (j < n && strcmp(customers[i], customers[j]) == 0) j++;
+        freqs[m++] = j - i;
+        i = j;
+    }
+    qsort(freqs, m, sizeof(int), cmp_int_desc);
+    if (m < k) {
+        printf("-1\\n");
+        free(freqs);
+        return;
+    }
+    long long bestDel = -1, bestT = -1, bestRet = 0;
+    for (int i = k - 1; i < m; i++) {
+        long long t = freqs[i];
+        if (i + 1 < m && freqs[i + 1] == t) continue;
+        long long retained = i + 1;
+        long long deletions = (long long)n - retained * t;
+        if (bestDel == -1 || deletions < bestDel || (deletions == bestDel && t > bestT)) {
+            bestDel = deletions;
+            bestT = t;
+            bestRet = retained;
+        }
+    }
+    printf("%lld %lld %lld\\n", bestDel, bestT, bestRet);
+    free(freqs);
+}
+"""
+    result = judge.judge(runner, code, HM20_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM20_TEST_CASES)
+
+
+def test_harness_java_equalize_customer_frequencies():
+    if not (shutil.which("javac") and shutil.which("java")):
+        pytest.skip("Java JDK not installed")
+    runner = get_runner("java")
+    judge = JudgeEngine()
+    code = """
+import java.util.*;
+
+class Solution {
+    public void equalizeCustomerFrequencies(int n, int k, String[] customers) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (String c : customers) counts.put(c, counts.getOrDefault(c, 0) + 1);
+        if (counts.size() < k) {
+            System.out.println(-1);
+            return;
+        }
+        List<Integer> freqs = new ArrayList<>(counts.values());
+        freqs.sort(Collections.reverseOrder());
+        long bestDel = Long.MAX_VALUE, bestT = -1, bestRet = 0;
+        for (int i = k - 1; i < freqs.size(); i++) {
+            long t = freqs.get(i);
+            if (i + 1 < freqs.size() && freqs.get(i + 1) == t) continue;
+            long retained = i + 1;
+            long deletions = (long) n - retained * t;
+            if (deletions < bestDel || (deletions == bestDel && t > bestT)) {
+                bestDel = deletions;
+                bestT = t;
+                bestRet = retained;
+            }
+        }
+        System.out.println(bestDel + " " + bestT + " " + bestRet);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM20_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM20_TEST_CASES)
+
+
+# ==================== HM08: Single-Revision Product-Code Pairs ====================
+
+HM08_TEST_CASES = [
+    {"id": "tc-1", "visibility": "PUBLIC", "input": "5\ncat\nat\ncoat\ncut\nat", "expectedOutput": "3", "enabled": True},
+    {"id": "tc-2", "visibility": "PUBLIC", "input": "4\na\naa\nab\nba", "expectedOutput": "3", "enabled": True},
+    {"id": "tc-3", "visibility": "PUBLIC", "input": "4\nabc\nabc\nab\nac", "expectedOutput": "4", "enabled": True},
+    {"id": "tc-4", "visibility": "HIDDEN", "input": "6\nbook\nbok\nbok\nboo\nbo\nb", "expectedOutput": "7", "enabled": True},
+    {"id": "tc-5", "visibility": "HIDDEN", "input": "3\nzz\nz\nzzz", "expectedOutput": "2", "enabled": True},
+    {"id": "tc-6", "visibility": "HIDDEN", "input": "7\naaa\naa\naa\na\nab\naba\nbaa", "expectedOutput": "10", "enabled": True},
+]
+
+
+def test_harness_python_count_single_revision_pairs():
+    runner = get_runner("python")
+    judge = JudgeEngine()
+    code = """
+from collections import Counter
+
+class Solution:
+    def countSingleRevisionPairs(self, n: int, codes: list[str]) -> None:
+        freq = Counter(codes)
+        ans = 0
+        for s in codes:
+            seen = set()
+            for i in range(len(s)):
+                t = s[:i] + s[i + 1:]
+                if t not in seen:
+                    seen.add(t)
+                    ans += freq.get(t, 0)
+        print(ans)
+"""
+    result = judge.judge(runner, code, HM08_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM08_TEST_CASES)
+
+
+def test_harness_node_count_single_revision_pairs():
+    if not shutil.which("node"):
+        pytest.skip("Node.js not installed")
+    runner = get_runner("node")
+    judge = JudgeEngine()
+    code = """
+class Solution {
+    countSingleRevisionPairs(n, codes) {
+        const freq = new Map();
+        for (const s of codes) freq.set(s, (freq.get(s) || 0) + 1);
+        let ans = 0;
+        for (const s of codes) {
+            const seen = new Set();
+            for (let i = 0; i < s.length; i++) {
+                const t = s.slice(0, i) + s.slice(i + 1);
+                if (!seen.has(t)) {
+                    seen.add(t);
+                    ans += (freq.get(t) || 0);
+                }
+            }
+        }
+        console.log(ans);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM08_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM08_TEST_CASES)
+
+
+def test_harness_cpp_count_single_revision_pairs():
+    if not (shutil.which("g++") or shutil.which("clang++")):
+        pytest.skip("C++ compiler not installed")
+    runner = get_runner("cpp")
+    judge = JudgeEngine()
+    code = """
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <unordered_set>
+using namespace std;
+
+class Solution {
+public:
+    void countSingleRevisionPairs(int n, vector<string>& codes) {
+        unordered_map<string, long long> freq;
+        for (const auto& s : codes) freq[s]++;
+        long long ans = 0;
+        for (const auto& s : codes) {
+            unordered_set<string> seen;
+            for (size_t i = 0; i < s.size(); i++) {
+                string t = s.substr(0, i) + s.substr(i + 1);
+                if (seen.insert(t).second) {
+                    auto it = freq.find(t);
+                    if (it != freq.end()) ans += it->second;
+                }
+            }
+        }
+        cout << ans << '\\n';
+    }
+};
+"""
+    result = judge.judge(runner, code, HM08_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM08_TEST_CASES)
+
+
+def test_harness_c_count_single_revision_pairs():
+    if not (shutil.which("gcc") or shutil.which("clang")):
+        pytest.skip("C compiler not installed")
+    runner = get_runner("c")
+    judge = JudgeEngine()
+    code = """
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int cmp_str(const void* a, const void* b) {
+    return strcmp(*(const char* const*)a, *(const char* const*)b);
+}
+
+void countSingleRevisionPairs(int n, char** codes) {
+    char** sorted = (char**)malloc(n * sizeof(char*));
+    for (int i = 0; i < n; i++) sorted[i] = codes[i];
+    qsort(sorted, n, sizeof(char*), cmp_str);
+    long long ans = 0;
+    char buf[128];
+    for (int i = 0; i < n; i++) {
+        int len = (int)strlen(codes[i]);
+        for (int pos = 0; pos < len; pos++) {
+            if (pos > 0 && codes[i][pos] == codes[i][pos - 1]) continue;
+            memcpy(buf, codes[i], pos);
+            memcpy(buf + pos, codes[i] + pos + 1, len - pos);
+            const char* key = buf;
+            char** found = (char**)bsearch(&key, sorted, n, sizeof(char*), cmp_str);
+            if (found) {
+                int idx = (int)(found - sorted);
+                int l = idx, r = idx;
+                while (l > 0 && strcmp(sorted[l - 1], key) == 0) l--;
+                while (r + 1 < n && strcmp(sorted[r + 1], key) == 0) r++;
+                ans += (r - l + 1);
+            }
+        }
+    }
+    printf("%lld\\n", ans);
+    free(sorted);
+}
+"""
+    result = judge.judge(runner, code, HM08_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM08_TEST_CASES)
+
+
+def test_harness_java_count_single_revision_pairs():
+    if not (shutil.which("javac") and shutil.which("java")):
+        pytest.skip("Java JDK not installed")
+    runner = get_runner("java")
+    judge = JudgeEngine()
+    code = """
+import java.util.*;
+
+class Solution {
+    public void countSingleRevisionPairs(int n, String[] codes) {
+        Map<String, Integer> freq = new HashMap<>();
+        for (String s : codes) freq.put(s, freq.getOrDefault(s, 0) + 1);
+        long ans = 0;
+        for (String s : codes) {
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < s.length(); i++) {
+                String t = s.substring(0, i) + s.substring(i + 1);
+                if (seen.add(t)) {
+                    ans += freq.getOrDefault(t, 0);
+                }
+            }
+        }
+        System.out.println(ans);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM08_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM08_TEST_CASES)
+
+
+# ==================== HM01: Three-Channel Settlement Windows ====================
+
+HM01_TEST_CASES = [
+    {"id": "tc-1", "visibility": "PUBLIC", "input": "4\n1 2 0 3\n0 1 2 3\n1 1 2 3", "expectedOutput": "1", "enabled": True},
+    {"id": "tc-2", "visibility": "PUBLIC", "input": "3\n0 0 0\n0 0 0\n0 0 0", "expectedOutput": "6", "enabled": True},
+    {"id": "tc-3", "visibility": "PUBLIC", "input": "4\n1 -1 2 -2\n0 0 0 0\n1 -1 2 -2", "expectedOutput": "3", "enabled": True},
+    {"id": "tc-4", "visibility": "HIDDEN", "input": "5\n2 1 -3 4 -2\n1 2 -3 3 -1\n0 0 0 2 1", "expectedOutput": "2", "enabled": True},
+    {"id": "tc-5", "visibility": "HIDDEN", "input": "6\n3 3 3 3 3 3\n3 3 3 3 3 3\n3 3 3 3 3 3", "expectedOutput": "21", "enabled": True},
+    {"id": "tc-6", "visibility": "HIDDEN", "input": "4\n1 0 1 0\n0 1 0 1\n1 1 1 1", "expectedOutput": "0", "enabled": True},
+]
+
+
+def test_harness_python_count_reconciled_intervals():
+    runner = get_runner("python")
+    judge = JudgeEngine()
+    code = """
+from collections import defaultdict
+
+class Solution:
+    def countReconciledIntervals(self, n: int, a: list[int], b: list[int], c: list[int]) -> None:
+        seen = defaultdict(int)
+        seen[(0, 0)] = 1
+        d1 = d2 = 0
+        ans = 0
+        for i in range(n):
+            d1 += a[i] - b[i]
+            d2 += b[i] - c[i]
+            ans += seen[(d1, d2)]
+            seen[(d1, d2)] += 1
+        print(ans)
+"""
+    result = judge.judge(runner, code, HM01_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM01_TEST_CASES)
+
+
+def test_harness_node_count_reconciled_intervals():
+    if not shutil.which("node"):
+        pytest.skip("Node.js not installed")
+    runner = get_runner("node")
+    judge = JudgeEngine()
+    code = """
+class Solution {
+    countReconciledIntervals(n, a, b, c) {
+        const seen = new Map();
+        seen.set("0,0", 1);
+        let d1 = 0, d2 = 0, ans = 0;
+        for (let i = 0; i < n; i++) {
+            d1 += a[i] - b[i];
+            d2 += b[i] - c[i];
+            const key = `${d1},${d2}`;
+            const cnt = seen.get(key) || 0;
+            ans += cnt;
+            seen.set(key, cnt + 1);
+        }
+        console.log(ans);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM01_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM01_TEST_CASES)
+
+
+def test_harness_cpp_count_reconciled_intervals():
+    if not (shutil.which("g++") or shutil.which("clang++")):
+        pytest.skip("C++ compiler not installed")
+    runner = get_runner("cpp")
+    judge = JudgeEngine()
+    code = """
+#include <iostream>
+#include <vector>
+#include <map>
+using namespace std;
+
+class Solution {
+public:
+    void countReconciledIntervals(int n, vector<long long>& a, vector<long long>& b, vector<long long>& c) {
+        map<pair<long long, long long>, long long> seen;
+        seen[{0, 0}] = 1;
+        long long d1 = 0, d2 = 0, ans = 0;
+        for (int i = 0; i < n; i++) {
+            d1 += a[i] - b[i];
+            d2 += b[i] - c[i];
+            auto key = make_pair(d1, d2);
+            ans += seen[key];
+            seen[key]++;
+        }
+        cout << ans << '\\n';
+    }
+};
+"""
+    result = judge.judge(runner, code, HM01_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM01_TEST_CASES)
+
+
+def test_harness_c_count_reconciled_intervals():
+    if not (shutil.which("gcc") or shutil.which("clang")):
+        pytest.skip("C compiler not installed")
+    runner = get_runner("c")
+    judge = JudgeEngine()
+    code = """
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct {
+    long long d1, d2;
+} Pair;
+
+static int cmp_pair(const void* x, const void* y) {
+    const Pair* p = (const Pair*)x;
+    const Pair* q = (const Pair*)y;
+    if (p->d1 != q->d1) return (p->d1 < q->d1) ? -1 : 1;
+    if (p->d2 != q->d2) return (p->d2 < q->d2) ? -1 : 1;
+    return 0;
+}
+
+void countReconciledIntervals(int n, long long* a, long long* b, long long* c) {
+    Pair* arr = (Pair*)malloc((n + 1) * sizeof(Pair));
+    arr[0].d1 = 0;
+    arr[0].d2 = 0;
+    for (int i = 0; i < n; i++) {
+        arr[i + 1].d1 = arr[i].d1 + (a[i] - b[i]);
+        arr[i + 1].d2 = arr[i].d2 + (b[i] - c[i]);
+    }
+    qsort(arr, n + 1, sizeof(Pair), cmp_pair);
+    long long ans = 0;
+    for (int i = 0; i <= n; ) {
+        int j = i;
+        while (j <= n && arr[j].d1 == arr[i].d1 && arr[j].d2 == arr[i].d2) j++;
+        long long cnt = j - i;
+        ans += cnt * (cnt - 1) / 2;
+        i = j;
+    }
+    printf("%lld\\n", ans);
+    free(arr);
+}
+"""
+    result = judge.judge(runner, code, HM01_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM01_TEST_CASES)
+
+
+def test_harness_java_count_reconciled_intervals():
+    if not (shutil.which("javac") and shutil.which("java")):
+        pytest.skip("Java JDK not installed")
+    runner = get_runner("java")
+    judge = JudgeEngine()
+    code = """
+import java.util.*;
+
+class Solution {
+    public void countReconciledIntervals(int n, long[] a, long[] b, long[] c) {
+        Map<String, Long> seen = new HashMap<>();
+        seen.put("0,0", 1L);
+        long d1 = 0, d2 = 0, ans = 0;
+        for (int i = 0; i < n; i++) {
+            d1 += a[i] - b[i];
+            d2 += b[i] - c[i];
+            String key = d1 + "," + d2;
+            long cnt = seen.getOrDefault(key, 0L);
+            ans += cnt;
+            seen.put(key, cnt + 1);
+        }
+        System.out.println(ans);
+    }
+}
+"""
+    result = judge.judge(runner, code, HM01_TEST_CASES)
+    assert result.verdict == "ACCEPTED"
+    assert result.passed_tests == len(HM01_TEST_CASES)
