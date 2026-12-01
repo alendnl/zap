@@ -1,4 +1,4 @@
-import { Question, QuestionFormData, QuestionSummary } from "@/types/question";
+import { IOSchema, Question, QuestionFormData, QuestionSummary } from "@/types/question";
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "")
@@ -90,4 +90,7 @@ export const questionsApi = {
 
   delete: (id: string): Promise<void> =>
     apiFetch(`/api/v1/questions/${id}`, { method: "DELETE" }),
+
+  generateStarterCode: (schema: IOSchema): Promise<Record<string, string>> =>
+    apiFetch("/api/v1/questions/starter-code", { method: "POST", body: JSON.stringify(schema) }),
 };

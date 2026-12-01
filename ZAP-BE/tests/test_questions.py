@@ -184,3 +184,71 @@ def test_list_questions_pagination_and_search():
     for i in range(5):
         client.delete(f"/api/v1/questions/problem-page-{i}")
 
+
+def test_io_schema_validation_and_starter_code_generation():
+    schema = {
+        "mode": "FUNCTION",
+        "methodName": "solve",
+        "params": [
+            {"name": "n", "type": "int"},
+            {"name": "grid", "type": "string[]"},
+        ],
+        "returnType": "long",
+        "outputFormat": "JSON",
+        "compareMode": "EXACT",
+    }
+    gen_res = client.post("/api/v1/questions/starter-code", json=schema)
+    assert gen_res.status_code == 200
+    starter = gen_res.json()
+    assert "def solve(self, n: int, grid: list[str]) -> int:" in starter["python"]
+    assert "long long solve(int n, vector<string>& grid)" in starter["cpp"]
+    assert "public long solve(int n, String[] grid)" in starter["java"]
+    assert "long long solve(int n, char** grid, int gridSize)" in starter["c"]
+    assert "solve(n, grid)" in starter["node"]
+
+    bad_payload = {
+        "slug": "schema-bad-tc",
+        "title": "Bad TC",
+        "statement": "Test validation",
+        "ioSchema": schema,
+        "testCases": [
+            {"id": "tc-1", "visibility": "PUBLIC", "input": "not valid json", "expectedOutput": "0", "enabled": True}
+        ],
+    }
+    bad_res = client.post("/api/v1/questions", json=bad_payload)
+    assert bad_res.status_code == 422
+
+    wrong_type_payload = {
+        **bad_payload,
+        "testCases": [
+            {"id": "tc-1", "visibility": "PUBLIC", "input": '["oops", ["a"]]', "expectedOutput": "0", "enabled": True}
+        ],
+    }
+    wrong_type_res = client.post("/api/v1/questions", json=wrong_type_payload)
+    assert wrong_type_res.status_code == 422
+
+    good_payload = {
+        "slug": "schema-good-tc",
+        "title": "Good TC",
+        "statement": "Test valid schema",
+        "ioSchema": schema,
+        "starterCode": starter,
+        "testCases": [
+            {"id": "tc-1", "visibility": "PUBLIC", "input": '[2, ["ab", "cd"]]', "expectedOutput": "4", "enabled": True}
+        ],
+    }
+    good_res = client.post("/api/v1/questions", json=good_payload)
+    assert good_res.status_code == 201
+    created = good_res.json()
+    assert created["ioSchema"]["methodName"] == "solve"
+    assert created["ioSchema"]["params"][1]["type"] == "string[]"
+
+    # Invalid update rejected with 422
+    bad_upd = client.put(
+        f"/api/v1/questions/{created['id']}",
+        json={"testCases": [{"id": "tc-1", "visibility": "PUBLIC", "input": "[1]", "expectedOutput": "0", "enabled": True}]},
+    )
+    assert bad_upd.status_code == 422
+    client.delete(f"/api/v1/questions/{created['id']}")
+
+

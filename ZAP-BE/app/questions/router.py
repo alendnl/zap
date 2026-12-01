@@ -1,7 +1,8 @@
-from typing import List, Optional, Union
+from typing import Dict, List, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from app.db.mongodb import get_database
-from app.questions.models import Question, QuestionCreate, QuestionUpdate, QuestionSummary
+from app.questions.models import Question, QuestionCreate, QuestionUpdate, QuestionSummary, IOSchema
+from app.questions.schema_utils import generate_starter_code
 from app.questions.service import QuestionService
 
 router = APIRouter(prefix="", tags=["questions"])
@@ -53,6 +54,12 @@ def get_question(
         )
     return question
 
+@router.post("/questions/starter-code", response_model=Dict[str, str])
+@router.post("/api/v1/questions/starter-code", response_model=Dict[str, str])
+def build_starter_code(payload: IOSchema):
+    return generate_starter_code(payload)
+
+
 @router.post("/questions", response_model=Question, status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/questions", response_model=Question, status_code=status.HTTP_201_CREATED)
 def create_question(
@@ -66,7 +73,13 @@ def create_question(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Question with slug '{payload.slug}' already exists"
         )
-    return service.create_question(payload)
+    try:
+        return service.create_question(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc)
+        )
 
 @router.put("/questions/{question_id}", response_model=Question)
 @router.put("/api/v1/questions/{question_id}", response_model=Question)
@@ -82,7 +95,13 @@ def update_question(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Question with slug '{payload.slug}' already exists"
             )
-    updated = service.update_question(question_id, payload)
+    try:
+        updated = service.update_question(question_id, payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc)
+        )
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

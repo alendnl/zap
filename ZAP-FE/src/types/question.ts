@@ -3,6 +3,49 @@ export type Difficulty = "EASY" | "MEDIUM" | "HARD";
 export type QuestionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type TestCaseVisibility = "PUBLIC" | "HIDDEN";
 
+export type IOMode = "FUNCTION" | "PROGRAM";
+export type CompareMode = "EXACT" | "UNORDERED" | "FLOAT_1E6";
+export type OutputFormat = "JSON" | "LINES";
+
+export type IOType =
+  | "int"
+  | "long"
+  | "double"
+  | "bool"
+  | "char"
+  | "string"
+  | "int[]"
+  | "long[]"
+  | "double[]"
+  | "bool[]"
+  | "char[]"
+  | "string[]"
+  | "int[][]"
+  | "long[][]"
+  | "double[][]"
+  | "bool[][]"
+  | "char[][]"
+  | "string[][]"
+  | "TreeNode"
+  | "ListNode";
+
+export type IOReturnType = IOType | "void_stdout" | "void_inplace";
+
+export interface IOParam {
+  name: string;
+  type: IOType;
+}
+
+export interface IOSchema {
+  mode: IOMode;
+  methodName: string;
+  params: IOParam[];
+  returnType: IOReturnType;
+  mutateParamIndex?: number;
+  outputFormat?: OutputFormat;
+  compareMode?: CompareMode;
+}
+
 export interface TestCase {
   id: string;
   visibility: TestCaseVisibility;
@@ -35,6 +78,7 @@ export interface Question {
   executionLimits: ExecutionLimits;
   supportedLanguages: string[];
   starterCode?: Record<string, string>;
+  ioSchema?: IOSchema;
   status: QuestionStatus;
   version: number;
 }
@@ -53,36 +97,51 @@ export interface QuestionSummary {
 
 export type QuestionFormData = Omit<Question, "id" | "version">;
 
+export const DEFAULT_IO_SCHEMA: IOSchema = {
+  mode: "FUNCTION",
+  methodName: "solve",
+  params: [],
+  returnType: "void_stdout",
+  mutateParamIndex: 0,
+  outputFormat: "JSON",
+  compareMode: "EXACT",
+};
+
 export const DEFAULT_STARTER_CODE: Record<string, string> = {
   python: `class Solution:
-    def solution(self):
+    def solve(self) -> None:
         # Write your solution here
         pass
 `,
   c: `#include <stdio.h>
-#include <stdlib.h>
 
-// Write your solution here
+void solve(void) {
+    // Write your solution here
+}
 `,
-  cpp: `class Solution {
+  cpp: `#include <iostream>
+using namespace std;
+
+class Solution {
 public:
-    void solution() {
+    void solve() {
         // Write your solution here
     }
 };
 `,
-  java: `class Solution {
-    public void solution() {
+  java: `import java.util.*;
+
+class Solution {
+    public void solve() {
         // Write your solution here
     }
 }
 `,
-  node: `/**
- * @return {void}
- */
-var solution = function() {
-    // Write your solution here
-};
+  node: `class Solution {
+    solve() {
+        // Write your solution here
+    }
+}
 `,
 };
 
@@ -97,7 +156,7 @@ export const EMPTY_QUESTION_FORM: QuestionFormData = {
     {
       id: "tc-1",
       visibility: "PUBLIC",
-      input: "",
+      input: "[]",
       expectedOutput: "",
       enabled: true,
     },
@@ -105,7 +164,6 @@ export const EMPTY_QUESTION_FORM: QuestionFormData = {
   executionLimits: { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
   supportedLanguages: ["python", "c", "cpp", "java", "node"],
   starterCode: DEFAULT_STARTER_CODE,
+  ioSchema: DEFAULT_IO_SCHEMA,
   status: "PUBLISHED",
 };
-
-

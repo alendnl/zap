@@ -164,9 +164,13 @@
   3. Integrate profile sourcing into `.github/workflows/ci.yml` supporting comment/uncomment toggle (`SCALING_PROFILE: normal`), manual UI dispatch selection (`workflow_dispatch`), and path filtering on `infra/**`.
 - **Consequences**: Zero idle cloud cost on regular days while allowing instant 1-click or 1-command ramp-up to peak contest scale whenever an assessment is scheduled.
 
-
-
-
-
+### ADR-016: Schema-Driven Universal Auto-Harness & Modular Language Drivers
+- **Status**: Accepted
+- **Context**: Maintaining per-question input parsers inside a monolithic `harness.py` prevented admins from uploading new questions directly from the frontend without backend code edits and redeployments.
+- **Decision**:
+  1. Add a declarative `ioSchema` contract (`mode`, `methodName`, `params`, `returnType`, `mutateParamIndex`, `outputFormat`, `compareMode`) to `QuestionBase`/`QuestionUpdate` (`ZAP-BE/app/questions/models.py`) and `ZAP-FE/src/types/question.ts`.
+  2. Standardize test case `input` values as JSON argument arrays matching `ioSchema.params`, validated on question create/update (`schema_utils.py`), with a 5-language starter code generator (`POST /api/v1/questions/starter-code`) integrated into `/admin/questions`.
+  3. Replace the monolithic `harness.py` with the modular `ZAP-BE/executor/core/harness/` package (`__init__.py`, `schema.py`, `matcher.py`, `python_harness.py`, `node_harness.py`, `cpp_harness.py`, `c_harness.py`, `java_harness.py`) containing zero per-question code, and pass `question.ioSchema` from `executor/tasks/handler.py` into `JudgeEngine.judge()` while keeping `executor/` completely question-agnostic.
+- **Consequences**: Admins and AI tools can upload arbitrary new questions from the UI across all 5 languages (`python`, `node`, `cpp`, `c`, `java`) with zero future changes to the executor harness.
 
 

@@ -157,12 +157,12 @@ sequenceDiagram
   4. If another worker already claimed the task or if it already finished, the request is acknowledged and skipped, completely preventing duplicate execution.
 
 ### Phase 5: Sandboxed Compilation & Test Case Evaluation
-- **Source Files**: [`judge.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/judge/judge.py#L46-L206), [`sandbox.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/sandbox/sandbox.py#L26-L117), [`harness.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/core/harness.py)
+- **Source Files**: [`judge.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/judge/judge.py), [`sandbox.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/sandbox/sandbox.py), [`harness/`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/core/harness/__init__.py)
 - **Actions**:
   1. **Sandbox Creation**: Ephemeral directory created at `/tmp/zap/submissions/{id}/` with `source`, `build`, `stdin`, `stdout`, `stderr`.
-  2. **Driver Harness**: If the question expects a function signature (e.g., LeetCode style), `prepare_executable_code()` automatically injects language-specific test drivers.
+  2. **Schema-Driven Driver Harness**: `handler.py` passes `question.ioSchema` (`mode`, `methodName`, `params`, `returnType`, `mutateParamIndex`, `outputFormat`, `compareMode`) to `JudgeEngine.judge()`. In `FUNCTION` mode, `prepare_executable_code()` dispatches to the modular per-language driver (`python_harness.py`, `node_harness.py`, `cpp_harness.py`, `c_harness.py`, `java_harness.py`), parsing standardized JSON argument array test inputs without per-question boilerplate. In `PROGRAM` mode, source code runs directly against raw `stdin`.
   3. **Compilation**:
-     - C/C++: GCC with `-O2 -std=c++23`
+     - C/C++: GCC/Clang (`-O2` for C, `-std=c++23 -O3` for C++)
      - Java: OpenJDK 21
      - Python & Node.js: Syntax & import validation
      - If compilation fails, the run aborts with verdict `COMPILE_ERROR`.

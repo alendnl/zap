@@ -48,7 +48,8 @@ class JudgeEngine:
         self,
         runner: LanguageRunner,
         context: ExecutionContext,
-        tc: Dict[str, Any]
+        tc: Dict[str, Any],
+        compare_mode: str = "EXACT"
     ) -> TestCaseResult:
         """Executes a single test case in its own isolated run context and returns the TestCaseResult."""
         tc_id = tc.get("id", "tc-anon")
@@ -117,7 +118,7 @@ class JudgeEngine:
         actual_norm = self.normalize_output(run_res.stdout)
         expected_norm = self.normalize_output(expected_output)
 
-        is_match = outputs_match(actual_norm, expected_norm)
+        is_match = outputs_match(actual_norm, expected_norm, compare_mode=compare_mode)
         if is_match:
             return TestCaseResult(
                 id=tc_id,
@@ -151,14 +152,16 @@ class JudgeEngine:
         base_dir: Optional[Path] = None,
         fail_fast: bool = False,
         parallel: bool = True,
-        max_workers: Optional[int] = None
+        max_workers: Optional[int] = None,
+        io_schema: Optional[Dict[str, Any]] = None
     ) -> JudgeResult:
         sandbox = Sandbox(submission_id, base_dir=base_dir, limits=limits)
         limits = sandbox.limits
+        compare_mode = (io_schema or {}).get("compareMode", "EXACT")
 
         try:
             # 1. Source setup (applies automated driver harness for function-based submissions)
-            prepared_code = prepare_executable_code(runner.language, source_code)
+            prepared_code = prepare_executable_code(runner.language, source_code, io_schema=io_schema)
             context = sandbox.setup(runner.get_source_filename(), prepared_code)
             runner.validate_source(prepared_code)
 
@@ -187,18 +190,18 @@ class JudgeEngine:
             # 3. Execute test cases (parallel by default, sequential when fail_fast=True)
             if fail_fast:
                 for tc in enabled_tests:
-                    res = self._execute_test_case(runner, context, tc)
+                    res = self._execute_test_case(runner, context, tc, compare_mode=compare_mode)
                     test_results.append(res)
                     if not res.passed:
                         break
             elif len(enabled_tests) <= 1 or not parallel:
                 for tc in enabled_tests:
-                    test_results.append(self._execute_test_case(runner, context, tc))
+                    test_results.append(self._execute_test_case(runner, context, tc, compare_mode=compare_mode))
             else:
                 workers = max_workers or min(len(enabled_tests), 10)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                     futures = [
-                        pool.submit(self._execute_test_case, runner, context, tc)
+                        pool.submit(self._execute_test_case, runner, context, tc, compare_mode)
                         for tc in enabled_tests
                     ]
                     test_results = [f.result() for f in futures]

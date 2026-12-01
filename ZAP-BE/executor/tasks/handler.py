@@ -254,6 +254,7 @@ def _run_judge(submission_id: str, submission, environment: str = "production") 
         limits=limits,
         submission_id=submission_id,
         fail_fast=False,
+        io_schema=question.ioSchema.model_dump() if getattr(question, "ioSchema", None) else None,
     )
 
 

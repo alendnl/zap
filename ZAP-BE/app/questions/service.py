@@ -1,7 +1,8 @@
 from typing import Optional, Dict, Any, List, Union
 import re
 from datetime import datetime, timezone
-from app.questions.models import Question, QuestionCreate, QuestionUpdate, QuestionSummary
+from app.questions.models import Question, QuestionCreate, QuestionUpdate, QuestionSummary, IOSchema
+from app.questions.schema_utils import validate_io_schema_and_testcases
 
 
 class QuestionService:
@@ -17,6 +18,8 @@ class QuestionService:
 
     def create_question(self, data: QuestionCreate) -> Question:
         question = Question(**data.model_dump())
+        if question.ioSchema is not None:
+            validate_io_schema_and_testcases(question.ioSchema, question.testCases)
         coll = self._get_collection()
         doc = question.model_dump()
         doc["_id"] = question.id
@@ -260,6 +263,11 @@ class QuestionService:
             return None
         
         update_data = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+        merged_schema_raw = update_data.get("ioSchema") if "ioSchema" in update_data else existing.ioSchema
+        merged_schema = IOSchema(**merged_schema_raw) if isinstance(merged_schema_raw, dict) else merged_schema_raw
+        merged_tcs = update_data.get("testCases") if "testCases" in update_data else existing.testCases
+        if merged_schema is not None:
+            validate_io_schema_and_testcases(merged_schema, merged_tcs)
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()
         update_data["version"] = existing.version + 1
 

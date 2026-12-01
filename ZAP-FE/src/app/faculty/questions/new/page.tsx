@@ -3,39 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { questionsApi } from "@/services/questionsApi";
-import type { QuestionFormData, TestCase, Difficulty, QuestionStatus } from "@/types/question";
-
-const DEFAULT_STARTER_CODE: Record<string, string> = {
-  c: `#include <stdio.h>
-#include <stdlib.h>
-
-// Write your solution here
-`,
-  python: `class Solution:
-    def solution(self):
-        # Write your solution here
-`,
-  java: `class Solution {
-    public void solution() {
-        // Write your solution here
-    }
-}
-`,
-  cpp: `class Solution {
-public:
-    void solution() {
-        // Write your solution here
-    }
-};
-`,
-  node: `/**
- * @return {void}
- */
-var solution = function() {
-    // Write your solution here
-};
-`,
-};
+import { DEFAULT_IO_SCHEMA, DEFAULT_STARTER_CODE, type QuestionFormData, type TestCase, type Difficulty, type QuestionStatus } from "@/types/question";
 
 const EMPTY_FORM: QuestionFormData = {
   slug: "",
@@ -48,6 +16,7 @@ const EMPTY_FORM: QuestionFormData = {
   executionLimits: { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
   supportedLanguages: ["c", "python", "java", "cpp", "node"],
   starterCode: DEFAULT_STARTER_CODE,
+  ioSchema: DEFAULT_IO_SCHEMA,
   status: "DRAFT",
 };
 
@@ -122,6 +91,7 @@ export default function NewQuestionPage() {
         constraints: parsed.constraints ?? [],
         supportedLanguages: parsed.supportedLanguages ?? EMPTY_FORM.supportedLanguages,
         starterCode: parsed.starterCode ?? EMPTY_FORM.starterCode,
+        ioSchema: parsed.ioSchema ?? EMPTY_FORM.ioSchema,
       });
       setJsonMode(false);
     } catch (e: any) {
@@ -366,7 +336,7 @@ export default function NewQuestionPage() {
                     <div>
                       <label className="block text-xs text-slate-500 mb-1">Input</label>
                       <textarea rows={3} value={tc.input} onChange={(e) => updateTestCase(idx, "input", e.target.value)}
-                        placeholder="stdin input..."
+                        placeholder='[[2,7,11,15], 9]'
                         className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs font-mono text-slate-300 resize-y focus:outline-none focus:ring-1 focus:ring-sky-500" />
                     </div>
                     <div>

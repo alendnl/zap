@@ -44,8 +44,28 @@ import {
   QuestionStatus,
   TestCaseVisibility,
   DEFAULT_STARTER_CODE,
+  DEFAULT_IO_SCHEMA,
   EMPTY_QUESTION_FORM,
+  type IOSchema,
+  type IOType,
+  type IOReturnType,
+  type IOMode,
+  type CompareMode,
+  type OutputFormat,
 } from "@/types/question";
+
+const IO_TYPE_OPTIONS: IOType[] = [
+  "int", "long", "double", "bool", "char", "string",
+  "int[]", "long[]", "double[]", "bool[]", "char[]", "string[]",
+  "int[][]", "long[][]", "double[][]", "bool[][]", "char[][]", "string[][]",
+  "TreeNode", "ListNode",
+];
+
+const RETURN_TYPE_OPTIONS: IOReturnType[] = [
+  ...IO_TYPE_OPTIONS,
+  "void_stdout",
+  "void_inplace",
+];
 
 const DIFFICULTY_BADGE: Record<string, string> = {
   EASY: "text-[#047857] dark:text-[#34d399] bg-[#ecfdf5] dark:bg-[#10b981]/15 border-[#a7f3d0] dark:border-[#10b981]/25",
@@ -339,6 +359,7 @@ export default function AdminQuestionsPage() {
         executionLimits: full.executionLimits || { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
         supportedLanguages: full.supportedLanguages || ["python", "c", "cpp", "java", "node"],
         starterCode: full.starterCode || DEFAULT_STARTER_CODE,
+        ioSchema: full.ioSchema || DEFAULT_IO_SCHEMA,
         status: full.status || "PUBLISHED",
       };
       setForm(data);
@@ -375,6 +396,7 @@ export default function AdminQuestionsPage() {
         executionLimits: { ...EMPTY_QUESTION_FORM.executionLimits, ...(parsed.executionLimits || {}) },
         supportedLanguages: parsed.supportedLanguages || EMPTY_QUESTION_FORM.supportedLanguages,
         starterCode: parsed.starterCode || DEFAULT_STARTER_CODE,
+        ioSchema: parsed.ioSchema || DEFAULT_IO_SCHEMA,
       });
       setJsonError(null);
       showToast("JSON successfully applied to form fields.");
@@ -1321,7 +1343,7 @@ export default function AdminQuestionsPage() {
                               rows={3}
                               value={tc.input}
                               onChange={(e) => updateTestCase(idx, "input", e.target.value)}
-                              placeholder="[2,7,11,15]&#10;9"
+                              placeholder="[[2,7,11,15], 9]"
                               className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg p-2.5 text-xs font-mono text-[#0f172a] dark:text-white resize-y focus:outline-none focus:ring-1 focus:ring-blue-500"
                             />
                           </div>
@@ -1457,9 +1479,192 @@ export default function AdminQuestionsPage() {
                 </div>
               )}
 
-              {/* TAB 5: STARTER CODE */}
+              {/* TAB 5: STARTER CODE & IO SCHEMA */}
               {modalTab === "starter" && (
-                <div className="space-y-3">
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-[#f8fafc] dark:bg-[#0e1420] border border-[#e2e8f0] dark:border-[#232f45] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-[#0f172a] dark:text-white">
+                          I/O Schema (Universal Harness Contract)
+                        </h4>
+                        <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+                          Define method parameters and return type once — works automatically across all 5 languages.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const schema: IOSchema = form.ioSchema || DEFAULT_IO_SCHEMA;
+                          try {
+                            const generated = await questionsApi.generateStarterCode(schema);
+                            updateForm("starterCode", generated);
+                            showToast("Starter code generated from I/O Schema.");
+                          } catch (err: unknown) {
+                            setFormError(err instanceof Error ? err.message : "Failed to generate starter code.");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Generate Starter Code</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748b] dark:text-[#94a3b8] mb-1">Mode</label>
+                        <select
+                          value={form.ioSchema?.mode || "FUNCTION"}
+                          onChange={(e) =>
+                            updateForm("ioSchema", {
+                              ...(form.ioSchema || DEFAULT_IO_SCHEMA),
+                              mode: e.target.value as IOMode,
+                            })
+                          }
+                          className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1.5 text-xs text-[#0f172a] dark:text-white"
+                        >
+                          <option value="FUNCTION">FUNCTION</option>
+                          <option value="PROGRAM">PROGRAM</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748b] dark:text-[#94a3b8] mb-1">Method Name</label>
+                        <input
+                          type="text"
+                          value={form.ioSchema?.methodName || "solve"}
+                          onChange={(e) =>
+                            updateForm("ioSchema", {
+                              ...(form.ioSchema || DEFAULT_IO_SCHEMA),
+                              methodName: e.target.value,
+                            })
+                          }
+                          className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1.5 text-xs font-mono text-[#0f172a] dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748b] dark:text-[#94a3b8] mb-1">Return Type</label>
+                        <select
+                          value={form.ioSchema?.returnType || "void_stdout"}
+                          onChange={(e) =>
+                            updateForm("ioSchema", {
+                              ...(form.ioSchema || DEFAULT_IO_SCHEMA),
+                              returnType: e.target.value as IOReturnType,
+                            })
+                          }
+                          className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1.5 text-xs font-mono text-[#0f172a] dark:text-white"
+                        >
+                          {RETURN_TYPE_OPTIONS.map((rt) => (
+                            <option key={rt} value={rt}>{rt}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748b] dark:text-[#94a3b8] mb-1">Output Format</label>
+                        <select
+                          value={form.ioSchema?.outputFormat || "JSON"}
+                          onChange={(e) =>
+                            updateForm("ioSchema", {
+                              ...(form.ioSchema || DEFAULT_IO_SCHEMA),
+                              outputFormat: e.target.value as OutputFormat,
+                            })
+                          }
+                          className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1.5 text-xs text-[#0f172a] dark:text-white"
+                        >
+                          <option value="JSON">JSON</option>
+                          <option value="LINES">LINES</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-[#64748b] dark:text-[#94a3b8] mb-1">Compare</label>
+                        <select
+                          value={form.ioSchema?.compareMode || "EXACT"}
+                          onChange={(e) =>
+                            updateForm("ioSchema", {
+                              ...(form.ioSchema || DEFAULT_IO_SCHEMA),
+                              compareMode: e.target.value as CompareMode,
+                            })
+                          }
+                          className="w-full bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1.5 text-xs text-[#0f172a] dark:text-white"
+                        >
+                          <option value="EXACT">EXACT</option>
+                          <option value="UNORDERED">UNORDERED</option>
+                          <option value="FLOAT_1E6">FLOAT_1E6</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {(form.ioSchema?.mode || "FUNCTION") === "FUNCTION" && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8]">
+                            Parameters ({(form.ioSchema?.params || []).length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const schema = form.ioSchema || DEFAULT_IO_SCHEMA;
+                              const nextIdx = (schema.params || []).length;
+                              updateForm("ioSchema", {
+                                ...schema,
+                                params: [...(schema.params || []), { name: `arg${nextIdx}`, type: "int" }],
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-blue-600/10 text-blue-600 dark:text-blue-400 hover:bg-blue-600/20"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add Param</span>
+                          </button>
+                        </div>
+
+                        {(form.ioSchema?.params || []).map((param, pIdx) => (
+                          <div key={pIdx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={param.name}
+                              onChange={(e) => {
+                                const schema = form.ioSchema || DEFAULT_IO_SCHEMA;
+                                const next = [...(schema.params || [])];
+                                next[pIdx] = { ...next[pIdx], name: e.target.value };
+                                updateForm("ioSchema", { ...schema, params: next });
+                              }}
+                              placeholder="paramName"
+                              className="flex-1 bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2.5 py-1 text-xs font-mono text-[#0f172a] dark:text-white"
+                            />
+                            <select
+                              value={param.type}
+                              onChange={(e) => {
+                                const schema = form.ioSchema || DEFAULT_IO_SCHEMA;
+                                const next = [...(schema.params || [])];
+                                next[pIdx] = { ...next[pIdx], type: e.target.value as IOType };
+                                updateForm("ioSchema", { ...schema, params: next });
+                              }}
+                              className="w-36 bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-lg px-2 py-1 text-xs font-mono text-[#0f172a] dark:text-white"
+                            >
+                              {IO_TYPE_OPTIONS.map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const schema = form.ioSchema || DEFAULT_IO_SCHEMA;
+                                updateForm("ioSchema", {
+                                  ...schema,
+                                  params: (schema.params || []).filter((_, i) => i !== pIdx),
+                                });
+                              }}
+                              className="text-[#94a3b8] hover:text-rose-500 p-1"
+                              title="Remove parameter"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-xs font-bold text-[#0f172a] dark:text-white">

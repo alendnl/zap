@@ -24,7 +24,7 @@ class CppRunner:
         sandbox = Sandbox(context.submission_id, base_dir=context.work_dir.parent, limits=context.limits)
 
         res = sandbox.run_command(
-            [compiler_bin, "-O3", str(source_file), "-o", str(output_bin)],
+            [compiler_bin, "-std=c++23", "-O3", str(source_file), "-o", str(output_bin)],
             cwd=context.work_dir / "source",
             timeout=10.0
         )
