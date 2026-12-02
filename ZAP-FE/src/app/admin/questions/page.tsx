@@ -28,7 +28,9 @@ import {
   Check,
   HelpCircle,
   Trophy,
+  Copy,
 } from "lucide-react";
+import { ZAP_QUESTION_GENERATOR_PROMPT } from "@/constants/questionPrompt";
 import { getStoredStudent } from "@/services/authApi";
 import { adminApi } from "@/services/adminApi";
 import { questionsApi } from "@/services/questionsApi";
@@ -125,6 +127,7 @@ export default function AdminQuestionsPage() {
   // Raw JSON state in modal
   const [jsonText, setJsonText] = useState("");
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
 
   // Delete modal state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -1709,17 +1712,36 @@ export default function AdminQuestionsPage() {
               {/* TAB 6: RAW JSON */}
               {modalTab === "json" && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                      View, export, or directly edit the full question JSON specification.
+                      Paste a generated Question JSON or copy the AI prompt to convert raw problems &amp; test cases.
                     </p>
-                    <button
-                      type="button"
-                      onClick={handleApplyJson}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors"
-                    >
-                      Apply JSON to Form
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(ZAP_QUESTION_GENERATOR_PROMPT);
+                            setPromptCopied(true);
+                            showToast("AI Question Generator Prompt copied! Paste it with your problem & test cases into any AI chat.");
+                            setTimeout(() => setPromptCopied(false), 2500);
+                          } catch {
+                            setJsonError("Clipboard copy failed. Please allow clipboard access.");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#e2e8f0] dark:border-[#232f45] bg-[#f8fafc] dark:bg-[#0e1420] hover:bg-[#e2e8f0]/60 dark:hover:bg-[#1a2233] text-[#0f172a] dark:text-white transition-colors"
+                      >
+                        {promptCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{promptCopied ? "Prompt Copied" : "Copy AI Prompt"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleApplyJson}
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                      >
+                        Apply JSON to Form
+                      </button>
+                    </div>
                   </div>
 
                   {jsonError && (

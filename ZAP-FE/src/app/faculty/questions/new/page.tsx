@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { questionsApi } from "@/services/questionsApi";
 import { DEFAULT_IO_SCHEMA, DEFAULT_STARTER_CODE, type QuestionFormData, type TestCase, type Difficulty, type QuestionStatus } from "@/types/question";
+import { ZAP_QUESTION_GENERATOR_PROMPT } from "@/constants/questionPrompt";
 
 const EMPTY_FORM: QuestionFormData = {
   slug: "",
@@ -33,6 +34,7 @@ export default function NewQuestionPage() {
   const [jsonMode, setJsonMode] = useState(false);
   const [jsonInput, setJsonInput] = useState("");
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
 
   const update = (key: keyof QuestionFormData, value: unknown) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -150,12 +152,29 @@ export default function NewQuestionPage() {
               className="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs font-mono text-slate-300 resize-y focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
             {jsonError && <p className="text-rose-400 text-xs">{jsonError}</p>}
-            <button
-              onClick={handleImportJson}
-              className="bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold px-5 py-2 rounded transition-colors"
-            >
-              Validate &amp; Preview
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(ZAP_QUESTION_GENERATOR_PROMPT);
+                    setPromptCopied(true);
+                    setTimeout(() => setPromptCopied(false), 2500);
+                  } catch {
+                    setJsonError("Clipboard copy failed. Please allow clipboard access.");
+                  }
+                }}
+                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold px-4 py-2 rounded transition-colors"
+              >
+                {promptCopied ? "Prompt Copied!" : "Copy AI Prompt"}
+              </button>
+              <button
+                onClick={handleImportJson}
+                className="bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold px-5 py-2 rounded transition-colors"
+              >
+                Validate &amp; Preview
+              </button>
+            </div>
           </div>
         )}
 

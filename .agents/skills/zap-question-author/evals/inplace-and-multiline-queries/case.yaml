@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: inplace-and-multiline-queries
+expected_outcome: |
+  Outputs valid ZAP Question JSON using outputFormat "LINES", a 2D int[][] queries parameter, int[] return type, JSON array test case inputs, and valid 5-language starterCode (including C size/ColSize/returnSize parameters) passing validate_question_json.py.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: clear-cp-problem-to-zap-json
+expected_outcome: |
+  Outputs only a single valid ZAP Question JSON object preserving the exact problem statement, constraints, and all 3 test cases without asking unnecessary questions, using 64-bit long/long[] types in ioSchema, JSON array testCase inputs, and matching 5-language starterCode that passes validate_question_json.py.

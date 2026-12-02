@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: ambiguous-broken-testcase-asks-user
+expected_outcome: |
+  Does not invent missing problem rules or silently discard data. Asks concise clarification questions about the missing transformation rule and the mismatch between N=4 and the 5 array elements provided.
