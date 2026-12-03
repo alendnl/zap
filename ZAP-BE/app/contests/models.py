@@ -66,10 +66,10 @@ class ContestCreate(ContestBase):
 
 
 class ContestUpdate(BaseModel):
-    title: Optional[str] = None
-    slug: Optional[str] = None
-    description: Optional[str] = None
-    durationMinutes: Optional[int] = None
+    title: Optional[str] = Field(default=None, min_length=3, max_length=150)
+    slug: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    description: Optional[str] = Field(default=None, min_length=1)
+    durationMinutes: Optional[int] = Field(default=None, ge=5, le=1440)
     hasMcq: Optional[bool] = None
     hasCoding: Optional[bool] = None
     mcqConfig: Optional[MCQSectionConfig] = None

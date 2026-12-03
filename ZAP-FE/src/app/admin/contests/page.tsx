@@ -29,6 +29,7 @@ import {
   Database,
   Sliders,
   BarChart3,
+  Pencil,
 } from "lucide-react";
 import { getStoredStudent } from "@/services/authApi";
 import { adminApi } from "@/services/adminApi";
@@ -56,38 +57,8 @@ const CONTEST_STATUS_BADGE: Record<ContestStatus, string> = {
 import type { MCQQuestionSummary } from "@/types/mcq";
 import type { QuestionSummary } from "@/types/question";
 
-export default function AdminContestsPage() {
-  const router = useRouter();
-  const [student, setStudent] = useState<Student | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [authLoading, setAuthLoading] = useState(true);
-
-  // Tabs: "directory" | "create"
-  const [activeTab, setActiveTab] = useState<"directory" | "create">("directory");
-
-  // Contests list state
-  const [contests, setContests] = useState<ContestSummary[]>([]);
-  const [loadingContests, setLoadingContests] = useState(true);
-  const [contestFilter, setContestFilter] = useState<string>("ALL");
-  const [contestPage, setContestPage] = useState(1);
-  const CONTESTS_PER_PAGE = 10;
-
-  // Database questions for selection
-  const [dbMcqs, setDbMcqs] = useState<MCQQuestionSummary[]>([]);
-  const [loadingDbMcqs, setLoadingDbMcqs] = useState(false);
-  const [dbCodingQuestions, setDbCodingQuestions] = useState<QuestionSummary[]>([]);
-  const [loadingDbCoding, setLoadingDbCoding] = useState(false);
-
-  // Search & filter within question pickers
-  const [mcqSearch, setMcqSearch] = useState("");
-  const [mcqCategoryFilter, setMcqCategoryFilter] = useState("ALL");
-  const [mcqDifficultyFilter, setMcqDifficultyFilter] = useState("ALL");
-
-  const [codingSearch, setCodingSearch] = useState("");
-  const [codingDifficultyFilter, setCodingDifficultyFilter] = useState("ALL");
-
-  // Form State for creating a contest
-  const [formData, setFormData] = useState<ContestFormData>({
+function createInitialFormData(): ContestFormData {
+  return {
     title: "",
     slug: "",
     description: "",
@@ -121,7 +92,43 @@ export default function AdminContestsPage() {
     },
     status: "PUBLISHED",
     totalPoints: 55,
-  });
+  };
+}
+
+export default function AdminContestsPage() {
+  const router = useRouter();
+  const [student, setStudent] = useState<Student | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // Tabs: "directory" | "create"
+  const [activeTab, setActiveTab] = useState<"directory" | "create">("directory");
+
+  // Contests list state
+  const [contests, setContests] = useState<ContestSummary[]>([]);
+  const [loadingContests, setLoadingContests] = useState(true);
+  const [contestFilter, setContestFilter] = useState<string>("ALL");
+  const [contestPage, setContestPage] = useState(1);
+  const CONTESTS_PER_PAGE = 10;
+
+  // Database questions for selection
+  const [dbMcqs, setDbMcqs] = useState<MCQQuestionSummary[]>([]);
+  const [loadingDbMcqs, setLoadingDbMcqs] = useState(false);
+  const [dbCodingQuestions, setDbCodingQuestions] = useState<QuestionSummary[]>([]);
+  const [loadingDbCoding, setLoadingDbCoding] = useState(false);
+
+  // Search & filter within question pickers
+  const [mcqSearch, setMcqSearch] = useState("");
+  const [mcqCategoryFilter, setMcqCategoryFilter] = useState("ALL");
+  const [mcqDifficultyFilter, setMcqDifficultyFilter] = useState("ALL");
+
+  const [codingSearch, setCodingSearch] = useState("");
+  const [codingDifficultyFilter, setCodingDifficultyFilter] = useState("ALL");
+
+  // Form State for creating or editing a contest
+  const [formData, setFormData] = useState<ContestFormData>(createInitialFormData);
+  const [editingContestId, setEditingContestId] = useState<string | null>(null);
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
@@ -212,8 +219,15 @@ export default function AdminContestsPage() {
     }
   }, [activeTab]);
 
-  // Title -> slug generator
+  // Title -> slug generator (auto-updates slug only when creating a new contest)
   const handleTitleChange = (val: string) => {
+    if (editingContestId) {
+      setFormData((prev) => ({
+        ...prev,
+        title: val,
+      }));
+      return;
+    }
     const slug = val
       .toLowerCase()
       .replace(/[^\w\s-]/g, "")
@@ -224,6 +238,70 @@ export default function AdminContestsPage() {
       title: val,
       slug,
     }));
+  };
+
+  // Open create form with clean defaults
+  const handleOpenCreate = () => {
+    setEditingContestId(null);
+    setFormData(createInitialFormData());
+    setErrorNotice(null);
+    setSuccessNotice(null);
+    setActiveTab("create");
+  };
+
+  // Return to directory and clear edit state
+  const handleCancelForm = () => {
+    setEditingContestId(null);
+    setFormData(createInitialFormData());
+    setErrorNotice(null);
+    setActiveTab("directory");
+  };
+
+  // Load full contest details into the studio form for editing
+  const handleStartEdit = async (id: string) => {
+    setErrorNotice(null);
+    setSuccessNotice(null);
+    setLoadingEditId(id);
+    try {
+      const contest = await contestApi.get(id);
+      const defaults = createInitialFormData();
+      setFormData({
+        title: contest.title,
+        slug: contest.slug,
+        description: contest.description,
+        durationMinutes: contest.durationMinutes,
+        hasMcq: contest.hasMcq,
+        hasCoding: contest.hasCoding,
+        mcqConfig: {
+          ...defaults.mcqConfig,
+          ...(contest.mcqConfig || {}),
+          enabled: contest.hasMcq,
+          questionIds: contest.mcqConfig?.questionIds ?? [],
+          randomRules:
+            contest.mcqConfig?.randomRules && contest.mcqConfig.randomRules.length > 0
+              ? contest.mcqConfig.randomRules
+              : defaults.mcqConfig.randomRules,
+        },
+        codingConfig: {
+          ...defaults.codingConfig,
+          ...(contest.codingConfig || {}),
+          enabled: contest.hasCoding,
+          questionIds: contest.codingConfig?.questionIds ?? [],
+          randomRules:
+            contest.codingConfig?.randomRules && contest.codingConfig.randomRules.length > 0
+              ? contest.codingConfig.randomRules
+              : defaults.codingConfig.randomRules,
+        },
+        status: contest.status,
+        totalPoints: contest.totalPoints,
+      });
+      setEditingContestId(contest.id);
+      setActiveTab("create");
+    } catch (err: any) {
+      setErrorNotice(err.message || "Failed to load contest details for editing.");
+    } finally {
+      setLoadingEditId(null);
+    }
   };
 
   // Toggle MCQ Question Selection
@@ -317,8 +395,8 @@ export default function AdminContestsPage() {
     return pts;
   }, [formData, mcqRandomTotal, codingRandomTotal]);
 
-  // Submit new contest form
-  const handleCreateContest = async (e: React.FormEvent) => {
+  // Submit new or edited contest form
+  const handleSubmitContest = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorNotice(null);
     setSuccessNotice(null);
@@ -369,6 +447,7 @@ export default function AdminContestsPage() {
         totalPoints: calculatedTotalPoints || formData.totalPoints,
         mcqConfig: {
           ...formData.mcqConfig,
+          enabled: formData.hasMcq,
           totalQuestions:
             formData.mcqConfig.mode === "MANUAL"
               ? formData.mcqConfig.questionIds.length
@@ -376,6 +455,7 @@ export default function AdminContestsPage() {
         },
         codingConfig: {
           ...formData.codingConfig,
+          enabled: formData.hasCoding,
           totalQuestions:
             formData.codingConfig.mode === "MANUAL"
               ? formData.codingConfig.questionIds.length
@@ -383,12 +463,21 @@ export default function AdminContestsPage() {
         },
       };
 
-      await contestApi.create(payload);
-      setSuccessNotice(`Contest "${formData.title}" created (${formData.status}) successfully!`);
+      if (editingContestId) {
+        await contestApi.update(editingContestId, payload);
+        setSuccessNotice(`Contest "${formData.title}" updated successfully!`);
+      } else {
+        await contestApi.create(payload);
+        setSuccessNotice(`Contest "${formData.title}" created (${formData.status}) successfully!`);
+      }
+      setEditingContestId(null);
+      setFormData(createInitialFormData());
       setActiveTab("directory");
       void loadContests();
     } catch (err: any) {
-      setErrorNotice(err.message || "Failed to create contest.");
+      setErrorNotice(
+        err.message || (editingContestId ? "Failed to update contest." : "Failed to create contest.")
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -517,7 +606,7 @@ export default function AdminContestsPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab(activeTab === "directory" ? "create" : "directory")}
+              onClick={activeTab === "directory" ? handleOpenCreate : handleCancelForm}
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold shadow-xs cursor-pointer"
             >
               {activeTab === "directory" ? (
@@ -678,6 +767,16 @@ export default function AdminContestsPage() {
                         <option value="DRAFT">Draft</option>
                         <option value="ARCHIVED">Archived</option>
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(c.id)}
+                        disabled={loadingEditId === c.id}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 cursor-pointer disabled:opacity-50"
+                        title="Edit Contest"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>{loadingEditId === c.id ? "Loading..." : "Edit"}</span>
+                      </button>
                       <Link
                         href={`/admin/contests/analytics?contest=${c.slug}`}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 text-xs font-semibold text-purple-700 dark:text-purple-300 hover:bg-purple-500/20 cursor-pointer"
@@ -758,9 +857,26 @@ export default function AdminContestsPage() {
           </div>
         )}
 
-        {/* TAB 2: CREATE CONTEST STUDIO */}
+        {/* TAB 2: CREATE / EDIT CONTEST STUDIO */}
         {activeTab === "create" && (
-          <form onSubmit={handleCreateContest} className="space-y-8">
+          <form onSubmit={handleSubmitContest} className="space-y-8">
+            {editingContestId && (
+              <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-purple-900 dark:text-purple-200">
+                  <Pencil className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                  <span>
+                    Editing Contest: <strong className="font-bold">{formData.title || editingContestId}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelForm}
+                  className="px-3 py-1.5 rounded-xl border border-purple-500/30 bg-white dark:bg-[#121824] text-xs font-semibold text-[#0f172a] dark:text-white hover:bg-slate-50 dark:hover:bg-[#1a2233] cursor-pointer self-start sm:self-auto"
+                >
+                  Cancel Edit
+                </button>
+              </div>
+            )}
             {/* 1. Basic Details Card */}
             <div className="bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-2xl p-6 shadow-xs space-y-4">
               <h2 className="text-base font-bold text-[#0f172a] dark:text-white flex items-center gap-2 pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
@@ -1332,13 +1448,31 @@ export default function AdminContestsPage() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md disabled:opacity-50 cursor-pointer"
-              >
-                {isSubmitting ? "Publishing Assessment..." : "Save & Publish Contest"}
-              </button>
+              <div className="flex items-center gap-3">
+                {editingContestId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelForm}
+                    disabled={isSubmitting}
+                    className="px-5 py-3 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] text-[#0f172a] dark:text-white font-semibold text-xs hover:bg-slate-50 dark:hover:bg-[#1a2233] disabled:opacity-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md disabled:opacity-50 cursor-pointer"
+                >
+                  {editingContestId
+                    ? isSubmitting
+                      ? "Saving Changes..."
+                      : "Save Changes"
+                    : isSubmitting
+                    ? "Publishing Assessment..."
+                    : "Save & Publish Contest"}
+                </button>
+              </div>
             </div>
           </form>
         )}

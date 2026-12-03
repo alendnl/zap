@@ -300,6 +300,12 @@ class ContestService:
             return None
 
         update_data = {k: v for k, v in payload.model_dump(mode="json", exclude_unset=True).items() if v is not None}
+        if "slug" in update_data:
+            normalized_slug = slugify(update_data["slug"]) or existing.slug
+            colliding = self.get_contest(normalized_slug)
+            if colliding and colliding.id != existing.id:
+                normalized_slug = f"{normalized_slug}-{uuid.uuid4().hex[:4]}"
+            update_data["slug"] = normalized_slug
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()
 
         coll = self._get_contests_coll()

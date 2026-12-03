@@ -1048,6 +1048,136 @@ def test_contest_lifecycle_states_draft_published_archived():
     assert client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers).status_code == 204
 
 
+def test_admin_edit_contest_full_payload_and_validation():
+    """Verifies admin can edit an existing contest's details, sections, slug, and points."""
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+
+    # Create two contests so we can also verify slug collision handling on edit
+    c1_res = client.post(
+        "/api/v1/contests",
+        headers=admin_headers,
+        json={
+            "title": "Editable Contest One",
+            "slug": "editable-contest-one",
+            "description": "Initial description",
+            "durationMinutes": 60,
+            "hasMcq": True,
+            "hasCoding": False,
+            "mcqConfig": {
+                "enabled": True,
+                "mode": "RANDOM",
+                "randomRules": [{"category": "DSA", "difficulty": "ALL", "count": 5}],
+                "totalQuestions": 5,
+                "pointsPerQuestion": 2,
+            },
+            "status": "DRAFT",
+            "totalPoints": 10,
+        },
+    )
+    assert c1_res.status_code == 201
+    c1_id = c1_res.json()["id"]
+
+    c2_res = client.post(
+        "/api/v1/contests",
+        headers=admin_headers,
+        json={
+            "title": "Other Contest Slug Target",
+            "slug": "other-contest-slug-target",
+            "description": "Second contest",
+            "durationMinutes": 45,
+            "hasMcq": True,
+            "hasCoding": False,
+            "status": "DRAFT",
+            "totalPoints": 5,
+        },
+    )
+    assert c2_res.status_code == 201
+    c2_id = c2_res.json()["id"]
+
+    # Non-admin cannot edit
+    unauth_res = client.put(
+        f"/api/v1/contests/{c1_id}",
+        json={"title": "Hacked Title"},
+    )
+    assert unauth_res.status_code == 401
+
+    # Invalid duration is rejected by Pydantic
+    invalid_res = client.put(
+        f"/api/v1/contests/{c1_id}",
+        headers=admin_headers,
+        json={"durationMinutes": 1},
+    )
+    assert invalid_res.status_code == 422
+
+    # Admin updates c1: title, slug (with spaces -> slugified), description, duration, sections, totalPoints, status
+    edit_res = client.put(
+        f"/api/v1/contests/{c1_id}",
+        headers=admin_headers,
+        json={
+            "title": "Editable Contest One Updated",
+            "slug": "Editable Contest One Updated",
+            "description": "Updated instructions and syllabus",
+            "durationMinutes": 120,
+            "hasMcq": True,
+            "hasCoding": True,
+            "mcqConfig": {
+                "enabled": True,
+                "mode": "MANUAL",
+                "questionIds": ["mcq-1", "mcq-2"],
+                "randomRules": [],
+                "totalQuestions": 2,
+                "pointsPerQuestion": 3,
+            },
+            "codingConfig": {
+                "enabled": True,
+                "mode": "RANDOM",
+                "questionIds": [],
+                "randomRules": [{"difficulty": "MEDIUM", "tag": "ALL", "count": 2}],
+                "totalQuestions": 2,
+                "pointsPerQuestion": 15,
+            },
+            "status": "PUBLISHED",
+            "totalPoints": 36,
+        },
+    )
+    assert edit_res.status_code == 200
+    updated = edit_res.json()
+    assert updated["id"] == c1_id
+    assert updated["title"] == "Editable Contest One Updated"
+    assert updated["slug"] == "editable-contest-one-updated"
+    assert updated["description"] == "Updated instructions and syllabus"
+    assert updated["durationMinutes"] == 120
+    assert updated["hasCoding"] is True
+    assert updated["mcqConfig"]["mode"] == "MANUAL"
+    assert updated["mcqConfig"]["questionIds"] == ["mcq-1", "mcq-2"]
+    assert updated["codingConfig"]["totalQuestions"] == 2
+    assert updated["totalPoints"] == 36
+    assert updated["status"] == "PUBLISHED"
+
+    # Editing slug to collide with c2's slug automatically disambiguates instead of overwriting
+    collide_res = client.put(
+        f"/api/v1/contests/{c1_id}",
+        headers=admin_headers,
+        json={"slug": "other-contest-slug-target"},
+    )
+    assert collide_res.status_code == 200
+    assert collide_res.json()["slug"].startswith("other-contest-slug-target-")
+    assert collide_res.json()["slug"] != "other-contest-slug-target"
+
+    # Editing unknown contest returns 404
+    missing_res = client.put(
+        "/api/v1/contests/nonexistent-contest-xyz",
+        headers=admin_headers,
+        json={"title": "Missing Contest"},
+    )
+    assert missing_res.status_code == 404
+
+    # Cleanup
+    assert client.delete(f"/api/v1/contests/{c1_id}", headers=admin_headers).status_code == 204
+    assert client.delete(f"/api/v1/contests/{c2_id}", headers=admin_headers).status_code == 204
+
+
+
 
 
 
