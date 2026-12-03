@@ -42,7 +42,7 @@ export const QuestionPane: React.FC<QuestionPaneProps> = ({ question }) => {
     question.difficulty.charAt(0) + question.difficulty.slice(1).toLowerCase();
 
   return (
-    <div className="h-full min-w-0 flex flex-col overflow-y-auto bg-white dark:bg-[#121824] p-4 sm:p-5 space-y-5 text-[#0f172a] dark:text-[#f8fafc] transition-colors">
+    <div className="h-full min-h-0 min-w-0 flex flex-col overflow-y-auto bg-white dark:bg-[#121824] p-4 sm:p-5 space-y-5 text-[#0f172a] dark:text-[#f8fafc] transition-colors">
       <div className="space-y-2.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span

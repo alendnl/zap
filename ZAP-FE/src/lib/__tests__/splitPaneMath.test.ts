@@ -104,3 +104,24 @@ test("computeRatioFromPixelDelta clamps pointer drag within safe limits", () => 
   const rightClamped = computeRatioFromPixelDelta(560, 800, config);
   assert.ok(Math.abs(rightClamped - 0.7) < 1e-6);
 });
+
+test("problem workspace vertical bounds stop drawer from overtaking editor or collapsing", () => {
+  const verticalConfig = {
+    containerSize: 906,
+    dividerSize: 6,
+    minPrimaryPx: 220,
+    minSecondaryPx: 200,
+    minPrimaryRatio: 0.38,
+    maxPrimaryRatio: 0.74,
+  };
+
+  // Dragging drawer up stops at 38% editor (342px) / 62% drawer (558px)
+  const topStop = computeClampedSplit({ ratio: 0.05, ...verticalConfig });
+  assert.equal(topStop.primaryPx, 342);
+  assert.equal(topStop.secondaryPx, 558);
+
+  // Dragging drawer down stops at 74% editor (666px) / 26% drawer (234px >= 200px)
+  const bottomStop = computeClampedSplit({ ratio: 0.98, ...verticalConfig });
+  assert.equal(bottomStop.primaryPx, 666);
+  assert.equal(bottomStop.secondaryPx, 234);
+});

@@ -60,15 +60,11 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   const [containerSize, setContainerSize] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
-  const dragStateRef = useRef<{
-    startClientPos: number;
-    startPrimaryPx: number;
-    containerSize: number;
-  } | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
 
   const isHorizontal = direction === "horizontal";
 
-  // Keep live container dimensions synchronized across window resizes and browser zoom changes.
+  // Keep live container dimensions synchronized across window resizes, collapse toggles, and browser zoom changes.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -97,7 +93,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isHorizontal]);
+  }, [isHorizontal, secondaryCollapsed]);
 
   const clampConfig = useMemo(
     () => ({
@@ -127,55 +123,13 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
     [ratio, clampConfig]
   );
 
-  // Handle active pointer drag on window so fast movement or crossing Monaco/textareas stays smooth.
+  // Ensure any active drag listeners are cleaned up if the component unmounts mid-drag.
   useEffect(() => {
-    if (!isDragging) return;
-
-    const prevUserSelect = document.body.style.userSelect;
-    document.body.style.userSelect = "none";
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const drag = dragStateRef.current;
-      if (!drag) return;
-      const currentClientPos = isHorizontal ? e.clientX : e.clientY;
-      const deltaPx = currentClientPos - drag.startClientPos;
-
-      const nextRatio = computeRatioFromPixelDelta(drag.startPrimaryPx, deltaPx, {
-        containerSize: drag.containerSize,
-        dividerSize,
-        minPrimaryPx,
-        minSecondaryPx,
-        minPrimaryRatio,
-        maxPrimaryRatio,
-      });
-
-      setRatio(nextRatio);
-    };
-
-    const stopDragging = () => {
-      dragStateRef.current = null;
-      setIsDragging(false);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", stopDragging);
-    window.addEventListener("pointercancel", stopDragging);
-
     return () => {
-      document.body.style.userSelect = prevUserSelect;
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", stopDragging);
-      window.removeEventListener("pointercancel", stopDragging);
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
     };
-  }, [
-    isDragging,
-    isHorizontal,
-    dividerSize,
-    minPrimaryPx,
-    minSecondaryPx,
-    minPrimaryRatio,
-    maxPrimaryRatio,
-  ]);
+  }, []);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -183,8 +137,12 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
       if (e.pointerType === "mouse" && e.button !== 0) return;
 
       e.preventDefault();
+      e.stopPropagation();
       const el = containerRef.current;
       if (!el) return;
+
+      // Clean up any stale drag session before starting a new one.
+      dragCleanupRef.current?.();
 
       const rect = el.getBoundingClientRect();
       const liveSize = isHorizontal ? rect.width : rect.height;
@@ -199,11 +157,45 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
       });
 
       setContainerSize(liveSize);
-      dragStateRef.current = {
-        startClientPos: isHorizontal ? e.clientX : e.clientY,
-        startPrimaryPx: liveClamped.primaryPx,
-        containerSize: liveSize,
+
+      const startClientPos = isHorizontal ? e.clientX : e.clientY;
+      const startPrimaryPx = liveClamped.primaryPx;
+      const prevUserSelect = document.body.style.userSelect;
+      document.body.style.userSelect = "none";
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const currentClientPos = isHorizontal ? moveEvent.clientX : moveEvent.clientY;
+        const deltaPx = currentClientPos - startClientPos;
+
+        const nextRatio = computeRatioFromPixelDelta(startPrimaryPx, deltaPx, {
+          containerSize: liveSize,
+          dividerSize,
+          minPrimaryPx,
+          minSecondaryPx,
+          minPrimaryRatio,
+          maxPrimaryRatio,
+        });
+
+        setRatio(nextRatio);
       };
+
+      const stopDragging = () => {
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = null;
+        setIsDragging(false);
+      };
+
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", stopDragging);
+      window.addEventListener("pointercancel", stopDragging);
+
+      dragCleanupRef.current = () => {
+        document.body.style.userSelect = prevUserSelect;
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", stopDragging);
+        window.removeEventListener("pointercancel", stopDragging);
+      };
+
       setIsDragging(true);
     },
     [
@@ -303,14 +295,21 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
               ? { width: `${dividerSize}px` }
               : { height: `${dividerSize}px` }
           }
-          className={`group relative flex-shrink-0 flex items-center justify-center touch-none select-none transition-colors focus:outline-none ${
+          className={`group relative z-10 flex-shrink-0 flex items-center justify-center touch-none select-none transition-colors focus:outline-none ${
             isHorizontal ? "cursor-col-resize h-full" : "cursor-row-resize w-full"
           } ${
             isDragging
               ? "bg-blue-500/20 dark:bg-blue-500/25"
-              : "bg-[#f1f5f9] dark:bg-[#0e1420] hover:bg-blue-500/15 dark:hover:bg-blue-500/20 focus-visible:bg-blue-500/20"
+              : "bg-[#e2e8f0]/60 dark:bg-[#161e2e] hover:bg-blue-500/20 dark:hover:bg-blue-500/25 focus-visible:bg-blue-500/20"
           }`}
         >
+          {/* Expanded invisible hit target so grabbing thin separators is effortless */}
+          <div
+            aria-hidden="true"
+            className={`absolute ${
+              isHorizontal ? "-inset-x-[3px] inset-y-0" : "-inset-y-[3px] inset-x-0"
+            }`}
+          />
           {/* Crisp 1px Structural Hairline */}
           <div
             className={`pointer-events-none transition-colors ${
@@ -318,17 +317,17 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
             } ${
               isDragging
                 ? "bg-blue-500 dark:bg-blue-400"
-                : "bg-[#e2e8f0] dark:bg-[#1e293b] group-hover:bg-blue-400/70 dark:group-hover:bg-blue-500/70"
+                : "bg-[#cbd5e1] dark:bg-[#232f45] group-hover:bg-blue-400 dark:group-hover:bg-blue-500"
             }`}
           />
           {/* Centered Tactile Grip Pill */}
           <div
             className={`pointer-events-none absolute rounded-full transition-all ${
-              isHorizontal ? "w-[3px] h-8" : "h-[3px] w-8"
+              isHorizontal ? "w-[4px] h-10" : "h-[4px] w-10"
             } ${
               isDragging
                 ? "bg-blue-600 dark:bg-blue-400 scale-110"
-                : "bg-[#cbd5e1] dark:bg-[#334155] group-hover:bg-blue-500 dark:group-hover:bg-blue-400 group-focus-visible:bg-blue-500"
+                : "bg-[#94a3b8] dark:bg-[#475569] group-hover:bg-blue-600 dark:group-hover:bg-blue-400 group-focus-visible:bg-blue-500"
             }`}
           />
         </div>

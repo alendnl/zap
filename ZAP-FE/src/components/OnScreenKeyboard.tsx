@@ -213,7 +213,7 @@ export const OnScreenKeyboard: React.FC<OnScreenKeyboardProps> = ({
   };
 
   const baseKeyClass =
-    "h-9 rounded-lg border text-xs font-mono font-semibold flex items-center justify-center transition-colors select-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97]";
+    "h-full rounded-lg border text-xs font-mono font-semibold flex items-center justify-center transition-colors select-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97]";
   const defaultKeyColors =
     "bg-[#f8fafc] dark:bg-[#121824] border-[#cbd5e1] dark:border-[#232f45] text-[#0f172a] dark:text-[#f8fafc] hover:bg-[#e2e8f0] dark:hover:bg-[#1e293b] shadow-2xs";
   const modifierActiveColors =
@@ -221,11 +221,14 @@ export const OnScreenKeyboard: React.FC<OnScreenKeyboardProps> = ({
 
   return (
     <div
-      className="h-full flex flex-col justify-center gap-1.5 select-none max-w-4xl mx-auto"
+      className="w-full max-w-4xl mx-auto h-full min-h-[174px] max-h-[290px] my-auto flex flex-col justify-center gap-1.5 select-none"
       onMouseDown={(e) => e.preventDefault()}
     >
       {KEYBOARD_ROWS.map((row, rowIdx) => (
-        <div key={rowIdx} className="flex items-center gap-1 w-full">
+        <div
+          key={rowIdx}
+          className="flex-1 min-h-[30px] max-h-[50px] flex items-center gap-1 sm:gap-1.5 w-full"
+        >
           {row.map((key, keyIdx) => {
             const isActiveModifier =
               (key.kind === "shift" && isShift) || (key.kind === "caps" && isCaps);

@@ -266,22 +266,23 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
 
     switch (action.type) {
       case "char":
-        editor.trigger("on-screen-keyboard", "type", { text: action.value });
+        editor.trigger("keyboard", "type", { text: action.value });
         break;
       case "space":
-        editor.trigger("on-screen-keyboard", "type", { text: " " });
+        editor.trigger("keyboard", "type", { text: " " });
         break;
       case "enter":
-        editor.trigger("on-screen-keyboard", "type", { text: "\n" });
+        // Use source="keyboard" so Monaco runs EnterOperation auto-indentation for the active language.
+        editor.trigger("keyboard", "type", { text: "\n" });
         break;
       case "tab":
-        editor.trigger("on-screen-keyboard", "tab", null);
+        editor.trigger("keyboard", "tab", null);
         break;
       case "backspace":
-        editor.trigger("on-screen-keyboard", "deleteLeft", null);
+        editor.trigger("keyboard", "deleteLeft", null);
         break;
       case "delete":
-        editor.trigger("on-screen-keyboard", "deleteRight", null);
+        editor.trigger("keyboard", "deleteRight", null);
         break;
       case "cursor": {
         const commandMap: Record<typeof action.direction, string> = {
@@ -292,7 +293,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
           home: "cursorHome",
           end: "cursorEnd",
         };
-        editor.trigger("on-screen-keyboard", commandMap[action.direction], null);
+        editor.trigger("keyboard", commandMap[action.direction], null);
         break;
       }
     }
@@ -1326,21 +1327,21 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
         <ResizableSplitPane
           direction="horizontal"
           defaultRatio={0.4}
-          minPrimaryPx={260}
-          minSecondaryPx={360}
-          minPrimaryRatio={0.2}
-          maxPrimaryRatio={0.62}
+          minPrimaryPx={280}
+          minSecondaryPx={400}
+          minPrimaryRatio={0.24}
+          maxPrimaryRatio={0.58}
           ariaLabel="Resize problem statement and coding workspace"
           className="flex-1"
           primary={<QuestionPane question={question} />}
           secondary={
             <ResizableSplitPane
               direction="vertical"
-              defaultRatio={0.65}
-              minPrimaryPx={180}
-              minSecondaryPx={155}
-              minPrimaryRatio={0.25}
-              maxPrimaryRatio={0.78}
+              defaultRatio={0.62}
+              minPrimaryPx={220}
+              minSecondaryPx={200}
+              minPrimaryRatio={0.38}
+              maxPrimaryRatio={0.74}
               secondaryCollapsed={!isDrawerOpen}
               ariaLabel="Resize code editor and test results drawer"
               className="flex-1"

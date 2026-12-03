@@ -509,10 +509,10 @@ export const VanillaCompiler: React.FC = () => {
     <ResizableSplitPane
       direction="vertical"
       defaultRatio={0.42}
-      minPrimaryPx={115}
-      minSecondaryPx={150}
-      minPrimaryRatio={0.2}
-      maxPrimaryRatio={0.75}
+      minPrimaryPx={130}
+      minSecondaryPx={170}
+      minPrimaryRatio={0.22}
+      maxPrimaryRatio={0.72}
       ariaLabel="Resize standard input and output panels"
       className="flex-1 bg-[#f8fafc] dark:bg-[#0b0f17]"
       primary={stdinPaneContent}
@@ -651,10 +651,10 @@ export const VanillaCompiler: React.FC = () => {
         <ResizableSplitPane
           direction="horizontal"
           defaultRatio={0.56}
-          minPrimaryPx={300}
-          minSecondaryPx={300}
-          minPrimaryRatio={0.3}
-          maxPrimaryRatio={0.75}
+          minPrimaryPx={320}
+          minSecondaryPx={320}
+          minPrimaryRatio={0.32}
+          maxPrimaryRatio={0.72}
           ariaLabel="Resize code editor and input/output panels"
           className="flex-1"
           primary={editorPaneContent}

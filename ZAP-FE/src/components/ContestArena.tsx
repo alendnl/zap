@@ -1457,7 +1457,9 @@ export function ContestArena({
   // ---------------------------------------------------------------------------------
   return (
     <div
-      className={`min-h-screen bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] flex flex-col font-sans ${
+      className={`${
+        activeSection === "coding" ? "h-screen overflow-hidden" : "min-h-screen"
+      } bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] flex flex-col font-sans ${
         proctoringConfig.copyPasteInterceptionEnabled ? "select-none" : ""
       }`}
     >
@@ -1533,7 +1535,7 @@ export function ContestArena({
       )}
 
       {/* 2. Top Header Toolbar */}
-      <header className="sticky top-0 z-30 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shadow-xs">
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shadow-xs">
         {/* Brand & Contest Title */}
         <div className="flex items-center gap-3">
           <span className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold flex items-center justify-center text-xs shadow-xs">
@@ -1871,9 +1873,9 @@ export function ContestArena({
 
       {/* 4. SECTION 2: CODING WORKSPACE */}
       {activeSection === "coding" && (
-        <div className="flex-1 flex flex-col h-[calc(100vh-56px)] overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {/* Coding Problem Selector Tabs with Titles & Progress Bar */}
-          <div className="border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] px-4 py-2 shadow-2xs space-y-2">
+          <div className="flex-shrink-0 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] px-4 py-2 shadow-2xs space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               {/* Problem Tabs */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
