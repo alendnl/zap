@@ -33,6 +33,12 @@ export interface CodingSectionConfig {
   pointsPerQuestion: number;
 }
 
+export interface ProctoringConfig {
+  tabSwitchEnabled: boolean;
+  copyPasteInterceptionEnabled: boolean;
+  fullscreenExitEnabled: boolean;
+}
+
 export interface Contest {
   id: string;
   title: string;
@@ -43,6 +49,7 @@ export interface Contest {
   hasCoding: boolean;
   mcqConfig?: MCQSectionConfig;
   codingConfig?: CodingSectionConfig;
+  proctoringConfig?: ProctoringConfig;
   status: ContestStatus;
   totalPoints: number;
   startTime?: string;
@@ -77,6 +84,7 @@ export interface ContestFormData {
   hasCoding: boolean;
   mcqConfig: MCQSectionConfig;
   codingConfig: CodingSectionConfig;
+  proctoringConfig: ProctoringConfig;
   status: ContestStatus;
   totalPoints: number;
 }
@@ -157,6 +165,7 @@ export interface ContestStartResponse {
   reviewedQuestionIds?: string[];
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
+  proctoringConfig?: ProctoringConfig;
   timeSpentSeconds?: number;
 }
 
@@ -205,6 +214,7 @@ export interface ContestSessionSyncRequest {
   reviewedQuestionIds?: string[];
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
+  proctoringConfig?: ProctoringConfig;
   timeSpentSeconds?: number;
 }
 

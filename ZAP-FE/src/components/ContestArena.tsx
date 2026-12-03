@@ -38,6 +38,7 @@ import type {
   ContestStartResponse,
   ProctoringTelemetry,
   ProctoringViolation,
+  ProctoringConfig,
   CodingProblemState,
 } from "@/types/contest";
 import { contestApi } from "@/services/contestApi";
@@ -143,6 +144,22 @@ export function ContestArena({
       }
     );
   });
+
+  // Freeze proctoring rules to the session's initial configuration so mid-contest admin edits cannot alter an active attempt.
+  const [proctoringConfig] = useState<ProctoringConfig>(() => ({
+    tabSwitchEnabled:
+      initialSession?.proctoringConfig?.tabSwitchEnabled ??
+      contest.proctoringConfig?.tabSwitchEnabled ??
+      true,
+    copyPasteInterceptionEnabled:
+      initialSession?.proctoringConfig?.copyPasteInterceptionEnabled ??
+      contest.proctoringConfig?.copyPasteInterceptionEnabled ??
+      true,
+    fullscreenExitEnabled:
+      initialSession?.proctoringConfig?.fullscreenExitEnabled ??
+      contest.proctoringConfig?.fullscreenExitEnabled ??
+      true,
+  }));
 
   // Fullscreen state: show ground rules prompt first before entering fullscreen
   const [hasEnteredFullscreen, setHasEnteredFullscreen] = useState(false);
@@ -374,7 +391,7 @@ export function ContestArena({
 
   // Fullscreen Ground Rule & Fullscreen Exit Listener
   useEffect(() => {
-    if (submissionResult || !hasEnteredFullscreen) return;
+    if (submissionResult || !hasEnteredFullscreen || !proctoringConfig.fullscreenExitEnabled) return;
 
     const handleFullscreenChange = () => {
       const full = !!document.fullscreenElement;
@@ -416,6 +433,7 @@ export function ContestArena({
   }, [
     submissionResult,
     hasEnteredFullscreen,
+    proctoringConfig.fullscreenExitEnabled,
     contest.id,
     contest.slug,
     studentId,
@@ -424,14 +442,16 @@ export function ContestArena({
     saveLocalCache,
   ]);
 
-  // Request Fullscreen on Start
+  // Request Fullscreen on Start (only when fullscreenExitEnabled is active)
   const handleStartWithFullscreen = async () => {
-    try {
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
+    if (proctoringConfig.fullscreenExitEnabled) {
+      try {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch (err) {
+        console.warn("Fullscreen request error:", err);
       }
-    } catch (err) {
-      console.warn("Fullscreen request error:", err);
     }
     setHasEnteredFullscreen(true);
     setIsFullscreen(true);
@@ -451,7 +471,7 @@ export function ContestArena({
 
   // Copy-Paste Prevention Listener (Blocks copy, cut, paste, context menu)
   useEffect(() => {
-    if (submissionResult || !hasEnteredFullscreen) return;
+    if (submissionResult || !hasEnteredFullscreen || !proctoringConfig.copyPasteInterceptionEnabled) return;
 
     const handleBlockedClipboard = (e: Event, actionType: string) => {
       e.preventDefault();
@@ -516,6 +536,7 @@ export function ContestArena({
   }, [
     submissionResult,
     hasEnteredFullscreen,
+    proctoringConfig.copyPasteInterceptionEnabled,
     contest.id,
     contest.slug,
     studentId,
@@ -526,7 +547,7 @@ export function ContestArena({
 
   // Tab-Switch Prevention & Window Blur Listener
   useEffect(() => {
-    if (submissionResult || !hasEnteredFullscreen) return;
+    if (submissionResult || !hasEnteredFullscreen || !proctoringConfig.tabSwitchEnabled) return;
 
     const recordTabSwitch = (reason: string) => {
       const violation: ProctoringViolation = {
@@ -592,6 +613,7 @@ export function ContestArena({
   }, [
     submissionResult,
     hasEnteredFullscreen,
+    proctoringConfig.tabSwitchEnabled,
     contest.id,
     contest.slug,
     studentId,
@@ -1341,35 +1363,41 @@ export function ContestArena({
           </div>
 
           <div className="space-y-3 text-xs leading-relaxed">
-            <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
-              <Maximize2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#0f172a] dark:text-white mb-0.5">Mandatory Fullscreen Mode</strong>
-                <p className="text-[#64748b] dark:text-[#94a3b8]">
-                  Assessment runs strictly in fullscreen. If you exit fullscreen at any time, test content will be completely locked until you return.
-                </p>
+            {proctoringConfig.fullscreenExitEnabled && (
+              <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
+                <Maximize2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-[#0f172a] dark:text-white mb-0.5">Mandatory Fullscreen Mode</strong>
+                  <p className="text-[#64748b] dark:text-[#94a3b8]">
+                    Assessment runs strictly in fullscreen. If you exit fullscreen at any time, test content will be completely locked until you return.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
-              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#0f172a] dark:text-white mb-0.5">Copy & Paste Strictly Disabled</strong>
-                <p className="text-[#64748b] dark:text-[#94a3b8]">
-                  All copy, cut, paste, and context-menu actions are disabled. Every copy/paste attempt is logged as an infraction.
-                </p>
+            {proctoringConfig.copyPasteInterceptionEnabled && (
+              <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-[#0f172a] dark:text-white mb-0.5">Copy &amp; Paste Strictly Disabled</strong>
+                  <p className="text-[#64748b] dark:text-[#94a3b8]">
+                    All copy, cut, paste, and context-menu actions are disabled. Every copy/paste attempt is logged as an infraction.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
-              <EyeOff className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-[#0f172a] dark:text-white mb-0.5">Tab Switching Prohibited</strong>
-                <p className="text-[#64748b] dark:text-[#94a3b8]">
-                  Switching tabs or minimizing the browser window is monitored in real-time. Violations are saved to your contest submission.
-                </p>
+            {proctoringConfig.tabSwitchEnabled && (
+              <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
+                <EyeOff className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-[#0f172a] dark:text-white mb-0.5">Tab Switching Prohibited</strong>
+                  <p className="text-[#64748b] dark:text-[#94a3b8]">
+                    Switching tabs or minimizing the browser window is monitored in real-time. Violations are saved to your contest submission.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="p-3.5 rounded-2xl bg-[#f8fafc] dark:bg-[#0b0f17] border border-[#e2e8f0] dark:border-[#1e293b] flex gap-3">
               <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -1401,8 +1429,17 @@ export function ContestArena({
                 onClick={handleStartWithFullscreen}
                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 cursor-pointer transition-all"
               >
-                <Maximize2 className="w-4 h-4" />
-                <span>I Understand & Enter Fullscreen Assessment</span>
+                {proctoringConfig.fullscreenExitEnabled ? (
+                  <>
+                    <Maximize2 className="w-4 h-4" />
+                    <span>I Understand &amp; Enter Fullscreen Assessment</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronRight className="w-4 h-4" />
+                    <span>I Understand &amp; Start Assessment</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -1415,7 +1452,11 @@ export function ContestArena({
   // VIEW 3: Active Fullscreen Assessment Arena (with Fullscreen Lock overlay)
   // ---------------------------------------------------------------------------------
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] flex flex-col font-sans select-none">
+    <div
+      className={`min-h-screen bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] flex flex-col font-sans ${
+        proctoringConfig.copyPasteInterceptionEnabled ? "select-none" : ""
+      }`}
+    >
       {/* Auto-Submit Time Expired Overlay */}
       {isTimeUp && !submissionResult && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
@@ -1438,7 +1479,7 @@ export function ContestArena({
       )}
 
       {/* 1. Fullscreen Exit Lock Overlay (Content Hidden until candidate re-enters fullscreen) */}
-      {!isFullscreen && (
+      {proctoringConfig.fullscreenExitEnabled && !isFullscreen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-[#0b0f17]/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-white dark:bg-[#121824] border border-rose-500/30 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl relative">
             <div className="absolute top-4 right-4">

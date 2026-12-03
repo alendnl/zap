@@ -46,6 +46,12 @@ class CodingSectionConfig(BaseModel):
     pointsPerQuestion: int = 10
 
 
+class ProctoringConfig(BaseModel):
+    tabSwitchEnabled: bool = True
+    copyPasteInterceptionEnabled: bool = True
+    fullscreenExitEnabled: bool = True
+
+
 class ContestBase(BaseModel):
     title: str = Field(..., min_length=3, max_length=150)
     slug: str = Field(..., min_length=2, max_length=150)
@@ -55,6 +61,7 @@ class ContestBase(BaseModel):
     hasCoding: bool = True
     mcqConfig: Optional[MCQSectionConfig] = None
     codingConfig: Optional[CodingSectionConfig] = None
+    proctoringConfig: ProctoringConfig = Field(default_factory=ProctoringConfig)
     status: ContestStatus = ContestStatus.PUBLISHED
     totalPoints: int = 55
     startTime: Optional[str] = None
@@ -74,6 +81,7 @@ class ContestUpdate(BaseModel):
     hasCoding: Optional[bool] = None
     mcqConfig: Optional[MCQSectionConfig] = None
     codingConfig: Optional[CodingSectionConfig] = None
+    proctoringConfig: Optional[ProctoringConfig] = None
     status: Optional[ContestStatus] = None
     totalPoints: Optional[int] = None
     startTime: Optional[str] = None
@@ -145,6 +153,7 @@ class ContestStartResponse(BaseModel):
     reviewedQuestionIds: List[str] = Field(default_factory=list)
     codingState: Dict[str, CodingProblemState] = Field(default_factory=dict)
     proctoring: Optional[ProctoringTelemetry] = None
+    proctoringConfig: Optional[ProctoringConfig] = None
     timeSpentSeconds: int = 0
 
 

@@ -1177,6 +1177,130 @@ def test_admin_edit_contest_full_payload_and_validation():
     assert client.delete(f"/api/v1/contests/{c2_id}", headers=admin_headers).status_code == 204
 
 
+def test_per_contest_proctoring_config_and_session_immutability():
+    """Verifies per-contest proctoring configuration defaults, updates, and session-level
+    immutability so mid-contest admin changes do not alter already-started candidate sessions.
+    """
+    admin_headers = {"X-Admin-Email": "alendnl@gmail.com"}
+
+    # 1. Creating a contest without proctoringConfig defaults all 3 controls to True
+    default_res = client.post(
+        "/api/v1/contests",
+        headers=admin_headers,
+        json={
+            "title": "Proctor Default Contest",
+            "slug": "proctor-default-contest",
+            "description": "Default proctoring check",
+            "durationMinutes": 45,
+            "hasMcq": False,
+            "hasCoding": False,
+            "status": "PUBLISHED",
+            "totalPoints": 0,
+        },
+    )
+    assert default_res.status_code == 201
+    default_contest = default_res.json()
+    assert default_contest["proctoringConfig"] == {
+        "tabSwitchEnabled": True,
+        "copyPasteInterceptionEnabled": True,
+        "fullscreenExitEnabled": True,
+    }
+
+    # 2. Creating a second contest with custom proctoringConfig only affects that contest
+    custom_res = client.post(
+        "/api/v1/contests",
+        headers=admin_headers,
+        json={
+            "title": "Proctor Custom Contest",
+            "slug": "proctor-custom-contest",
+            "description": "Custom proctoring check",
+            "durationMinutes": 45,
+            "hasMcq": False,
+            "hasCoding": False,
+            "proctoringConfig": {
+                "tabSwitchEnabled": False,
+                "copyPasteInterceptionEnabled": True,
+                "fullscreenExitEnabled": False,
+            },
+            "status": "PUBLISHED",
+            "totalPoints": 0,
+        },
+    )
+    assert custom_res.status_code == 201
+    custom_contest = custom_res.json()
+    custom_id = custom_contest["id"]
+    assert custom_contest["proctoringConfig"] == {
+        "tabSwitchEnabled": False,
+        "copyPasteInterceptionEnabled": True,
+        "fullscreenExitEnabled": False,
+    }
+
+    # Verify default contest remained untouched
+    check_default = client.get(f"/api/v1/contests/{default_contest['id']}").json()
+    assert check_default["proctoringConfig"]["tabSwitchEnabled"] is True
+
+    # 3. Student A starts the custom contest -> receives the initial proctoringConfig
+    start_a = client.post(
+        f"/api/v1/contests/{custom_id}/start?student_id=proc-student-a&student_email=proca@test.edu"
+    )
+    assert start_a.status_code == 200
+    start_a_data = start_a.json()
+    assert start_a_data["proctoringConfig"] == {
+        "tabSwitchEnabled": False,
+        "copyPasteInterceptionEnabled": True,
+        "fullscreenExitEnabled": False,
+    }
+    assert start_a_data["contest"]["proctoringConfig"] == start_a_data["proctoringConfig"]
+
+    # 4. Admin updates custom contest's proctoringConfig mid-contest
+    update_res = client.put(
+        f"/api/v1/contests/{custom_id}",
+        headers=admin_headers,
+        json={
+            "proctoringConfig": {
+                "tabSwitchEnabled": True,
+                "copyPasteInterceptionEnabled": False,
+                "fullscreenExitEnabled": True,
+            }
+        },
+    )
+    assert update_res.status_code == 200
+    assert update_res.json()["proctoringConfig"] == {
+        "tabSwitchEnabled": True,
+        "copyPasteInterceptionEnabled": False,
+        "fullscreenExitEnabled": True,
+    }
+
+    # 5. Student A resumes -> still locked to the rules from when they started
+    resume_a = client.post(
+        f"/api/v1/contests/{custom_id}/start?student_id=proc-student-a&student_email=proca@test.edu"
+    )
+    assert resume_a.status_code == 200
+    resume_a_data = resume_a.json()
+    assert resume_a_data["proctoringConfig"] == {
+        "tabSwitchEnabled": False,
+        "copyPasteInterceptionEnabled": True,
+        "fullscreenExitEnabled": False,
+    }
+    assert resume_a_data["contest"]["proctoringConfig"] == resume_a_data["proctoringConfig"]
+
+    # 6. Student B starts fresh -> receives the updated proctoringConfig
+    start_b = client.post(
+        f"/api/v1/contests/{custom_id}/start?student_id=proc-student-b&student_email=procb@test.edu"
+    )
+    assert start_b.status_code == 200
+    assert start_b.json()["proctoringConfig"] == {
+        "tabSwitchEnabled": True,
+        "copyPasteInterceptionEnabled": False,
+        "fullscreenExitEnabled": True,
+    }
+
+    # Cleanup
+    assert client.delete(f"/api/v1/contests/{default_contest['id']}", headers=admin_headers).status_code == 204
+    assert client.delete(f"/api/v1/contests/{custom_id}", headers=admin_headers).status_code == 204
+
+
+
 
 
 

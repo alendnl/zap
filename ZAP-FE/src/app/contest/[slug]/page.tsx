@@ -327,9 +327,16 @@ export default function DedicatedContestPage({ params }: PageProps) {
               <span>Assessment Guidelines & Proctoring Policy</span>
             </div>
             <ul className="space-y-1.5 pl-6 list-disc text-[11px]">
-              <li>The timer starts immediately when you click <strong>"Enter Assessment"</strong>.</li>
-              <li>Assessment must be completed in continuous <strong>Fullscreen Mode</strong>.</li>
-              <li>Switching tabs, copying questions, or window blurring events are recorded and flagged.</li>
+              <li>The timer starts immediately when you click <strong>&quot;Enter Assessment&quot;</strong>.</li>
+              {(contest.proctoringConfig?.fullscreenExitEnabled ?? true) && (
+                <li>Assessment must be completed in continuous <strong>Fullscreen Mode</strong>.</li>
+              )}
+              {(contest.proctoringConfig?.tabSwitchEnabled ?? true) && (
+                <li>Switching tabs or window blurring events are recorded and flagged.</li>
+              )}
+              {(contest.proctoringConfig?.copyPasteInterceptionEnabled ?? true) && (
+                <li>Copy, cut, paste, and right-click context menu actions are disabled and logged.</li>
+              )}
               <li>Your progress and code drafts are synchronized automatically.</li>
             </ul>
           </div>

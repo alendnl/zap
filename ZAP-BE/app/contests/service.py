@@ -21,6 +21,7 @@ from app.contests.models import (
     CodingReviewItem,
     ProctoringViolation,
     ProctoringTelemetry,
+    ProctoringConfig,
     CodingProblemState,
     ContestSessionSyncRequest,
     ScoreBucket,
@@ -575,12 +576,20 @@ class ContestService:
 
         if existing_doc:
             session_status = existing_doc.get("status", "IN_PROGRESS")
+            raw_proc_cfg = existing_doc.get("proctoringConfig")
+            # Keep the proctoring rules frozen to the snapshot captured when the candidate started.
+            session_proctoring_config = (
+                ProctoringConfig(**raw_proc_cfg)
+                if isinstance(raw_proc_cfg, dict)
+                else contest.proctoringConfig
+            )
+            session_contest = contest.model_copy(update={"proctoringConfig": session_proctoring_config})
             # If already finalized/submitted, return completed record
             if session_status == "SUBMITTED":
                 clean_sub = dict(existing_doc)
                 clean_sub.pop("_id", None)
                 return ContestStartResponse(
-                    contest=contest,
+                    contest=session_contest,
                     mcqQuestions=clean_sub.get("mcqQuestions", []),
                     codingQuestions=clean_sub.get("codingQuestions", []),
                     startedAt=clean_sub.get("startedAt", now),
@@ -591,6 +600,7 @@ class ContestService:
                     reviewedQuestionIds=clean_sub.get("reviewedQuestionIds", []),
                     codingState=clean_sub.get("codingState", {}),
                     proctoring=clean_sub.get("proctoring"),
+                    proctoringConfig=session_proctoring_config,
                     timeSpentSeconds=clean_sub.get("timeSpentSeconds", 0),
                 )
 
@@ -599,7 +609,7 @@ class ContestService:
                 auto_resp = self._auto_submit_session(contest, existing_doc)
                 clean_sub = auto_resp.model_dump()
                 return ContestStartResponse(
-                    contest=contest,
+                    contest=session_contest,
                     mcqQuestions=clean_sub.get("mcqQuestions", existing_doc.get("mcqQuestions", [])),
                     codingQuestions=clean_sub.get("codingQuestions", existing_doc.get("codingQuestions", [])),
                     startedAt=existing_doc.get("startedAt", now),
@@ -610,6 +620,7 @@ class ContestService:
                     reviewedQuestionIds=clean_sub.get("reviewedQuestionIds", []),
                     codingState=clean_sub.get("codingState", {}),
                     proctoring=clean_sub.get("proctoring"),
+                    proctoringConfig=session_proctoring_config,
                     timeSpentSeconds=clean_sub.get("timeSpentSeconds", (contest.durationMinutes or 90) * 60),
                 )
 
@@ -618,7 +629,7 @@ class ContestService:
 
             # Resuming IN_PROGRESS session
             return ContestStartResponse(
-                contest=contest,
+                contest=session_contest,
                 mcqQuestions=existing_doc.get("mcqQuestions", []),
                 codingQuestions=existing_doc.get("codingQuestions", []),
                 startedAt=existing_doc.get("startedAt", now),
@@ -629,6 +640,7 @@ class ContestService:
                 reviewedQuestionIds=existing_doc.get("reviewedQuestionIds", []),
                 codingState=existing_doc.get("codingState", {}),
                 proctoring=existing_doc.get("proctoring"),
+                proctoringConfig=session_proctoring_config,
                 timeSpentSeconds=existing_doc.get("timeSpentSeconds", 0),
             )
 
@@ -668,6 +680,7 @@ class ContestService:
             "reviewedQuestionIds": [],
             "codingState": {},
             "proctoring": init_proctoring,
+            "proctoringConfig": contest.proctoringConfig.model_dump(),
             "timeSpentSeconds": 0,
         }
 
@@ -687,6 +700,7 @@ class ContestService:
             reviewedQuestionIds=[],
             codingState={},
             proctoring=ProctoringTelemetry(**init_proctoring),
+            proctoringConfig=contest.proctoringConfig,
             timeSpentSeconds=0,
         )
 

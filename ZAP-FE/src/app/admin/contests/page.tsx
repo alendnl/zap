@@ -90,6 +90,11 @@ function createInitialFormData(): ContestFormData {
       totalQuestions: 3,
       pointsPerQuestion: 10,
     },
+    proctoringConfig: {
+      tabSwitchEnabled: true,
+      copyPasteInterceptionEnabled: true,
+      fullscreenExitEnabled: true,
+    },
     status: "PUBLISHED",
     totalPoints: 55,
   };
@@ -291,6 +296,10 @@ export default function AdminContestsPage() {
             contest.codingConfig?.randomRules && contest.codingConfig.randomRules.length > 0
               ? contest.codingConfig.randomRules
               : defaults.codingConfig.randomRules,
+        },
+        proctoringConfig: {
+          ...defaults.proctoringConfig,
+          ...(contest.proctoringConfig || {}),
         },
         status: contest.status,
         totalPoints: contest.totalPoints,
@@ -877,6 +886,96 @@ export default function AdminContestsPage() {
                 </button>
               </div>
             )}
+            {/* 0. Proctoring & Integrity Controls (Top of Form, Auto-Checked by Default) */}
+            <div className="bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
+                <h2 className="text-base font-bold text-[#0f172a] dark:text-white flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                  <span>Proctoring &amp; Integrity Controls</span>
+                </h2>
+                <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
+                  Applied per contest · Locked for candidates once they start
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="p-3.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] hover:border-purple-500/40 transition-colors flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.proctoringConfig.tabSwitchEnabled}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        proctoringConfig: {
+                          ...prev.proctoringConfig,
+                          tabSwitchEnabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-bold text-[#0f172a] dark:text-white">
+                      Tab Switches
+                    </span>
+                    <span className="block text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-0.5">
+                      Detect &amp; log tab switching and window blur events.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="p-3.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] hover:border-purple-500/40 transition-colors flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.proctoringConfig.copyPasteInterceptionEnabled}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        proctoringConfig: {
+                          ...prev.proctoringConfig,
+                          copyPasteInterceptionEnabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-bold text-[#0f172a] dark:text-white">
+                      Copy-Paste Interception
+                    </span>
+                    <span className="block text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-0.5">
+                      Block copy, cut, paste, and right-click context menu.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="p-3.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] hover:border-purple-500/40 transition-colors flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.proctoringConfig.fullscreenExitEnabled}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        proctoringConfig: {
+                          ...prev.proctoringConfig,
+                          fullscreenExitEnabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-bold text-[#0f172a] dark:text-white">
+                      Fullscreen Exit
+                    </span>
+                    <span className="block text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-0.5">
+                      Enforce fullscreen mode and lock content on exit.
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
             {/* 1. Basic Details Card */}
             <div className="bg-white dark:bg-[#121824] border border-[#e2e8f0] dark:border-[#1e293b] rounded-2xl p-6 shadow-xs space-y-4">
               <h2 className="text-base font-bold text-[#0f172a] dark:text-white flex items-center gap-2 pb-3 border-b border-[#e2e8f0] dark:border-[#1e293b]">
