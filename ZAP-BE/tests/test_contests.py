@@ -1204,6 +1204,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": True,
         "copyPasteInterceptionEnabled": True,
         "fullscreenExitEnabled": True,
+        "onScreenKeyboardEnabled": False,
     }
 
     # 2. Creating a second contest with custom proctoringConfig only affects that contest
@@ -1221,6 +1222,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
                 "tabSwitchEnabled": False,
                 "copyPasteInterceptionEnabled": True,
                 "fullscreenExitEnabled": False,
+                "onScreenKeyboardEnabled": True,
             },
             "status": "PUBLISHED",
             "totalPoints": 0,
@@ -1233,6 +1235,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": False,
         "copyPasteInterceptionEnabled": True,
         "fullscreenExitEnabled": False,
+        "onScreenKeyboardEnabled": True,
     }
 
     # Verify default contest remained untouched
@@ -1249,6 +1252,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": False,
         "copyPasteInterceptionEnabled": True,
         "fullscreenExitEnabled": False,
+        "onScreenKeyboardEnabled": True,
     }
     assert start_a_data["contest"]["proctoringConfig"] == start_a_data["proctoringConfig"]
 
@@ -1269,6 +1273,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": True,
         "copyPasteInterceptionEnabled": False,
         "fullscreenExitEnabled": True,
+        "onScreenKeyboardEnabled": False,
     }
 
     # 5. Student A resumes -> still locked to the rules from when they started
@@ -1281,6 +1286,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": False,
         "copyPasteInterceptionEnabled": True,
         "fullscreenExitEnabled": False,
+        "onScreenKeyboardEnabled": True,
     }
     assert resume_a_data["contest"]["proctoringConfig"] == resume_a_data["proctoringConfig"]
 
@@ -1293,6 +1299,7 @@ def test_per_contest_proctoring_config_and_session_immutability():
         "tabSwitchEnabled": True,
         "copyPasteInterceptionEnabled": False,
         "fullscreenExitEnabled": True,
+        "onScreenKeyboardEnabled": False,
     }
 
     # Cleanup

@@ -159,6 +159,10 @@ export function ContestArena({
       initialSession?.proctoringConfig?.fullscreenExitEnabled ??
       contest.proctoringConfig?.fullscreenExitEnabled ??
       true,
+    onScreenKeyboardEnabled:
+      initialSession?.proctoringConfig?.onScreenKeyboardEnabled ??
+      contest.proctoringConfig?.onScreenKeyboardEnabled ??
+      false,
   }));
 
   // Fullscreen state: show ground rules prompt first before entering fullscreen
@@ -1976,6 +1980,7 @@ export function ContestArena({
                 onExecuteCode={handleCodingExecute}
                 onSubmissionComplete={handleCodingSubmissionComplete}
                 preventCopyPaste={true}
+                enableOnScreenKeyboard={Boolean(proctoringConfig.onScreenKeyboardEnabled)}
                 onBackToCatalog={() => setActiveSection("mcq")}
               />
             ) : (

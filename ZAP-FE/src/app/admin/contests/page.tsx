@@ -94,6 +94,7 @@ function createInitialFormData(): ContestFormData {
       tabSwitchEnabled: true,
       copyPasteInterceptionEnabled: true,
       fullscreenExitEnabled: true,
+      onScreenKeyboardEnabled: false,
     },
     status: "PUBLISHED",
     totalPoints: 55,
@@ -898,7 +899,7 @@ export default function AdminContestsPage() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <label className="p-3.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] hover:border-purple-500/40 transition-colors flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -970,6 +971,31 @@ export default function AdminContestsPage() {
                     </span>
                     <span className="block text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-0.5">
                       Enforce fullscreen mode and lock content on exit.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="p-3.5 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0b0f17] hover:border-purple-500/40 transition-colors flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.proctoringConfig.onScreenKeyboardEnabled)}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        proctoringConfig: {
+                          ...prev.proctoringConfig,
+                          onScreenKeyboardEnabled: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs font-bold text-[#0f172a] dark:text-white">
+                      On-Screen Keyboard
+                    </span>
+                    <span className="block text-[11px] text-[#64748b] dark:text-[#94a3b8] mt-0.5">
+                      Show a mouse-clickable coding keypad tab in the contest compiler.
                     </span>
                   </div>
                 </label>

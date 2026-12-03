@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import dynamic from "next/dynamic";
+import type { OnMount } from "@monaco-editor/react";
 import { AlertTriangle, RotateCcw, X } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
@@ -28,6 +29,7 @@ interface EditorPaneProps {
   warningNotice?: string | null;
   onDismissWarning?: () => void;
   preventCopyPaste?: boolean;
+  onEditorMount?: OnMount;
 }
 
 export const EditorPane: React.FC<EditorPaneProps> = ({
@@ -43,6 +45,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   warningNotice,
   onDismissWarning,
   preventCopyPaste = false,
+  onEditorMount,
 }) => {
   const { theme } = useTheme();
 
@@ -151,6 +154,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           theme={theme === "dark" ? "vs-dark" : "vs"}
           value={code}
           onChange={(val) => onCodeChange(val || "")}
+          onMount={onEditorMount}
           options={{
             minimap: { enabled: false },
             fontSize: 13,

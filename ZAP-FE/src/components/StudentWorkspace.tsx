@@ -18,10 +18,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Keyboard,
 } from "lucide-react";
+import type { OnMount } from "@monaco-editor/react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { QuestionPane, QuestionData } from "./QuestionPane";
 import { EditorPane } from "./EditorPane";
+import { OnScreenKeyboard, type KeyboardAction } from "./OnScreenKeyboard";
 import { getStoredStudent, AUTH_CHANGE_EVENT, authApi } from "@/services/authApi";
 import { AuthModal } from "@/components/AuthModal";
 import type { Student } from "@/types/auth";
@@ -44,6 +47,7 @@ interface StudentWorkspaceProps {
   onExecuteCode?: (mode: SubmissionMode, language: string, code: string, submittedAt?: string, timeSpentSeconds?: number) => void;
   onSubmissionComplete?: (sub: Submission) => void;
   preventCopyPaste?: boolean;
+  enableOnScreenKeyboard?: boolean;
 }
 
 const DEFAULT_CODE: Record<string, string> = {
@@ -187,6 +191,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   onExecuteCode,
   onSubmissionComplete,
   preventCopyPaste = false,
+  enableOnScreenKeyboard = false,
 }) => {
   const [student, setStudent] = useState<Student | null>(() => getStoredStudent());
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -242,11 +247,55 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   // Submissions drawer tabs & history state
   const [submissionsHistory, setSubmissionsHistory] = useState<SubmissionSummary[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
-  const [bottomTab, setBottomTab] = useState<"console" | "submissions">("console");
-  const bottomTabRef = useRef<"console" | "submissions">(bottomTab);
+  const [bottomTab, setBottomTab] = useState<"console" | "submissions" | "keyboard">("console");
+  const bottomTabRef = useRef<"console" | "submissions" | "keyboard">(bottomTab);
   useEffect(() => {
     bottomTabRef.current = bottomTab;
   }, [bottomTab]);
+
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const handleEditorMount: OnMount = useCallback((editor) => {
+    editorRef.current = editor;
+  }, []);
+
+  const handleKeyboardAction = useCallback((action: KeyboardAction) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+
+    switch (action.type) {
+      case "char":
+        editor.trigger("on-screen-keyboard", "type", { text: action.value });
+        break;
+      case "space":
+        editor.trigger("on-screen-keyboard", "type", { text: " " });
+        break;
+      case "enter":
+        editor.trigger("on-screen-keyboard", "type", { text: "\n" });
+        break;
+      case "tab":
+        editor.trigger("on-screen-keyboard", "tab", null);
+        break;
+      case "backspace":
+        editor.trigger("on-screen-keyboard", "deleteLeft", null);
+        break;
+      case "delete":
+        editor.trigger("on-screen-keyboard", "deleteRight", null);
+        break;
+      case "cursor": {
+        const commandMap: Record<typeof action.direction, string> = {
+          left: "cursorLeft",
+          right: "cursorRight",
+          up: "cursorUp",
+          down: "cursorDown",
+          home: "cursorHome",
+          end: "cursorEnd",
+        };
+        editor.trigger("on-screen-keyboard", commandMap[action.direction], null);
+        break;
+      }
+    }
+  }, []);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [mobileTab, setMobileTab] = useState<"problem" | "code" | "results">("problem");
@@ -1091,6 +1140,11 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
           )}
         </div>
       )}
+
+      {/* 3. ON-SCREEN KEYBOARD TAB (Contest-only, admin-configurable) */}
+      {bottomTab === "keyboard" && enableOnScreenKeyboard && (
+        <OnScreenKeyboard onKeyAction={handleKeyboardAction} />
+      )}
     </div>
   );
 
@@ -1273,6 +1327,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
               warningNotice={rateLimitWarning}
               onDismissWarning={() => setRateLimitWarning(null)}
               preventCopyPaste={preventCopyPaste}
+              onEditorMount={handleEditorMount}
             />
           </div>
 
@@ -1322,6 +1377,23 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
                     <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                   )}
                 </button>
+
+                {enableOnScreenKeyboard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBottomTab("keyboard");
+                      setIsDrawerOpen(true);
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "keyboard" && isDrawerOpen
+                        ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                        : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                      }`}
+                  >
+                    <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Keyboard</span>
+                  </button>
+                )}
               </div>
 
               <button
@@ -1373,6 +1445,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
               warningNotice={rateLimitWarning}
               onDismissWarning={() => setRateLimitWarning(null)}
               preventCopyPaste={preventCopyPaste}
+              onEditorMount={handleEditorMount}
             />
           </div>
         )}
@@ -1408,6 +1481,19 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
                     {submissionsLoadedRef.current ? submissionsHistory.length : "•"}
                   </span>
                 </button>
+                {enableOnScreenKeyboard && (
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("keyboard")}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "keyboard"
+                        ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                        : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                      }`}
+                  >
+                    <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Keyboard</span>
+                  </button>
+                )}
               </div>
             </div>
             <div className="flex-1 px-4 py-3 overflow-y-auto">

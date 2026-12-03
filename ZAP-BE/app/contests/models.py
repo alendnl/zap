@@ -50,6 +50,7 @@ class ProctoringConfig(BaseModel):
     tabSwitchEnabled: bool = True
     copyPasteInterceptionEnabled: bool = True
     fullscreenExitEnabled: bool = True
+    onScreenKeyboardEnabled: bool = False
 
 
 class ContestBase(BaseModel):

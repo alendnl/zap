@@ -37,6 +37,7 @@ export interface ProctoringConfig {
   tabSwitchEnabled: boolean;
   copyPasteInterceptionEnabled: boolean;
   fullscreenExitEnabled: boolean;
+  onScreenKeyboardEnabled?: boolean;
 }
 
 export interface Contest {
