@@ -72,39 +72,6 @@ const DIFFICULTY_BADGES: Record<
   },
 };
 
-const BASIC_CONCEPTS = [
-  {
-    title: "Input, output, and types",
-    summary: "Standard I/O streams, primitive types, numeric representations, and type casting.",
-    topics: ["Formatted output and format specifiers", "Reading single and multi-token input", "Type casting and precision handling"],
-  },
-  {
-    title: "Conditionals and branching",
-    summary: "Control flow decisions, relational comparisons, boolean algebra, and switch structures.",
-    topics: ["Multi-condition branching with if-else", "Logical short-circuit evaluations", "Switch-case jump structures"],
-  },
-  {
-    title: "Loops and iterations",
-    summary: "Definite and indefinite iteration, loop invariants, nested iterations, and break control.",
-    topics: ["While and for loop mechanics", "Nested loops for matrix traversals", "Break, continue, and early exits"],
-  },
-  {
-    title: "Functions and recursion",
-    summary: "Modular decomposition, pass-by-value vs reference, call stacks, and base cases.",
-    topics: ["Function signatures and return contracts", "Stack frames and local variable scope", "Single and tree recursion base cases"],
-  },
-  {
-    title: "Arrays and strings",
-    summary: "Contiguous memory allocations, indexing, buffer bounds, and character arrays.",
-    topics: ["In-place traversals and linear scans", "String terminator handling and length", "Two-pointer reversals and bounds"],
-  },
-  {
-    title: "Arithmetic and number logic",
-    summary: "Modular arithmetic, greatest common divisor algorithms, prime checking, and bit operations.",
-    topics: ["Euclidean algorithm for GCD", "Primality testing up to square root of N", "Digit extraction and bitwise shifts"],
-  },
-];
-
 export default function Home() {
   const [activeTab, setActiveTab] = useState<NavigationTopic>(DEFAULT_TAB);
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
@@ -1241,65 +1208,6 @@ export default function Home() {
               </div>
             )}
 
-            {/* Concepts Grid for Basic Programming Tab */}
-            {activeTab === "basic" && (
-              <div className="mt-12 pt-8 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-                <div className="mb-6">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/50 text-[11px] font-semibold text-blue-700 dark:text-blue-300 mb-2">
-                    <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Curriculum Overview</span>
-                  </div>
-                  <h2 className="text-lg font-bold text-[#0f172a] dark:text-white tracking-tight">
-                    Foundational Programming Concepts
-                  </h2>
-                  <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-                    Core computer science building blocks tested in technical and system engineer screening interviews.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {BASIC_CONCEPTS.map((concept) => (
-                    <div
-                      key={concept.title}
-                      className="border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:border-blue-500/40 hover:shadow-sm transition-all group"
-                    >
-                      <div>
-                        <h3 className="text-sm font-bold text-[#0f172a] dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                          {concept.title}
-                        </h3>
-                        <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1.5 leading-relaxed">
-                          {concept.summary}
-                        </p>
-
-                        <div className="mt-4 pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b] space-y-2">
-                          {concept.topics.map((t) => (
-                            <div
-                              key={t}
-                              className="text-[11px] text-[#475569] dark:text-[#94a3b8] flex items-center gap-2"
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 flex-shrink-0" />
-                              <span className="truncate">{t}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-5 pt-3.5 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between">
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] font-medium">Practice sandbox</span>
-                        <button
-                          type="button"
-                          onClick={() => handleTabSwitch("compiler")}
-                          className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-500 font-semibold cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <span>Open in compiler</span>
-                          <span>→</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </main>
         )}
 
