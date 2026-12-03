@@ -1968,7 +1968,7 @@ export function ContestArena({
           </div>
 
           {/* Embedded Full Compiler Template with Isolated Submissions & State Persistence */}
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-hidden">
             {currentCodingAsQuestionData ? (
               <StudentWorkspace
                 key={currentCodingAsQuestionData.id}

@@ -24,6 +24,7 @@ import type { OnMount } from "@monaco-editor/react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { QuestionPane, QuestionData } from "./QuestionPane";
 import { EditorPane } from "./EditorPane";
+import { ResizableSplitPane } from "./ResizableSplitPane";
 import { OnScreenKeyboard, type KeyboardAction } from "./OnScreenKeyboard";
 import { getStoredStudent, AUTH_CHANGE_EVENT, authApi } from "@/services/authApi";
 import { AuthModal } from "@/components/AuthModal";
@@ -299,6 +300,15 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [mobileTab, setMobileTab] = useState<"problem" | "code" | "results">("problem");
+  const [isDesktop, setIsDesktop] = useState(true);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    setIsDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const [viewingSubmission, setViewingSubmission] = useState<Submission | null>(null);
   const [loadingDetailsSubId, setLoadingDetailsSubId] = useState<string | null>(null);
   const [dialogTab, setDialogTab] = useState<"cases" | "code">("cases");
@@ -990,7 +1000,8 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
             </div>
           ) : (
             <div className="border border-[#e2e8f0] dark:border-[#1e293b] rounded-xl overflow-hidden bg-white dark:bg-[#121824]">
-              <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[520px]">
                 <thead className="bg-[#f8fafc] dark:bg-[#0b0f17] border-b border-[#e2e8f0] dark:border-[#1e293b] text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8]">
                   <tr>
                     <th className="px-3.5 py-2.5">Status</th>
@@ -1071,6 +1082,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
                   })}
                 </tbody>
               </table>
+              </div>
 
               {/* Pagination Bar */}
               {totalPages > 1 && (
@@ -1152,41 +1164,47 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
     question.difficulty.charAt(0) + question.difficulty.slice(1).toLowerCase();
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] transition-colors duration-200">
+    <div
+      className={`${
+        contestId ? "h-full" : "h-screen"
+      } flex flex-col overflow-hidden bg-[#f8fafc] dark:bg-[#0b0f17] text-[#0f172a] dark:text-[#f8fafc] transition-colors duration-200`}
+    >
       {/* Top Header Bar */}
-      <header className="h-12 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] flex items-center px-4 gap-3 flex-shrink-0 shadow-xs">
-        <div className="flex items-center gap-2.5">
+      <header className="h-12 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] flex items-center px-3 sm:px-4 gap-2 sm:gap-3 flex-shrink-0 shadow-xs">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           {onBackToCatalog ? (
             <button
               onClick={onBackToCatalog}
               type="button"
-              className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[#475569] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white bg-[#f8fafc] dark:bg-[#1a2233] border border-[#e2e8f0] dark:border-[#232f45] rounded-xl transition-all cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#475569] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white bg-[#f8fafc] dark:bg-[#1a2233] border border-[#e2e8f0] dark:border-[#232f45] rounded-xl transition-all cursor-pointer shadow-xs shrink-0"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Back to Problems</span>
+              <span className="hidden sm:inline">Back to Problems</span>
+              <span className="sm:hidden">Back</span>
             </button>
           ) : (
             <Link
               href="/"
-              className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[#475569] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white bg-[#f8fafc] dark:bg-[#1a2233] border border-[#e2e8f0] dark:border-[#232f45] rounded-xl transition-all shadow-xs"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#475569] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white bg-[#f8fafc] dark:bg-[#1a2233] border border-[#e2e8f0] dark:border-[#232f45] rounded-xl transition-all shadow-xs shrink-0"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Back to Problems</span>
+              <span className="hidden sm:inline">Back to Problems</span>
+              <span className="sm:hidden">Back</span>
             </Link>
           )}
 
-          <span className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs select-none shadow-sm shadow-blue-600/30">
+          <span className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs select-none shadow-sm shadow-blue-600/30 shrink-0">
             Z
           </span>
 
-          <div className="h-4 w-px bg-[#e2e8f0] dark:bg-[#1e293b]" />
+          <div className="h-4 w-px bg-[#e2e8f0] dark:bg-[#1e293b] shrink-0" />
 
           <span className="text-xs font-bold truncate max-w-sm text-[#0f172a] dark:text-white">
             {question.title}
           </span>
 
           <span
-            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${question.difficulty === "HARD"
+            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${question.difficulty === "HARD"
                 ? "text-[#b91c1c] dark:text-[#fb7185] bg-[#fef2f2] dark:bg-[#f43f5e]/15 border-[#fecaca] dark:border-[#f43f5e]/25"
                 : question.difficulty === "MEDIUM"
                   ? "text-[#b45309] dark:text-[#fbbf24] bg-[#fffbeb] dark:bg-[#f59e0b]/15 border-[#fde68a] dark:border-[#f59e0b]/25"
@@ -1197,14 +1215,14 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
           </span>
 
           {isSolved && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 shrink-0">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Solved</span>
             </span>
           )}
         </div>
 
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
           {restoredNotice && (
             <span className="hidden sm:inline-block text-xs text-emerald-700 dark:text-emerald-300 font-mono px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
               {restoredNotice}
@@ -1256,252 +1274,269 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
         </div>
       </header>
 
-      {/* Mobile Segmented Navigation Bar (Only on mobile < md) - Option A */}
-      <div className="flex md:hidden items-center justify-around bg-white dark:bg-[#121824] border-b border-[#e2e8f0] dark:border-[#1e293b] p-1 flex-shrink-0 text-xs shadow-xs">
-        <button
-          type="button"
-          onClick={() => setMobileTab("problem")}
-          className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all ${mobileTab === "problem"
-              ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
-              : "text-[#64748b] dark:text-[#94a3b8]"
-            }`}
-        >
-          Problem
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab("code")}
-          className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all ${mobileTab === "code"
-              ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
-              : "text-[#64748b] dark:text-[#94a3b8]"
-            }`}
-        >
-          Code
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMobileTab("results");
-            setIsDrawerOpen(true);
-          }}
-          className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${mobileTab === "results"
-              ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
-              : "text-[#64748b] dark:text-[#94a3b8]"
-            }`}
-        >
-          <span>Results</span>
-          {currentSubmission?.verdict && (
-            <span
-              className={`w-2 h-2 rounded-full ${currentSubmission.verdict === "ACCEPTED"
-                  ? "bg-emerald-500"
-                  : "bg-rose-500"
-                }`}
-            />
-          )}
-        </button>
-      </div>
-
-      {/* Main Content Workspace (Desktop view: 2-column split with collapsible dock) */}
-      <div className="hidden md:flex flex-1 overflow-hidden">
-        {/* Left Question Pane */}
-        <div className="w-[40%] min-w-[300px] max-w-[600px] overflow-hidden">
-          <QuestionPane question={question} />
+      {/* Mobile Segmented Navigation Bar (Only on mobile / narrow zoom < 768px) */}
+      {!isDesktop && (
+        <div className="flex items-center justify-around bg-white dark:bg-[#121824] border-b border-[#e2e8f0] dark:border-[#1e293b] p-1 flex-shrink-0 text-xs shadow-xs">
+          <button
+            type="button"
+            onClick={() => setMobileTab("problem")}
+            className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all cursor-pointer ${mobileTab === "problem"
+                ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
+                : "text-[#64748b] dark:text-[#94a3b8]"
+              }`}
+          >
+            Problem
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab("code")}
+            className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all cursor-pointer ${mobileTab === "code"
+                ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
+                : "text-[#64748b] dark:text-[#94a3b8]"
+              }`}
+          >
+            Code
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileTab("results");
+              setIsDrawerOpen(true);
+            }}
+            className={`flex-1 py-1.5 text-center font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${mobileTab === "results"
+                ? "bg-[#f1f5f9] dark:bg-[#1a2233] text-[#0f172a] dark:text-white shadow-xs border border-[#e2e8f0] dark:border-[#232f45]"
+                : "text-[#64748b] dark:text-[#94a3b8]"
+              }`}
+          >
+            <span>Results</span>
+            {currentSubmission?.verdict && (
+              <span
+                className={`w-2 h-2 rounded-full ${currentSubmission.verdict === "ACCEPTED"
+                    ? "bg-emerald-500"
+                    : "bg-rose-500"
+                  }`}
+              />
+            )}
+          </button>
         </div>
+      )}
 
-        {/* Divider */}
-        <div className="w-px bg-[#e2e8f0] dark:bg-[#1e293b] flex-shrink-0" />
+      {/* Main Content Workspace */}
+      {isDesktop ? (
+        <ResizableSplitPane
+          direction="horizontal"
+          defaultRatio={0.4}
+          minPrimaryPx={260}
+          minSecondaryPx={360}
+          minPrimaryRatio={0.2}
+          maxPrimaryRatio={0.62}
+          ariaLabel="Resize problem statement and coding workspace"
+          className="flex-1"
+          primary={<QuestionPane question={question} />}
+          secondary={
+            <ResizableSplitPane
+              direction="vertical"
+              defaultRatio={0.65}
+              minPrimaryPx={180}
+              minSecondaryPx={155}
+              minPrimaryRatio={0.25}
+              maxPrimaryRatio={0.78}
+              secondaryCollapsed={!isDrawerOpen}
+              ariaLabel="Resize code editor and test results drawer"
+              className="flex-1"
+              primary={
+                <EditorPane
+                  language={language}
+                  onLanguageChange={handleLanguageChange}
+                  code={currentCode}
+                  onCodeChange={handleCodeChange}
+                  onRun={handleRun}
+                  onSubmit={handleSubmit}
+                  onReset={handleReset}
+                  isRunning={isRunning}
+                  statusText={statusLabel}
+                  warningNotice={rateLimitWarning}
+                  onDismissWarning={() => setRateLimitWarning(null)}
+                  preventCopyPaste={preventCopyPaste}
+                  onEditorMount={handleEditorMount}
+                />
+              }
+              secondary={
+                <div
+                  className={`${
+                    isDrawerOpen
+                      ? "flex-1 min-h-0"
+                      : "border-t border-[#e2e8f0] dark:border-[#1e293b]"
+                  } bg-white dark:bg-[#121824] flex flex-col transition-colors`}
+                >
+                  {/* Tab Toolbar */}
+                  <div className="h-10 px-3 sm:px-4 flex items-center justify-between gap-2 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824] flex-shrink-0">
+                    <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBottomTab("console");
+                          setIsDrawerOpen(true);
+                        }}
+                        className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "console" && isDrawerOpen
+                            ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                            : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                          }`}
+                      >
+                        <Terminal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span>Test results & console</span>
+                        {currentSubmission?.status && (
+                          <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${verdictStyle.text}`}>
+                            ({formatVerdict(currentSubmission.verdict || currentSubmission.status)})
+                          </span>
+                        )}
+                      </button>
 
-        {/* Right Editor + Output & Submissions Drawer */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-hidden">
-            <EditorPane
-              language={language}
-              onLanguageChange={handleLanguageChange}
-              code={currentCode}
-              onCodeChange={handleCodeChange}
-              onRun={handleRun}
-              onSubmit={handleSubmit}
-              onReset={handleReset}
-              isRunning={isRunning}
-              statusText={statusLabel}
-              warningNotice={rateLimitWarning}
-              onDismissWarning={() => setRateLimitWarning(null)}
-              preventCopyPaste={preventCopyPaste}
-              onEditorMount={handleEditorMount}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBottomTab("submissions");
+                          setIsDrawerOpen(true);
+                          void loadSubmissions();
+                        }}
+                        className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "submissions" && isDrawerOpen
+                            ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                            : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                          }`}
+                      >
+                        <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span>Submissions</span>
+                        <span className="text-[10px] bg-[#f1f5f9] dark:bg-[#1a2233] text-[#64748b] dark:text-[#94a3b8] px-1.5 py-0.2 rounded-md border border-[#e2e8f0] dark:border-[#232f45]">
+                          {submissionsLoadedRef.current ? submissionsHistory.length : "•"}
+                        </span>
+                        {isSolved && (
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {enableOnScreenKeyboard && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBottomTab("keyboard");
+                            setIsDrawerOpen(true);
+                          }}
+                          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "keyboard" && isDrawerOpen
+                              ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                              : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                            }`}
+                        >
+                          <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <span>Keyboard</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsDrawerOpen((prev) => !prev)}
+                      title={isDrawerOpen ? "Collapse drawer" : "Expand drawer"}
+                      className="text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white p-1 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#1a2233] transition-colors cursor-pointer shrink-0"
+                    >
+                      {isDrawerOpen ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronUp className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Expanded Drawer Content */}
+                  {isDrawerOpen && (
+                    <div className="flex-1 min-h-0 bg-white dark:bg-[#0b0f17] px-4 py-3 overflow-y-auto">
+                      {renderDrawerContent()}
+                    </div>
+                  )}
+                </div>
+              }
             />
-          </div>
-
-          {/* Option A: Collapsible Bottom Console Dock */}
-          <div className="border-t border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#121824] flex-shrink-0 flex flex-col transition-colors">
-            {/* Tab Toolbar */}
-            <div className="h-10 px-4 flex items-center justify-between border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824]">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomTab("console");
-                    setIsDrawerOpen(true);
-                  }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${bottomTab === "console" && isDrawerOpen
-                      ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
-                      : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
-                    }`}
-                >
-                  <Terminal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Test results & console</span>
-                  {currentSubmission?.status && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${verdictStyle.text}`}>
-                      ({formatVerdict(currentSubmission.verdict || currentSubmission.status)})
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomTab("submissions");
-                    setIsDrawerOpen(true);
-                    void loadSubmissions();
-                  }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${bottomTab === "submissions" && isDrawerOpen
-                      ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
-                      : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
-                    }`}
-                >
-                  <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Submissions</span>
-                  <span className="text-[10px] bg-[#f1f5f9] dark:bg-[#1a2233] text-[#64748b] dark:text-[#94a3b8] px-1.5 py-0.2 rounded-md border border-[#e2e8f0] dark:border-[#232f45]">
-                    {submissionsLoadedRef.current ? submissionsHistory.length : "•"}
-                  </span>
-                  {isSolved && (
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  )}
-                </button>
-
-                {enableOnScreenKeyboard && (
+          }
+        />
+      ) : (
+        <div className="flex flex-1 min-h-0 overflow-hidden flex-col">
+          {mobileTab === "problem" && (
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <QuestionPane question={question} />
+            </div>
+          )}
+          {mobileTab === "code" && (
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              <EditorPane
+                language={language}
+                onLanguageChange={handleLanguageChange}
+                code={currentCode}
+                onCodeChange={handleCodeChange}
+                onRun={handleRun}
+                onSubmit={handleSubmit}
+                onReset={handleReset}
+                isRunning={isRunning}
+                statusText={statusLabel}
+                warningNotice={rateLimitWarning}
+                onDismissWarning={() => setRateLimitWarning(null)}
+                preventCopyPaste={preventCopyPaste}
+                onEditorMount={handleEditorMount}
+              />
+            </div>
+          )}
+          {mobileTab === "results" && (
+            <div className="flex-1 min-h-0 overflow-y-auto bg-white dark:bg-[#0b0f17] flex flex-col">
+              <div className="h-10 px-4 flex items-center justify-between border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824] flex-shrink-0">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab("console")}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "console"
+                        ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                        : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                      }`}
+                  >
+                    <Terminal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Console</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setBottomTab("keyboard");
-                      setIsDrawerOpen(true);
+                      setBottomTab("submissions");
+                      void loadSubmissions();
                     }}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "keyboard" && isDrawerOpen
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "submissions"
                         ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
                         : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
                       }`}
                   >
-                    <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Keyboard</span>
+                    <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Submissions</span>
+                    <span className="text-[10px] bg-[#f1f5f9] dark:bg-[#1a2233] text-[#64748b] dark:text-[#94a3b8] px-1.5 py-0.2 rounded-md border border-[#e2e8f0] dark:border-[#232f45]">
+                      {submissionsLoadedRef.current ? submissionsHistory.length : "•"}
+                    </span>
                   </button>
-                )}
+                  {enableOnScreenKeyboard && (
+                    <button
+                      type="button"
+                      onClick={() => setBottomTab("keyboard")}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 ${bottomTab === "keyboard"
+                          ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
+                          : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
+                        }`}
+                    >
+                      <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Keyboard</span>
+                    </button>
+                  )}
+                </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setIsDrawerOpen((prev) => !prev)}
-                title={isDrawerOpen ? "Collapse drawer" : "Expand drawer"}
-                className="text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white p-1 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#1a2233] transition-colors cursor-pointer"
-              >
-                {isDrawerOpen ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronUp className="w-4 h-4" />
-                )}
-              </button>
-            </div>
-
-            {/* Expanded Drawer Content */}
-            {isDrawerOpen && (
-              <div
-                className="bg-white dark:bg-[#0b0f17] px-4 py-3 overflow-y-auto"
-                style={{ height: "260px" }}
-              >
+              <div className="flex-1 min-h-0 px-4 py-3 overflow-y-auto">
                 {renderDrawerContent()}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
-      </div>
-
-      {/* Mobile Content (Only on mobile < md) - Option A Segmented Tabs */}
-      <div className="flex md:hidden flex-1 overflow-hidden flex-col">
-        {mobileTab === "problem" && (
-          <div className="flex-1 overflow-hidden">
-            <QuestionPane question={question} />
-          </div>
-        )}
-        {mobileTab === "code" && (
-          <div className="flex-1 overflow-hidden flex flex-col">
-            <EditorPane
-              language={language}
-              onLanguageChange={handleLanguageChange}
-              code={currentCode}
-              onCodeChange={handleCodeChange}
-              onRun={handleRun}
-              onSubmit={handleSubmit}
-              onReset={handleReset}
-              isRunning={isRunning}
-              statusText={statusLabel}
-              warningNotice={rateLimitWarning}
-              onDismissWarning={() => setRateLimitWarning(null)}
-              preventCopyPaste={preventCopyPaste}
-              onEditorMount={handleEditorMount}
-            />
-          </div>
-        )}
-        {mobileTab === "results" && (
-          <div className="flex-1 overflow-y-auto bg-white dark:bg-[#0b0f17] flex flex-col">
-            <div className="h-10 px-4 flex items-center justify-between border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824] flex-shrink-0">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setBottomTab("console")}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "console"
-                      ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
-                      : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
-                    }`}
-                >
-                  <Terminal className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Console</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomTab("submissions");
-                    void loadSubmissions();
-                  }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "submissions"
-                      ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
-                      : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
-                    }`}
-                >
-                  <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Submissions</span>
-                  <span className="text-[10px] bg-[#f1f5f9] dark:bg-[#1a2233] text-[#64748b] dark:text-[#94a3b8] px-1.5 py-0.2 rounded-md border border-[#e2e8f0] dark:border-[#232f45]">
-                    {submissionsLoadedRef.current ? submissionsHistory.length : "•"}
-                  </span>
-                </button>
-                {enableOnScreenKeyboard && (
-                  <button
-                    type="button"
-                    onClick={() => setBottomTab("keyboard")}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${bottomTab === "keyboard"
-                        ? "bg-white dark:bg-[#1a2233] text-[#0f172a] dark:text-white border border-[#e2e8f0] dark:border-[#232f45] shadow-xs"
-                        : "text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white"
-                      }`}
-                  >
-                    <Keyboard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Keyboard</span>
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="flex-1 px-4 py-3 overflow-y-auto">
-              {renderDrawerContent()}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Submission Details Modal with Test Results & Code */}
       {viewingSubmission && (

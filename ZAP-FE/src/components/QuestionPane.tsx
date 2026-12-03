@@ -42,7 +42,7 @@ export const QuestionPane: React.FC<QuestionPaneProps> = ({ question }) => {
     question.difficulty.charAt(0) + question.difficulty.slice(1).toLowerCase();
 
   return (
-    <div className="h-full flex flex-col overflow-y-auto bg-white dark:bg-[#121824] border-r border-[#e2e8f0] dark:border-[#1e293b] p-5 space-y-5 text-[#0f172a] dark:text-[#f8fafc] transition-colors">
+    <div className="h-full min-w-0 flex flex-col overflow-y-auto bg-white dark:bg-[#121824] p-4 sm:p-5 space-y-5 text-[#0f172a] dark:text-[#f8fafc] transition-colors">
       <div className="space-y-2.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span
@@ -105,13 +105,13 @@ export const QuestionPane: React.FC<QuestionPaneProps> = ({ question }) => {
                     />
                   </div>
                 )}
-                <div>
+                <div className="break-words">
                   <span className="text-[#94a3b8] select-none">
                     Input:{" "}
                   </span>
                   <span className="text-[#0f172a] dark:text-[#f8fafc]">{ex.input}</span>
                 </div>
-                <div>
+                <div className="break-words">
                   <span className="text-[#94a3b8] select-none">
                     Output:{" "}
                   </span>

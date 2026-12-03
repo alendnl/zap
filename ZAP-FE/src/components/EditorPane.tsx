@@ -68,10 +68,10 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-white dark:bg-[#0b0f17]">
+    <div className="h-full min-h-0 min-w-0 flex flex-col bg-white dark:bg-[#0b0f17]">
       {/* Editor Header Toolbar */}
-      <div className="h-11 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824] px-3.5 flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2.5">
+      <div className="min-h-11 py-1.5 border-b border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#121824] px-3 sm:px-3.5 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-wrap">
           <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
             Language:
           </span>
@@ -96,7 +96,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           {onReset && (
             <button
               onClick={onReset}
@@ -147,25 +147,28 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       )}
 
       {/* Editor Body */}
-      <div className="flex-1 w-full relative">
-        <MonacoEditor
-          height="100%"
-          language={getMonacoLanguage(language)}
-          theme={theme === "dark" ? "vs-dark" : "vs"}
-          value={code}
-          onChange={(val) => onCodeChange(val || "")}
-          onMount={onEditorMount}
-          options={{
-            minimap: { enabled: false },
-            fontSize: 13,
-            fontFamily: "JetBrains Mono, SF Mono, Menlo, monospace",
-            scrollBeyondLastLine: false,
-            automaticLayout: true,
-            tabSize: 4,
-            padding: { top: 8 },
-            contextmenu: !preventCopyPaste,
-          }}
-        />
+      <div className="flex-1 min-h-0 min-w-0 w-full relative">
+        <div className="absolute inset-0">
+          <MonacoEditor
+            height="100%"
+            width="100%"
+            language={getMonacoLanguage(language)}
+            theme={theme === "dark" ? "vs-dark" : "vs"}
+            value={code}
+            onChange={(val) => onCodeChange(val || "")}
+            onMount={onEditorMount}
+            options={{
+              minimap: { enabled: false },
+              fontSize: 13,
+              fontFamily: "JetBrains Mono, SF Mono, Menlo, monospace",
+              scrollBeyondLastLine: false,
+              automaticLayout: true,
+              tabSize: 4,
+              padding: { top: 8 },
+              contextmenu: !preventCopyPaste,
+            }}
+          />
+        </div>
       </div>
     </div>
   );
