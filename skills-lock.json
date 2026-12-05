@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "lavish": {
+      "commit": "952b80866d6076773667e1b2ff2abe22eb79fd97",
+      "computedHash": "70cc3775fd9619f383d152fc949346a010c8317a336a5205671adb4aae3e0c61",
+      "skillPath": "skills/lavish/SKILL.md",
+      "source": "kunchenguid/lavish-axi",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
