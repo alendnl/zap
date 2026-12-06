@@ -578,6 +578,7 @@ class ContestService:
         student_email = session_doc.get("studentEmail") or ""
         student_name = session_doc.get("studentName") or ""
         mcq_answers = session_doc.get("mcqAnswers") or {}
+        mcq_submitted_at = session_doc.get("mcqSubmittedAt") or {}
         coding_state_raw = session_doc.get("codingState") or {}
         proctoring_raw = session_doc.get("proctoring")
 
@@ -618,6 +619,7 @@ class ContestService:
             studentEmail=student_email,
             studentName=student_name,
             mcqAnswers=mcq_answers,
+            mcqSubmittedAt=mcq_submitted_at,
             codingSubmissions=coding_submissions,
             codingState=coding_state_dict,
             proctoring=proctoring_obj,
@@ -756,6 +758,7 @@ class ContestService:
                 alreadySubmitted=False,
                 submission=None,
                 mcqAnswers=existing_doc.get("mcqAnswers", {}),
+                mcqSubmittedAt=existing_doc.get("mcqSubmittedAt", {}),
                 reviewedQuestionIds=existing_doc.get("reviewedQuestionIds", []),
                 codingState=existing_doc.get("codingState", {}),
                 proctoring=existing_doc.get("proctoring"),
@@ -839,10 +842,14 @@ class ContestService:
         if sync_data.mcqDelta:
             if "mcqAnswers" not in doc or not isinstance(doc["mcqAnswers"], dict):
                 doc["mcqAnswers"] = {}
+            if "mcqSubmittedAt" not in doc or not isinstance(doc["mcqSubmittedAt"], dict):
+                doc["mcqSubmittedAt"] = {}
             if sync_data.mcqDelta.selectedOptionId:
                 doc["mcqAnswers"][sync_data.mcqDelta.questionId] = sync_data.mcqDelta.selectedOptionId
+                doc["mcqSubmittedAt"][sync_data.mcqDelta.questionId] = sync_data.mcqDelta.submittedAt or now
             else:
                 doc["mcqAnswers"].pop(sync_data.mcqDelta.questionId, None)
+                doc["mcqSubmittedAt"].pop(sync_data.mcqDelta.questionId, None)
 
         # 2. Review Delta
         if sync_data.reviewDelta:
@@ -928,6 +935,14 @@ class ContestService:
             else:
                 doc["mcqAnswers"] = dict(sync_data.mcqAnswers)
 
+        if sync_data.mcqSubmittedAt is not None:
+            if "mcqSubmittedAt" not in doc or not isinstance(doc["mcqSubmittedAt"], dict):
+                doc["mcqSubmittedAt"] = {}
+            if is_delta_mode:
+                doc["mcqSubmittedAt"].update(sync_data.mcqSubmittedAt)
+            else:
+                doc["mcqSubmittedAt"] = dict(sync_data.mcqSubmittedAt)
+
         if sync_data.reviewedQuestionIds is not None:
             doc["reviewedQuestionIds"] = list(sync_data.reviewedQuestionIds)
 
@@ -1000,8 +1015,10 @@ class ContestService:
             opt = sync_data.mcqDelta.selectedOptionId
             if opt:
                 set_fields[f"mcqAnswers.{qid}"] = opt
+                set_fields[f"mcqSubmittedAt.{qid}"] = sync_data.mcqDelta.submittedAt or now
             else:
                 unset_fields[f"mcqAnswers.{qid}"] = ""
+                unset_fields[f"mcqSubmittedAt.{qid}"] = ""
 
         # 2. Review Delta
         if sync_data.reviewDelta:
@@ -1061,6 +1078,13 @@ class ContestService:
             else:
                 set_fields["mcqAnswers"] = sync_data.mcqAnswers
 
+        if sync_data.mcqSubmittedAt is not None:
+            if is_delta_mode:
+                for qid, ts in sync_data.mcqSubmittedAt.items():
+                    set_fields[f"mcqSubmittedAt.{qid}"] = ts
+            else:
+                set_fields["mcqSubmittedAt"] = sync_data.mcqSubmittedAt
+
         if sync_data.reviewedQuestionIds is not None:
             set_fields["reviewedQuestionIds"] = sync_data.reviewedQuestionIds
 
@@ -1071,8 +1095,8 @@ class ContestService:
                     if isinstance(s_dict, dict):
                         for lang, code in s_dict.get("code", {}).items():
                             set_fields[f"codingState.{qid}.code.{lang}"] = code
-                        for f in ["lastLanguage", "status", "bestVerdict", "lastSubmissionId", "passedTestCases", "totalTestCases", "passPercentage"]:
-                            if f in s_dict:
+                        for f in ["lastLanguage", "status", "bestVerdict", "lastSubmissionId", "passedTestCases", "totalTestCases", "passPercentage", "submittedAt", "timeSpentSeconds"]:
+                            if f in s_dict and s_dict[f] is not None:
                                 set_fields[f"codingState.{qid}.{f}"] = s_dict[f]
             else:
                 serialized_coding = {}
@@ -1372,10 +1396,19 @@ class ContestService:
         is_auto = getattr(submit_data, "isAutoSubmitted", False) or is_timeout
 
         # Merge MCQ answers: whatever was synced in DB coalesced with any incoming answers
+        now = datetime.now(timezone.utc).isoformat()
         existing_mcq_answers = existing_doc.get("mcqAnswers", {}) if existing_doc else {}
         merged_mcq_answers = dict(existing_mcq_answers)
         if submit_data.mcqAnswers:
             merged_mcq_answers.update(submit_data.mcqAnswers)
+
+        existing_mcq_submitted_at = existing_doc.get("mcqSubmittedAt", {}) if existing_doc else {}
+        merged_mcq_submitted_at = dict(existing_mcq_submitted_at)
+        if getattr(submit_data, "mcqSubmittedAt", None):
+            merged_mcq_submitted_at.update(submit_data.mcqSubmittedAt)
+        for qid in merged_mcq_answers:
+            if qid not in merged_mcq_submitted_at:
+                merged_mcq_submitted_at[qid] = now
 
         # Merge Coding State: whatever was synced in DB coalesced with any incoming coding state
         existing_coding_state = existing_doc.get("codingState", {}) if existing_doc else {}
@@ -1478,6 +1511,7 @@ class ContestService:
                     pointsAwarded=pts,
                     explanation=explanation,
                     options=options,
+                    submittedAt=merged_mcq_submitted_at.get(qid),
                 )
             )
 
@@ -1520,15 +1554,12 @@ class ContestService:
             passed_tests = 0
             total_tests = 0
             verdict = None
+            has_test_results = False
+            sub_doc = None
 
             # Look up submission in database
             if sub_id:
                 sub_doc = sub_service.get_submission(sub_id)
-                if sub_doc:
-                    if sub_doc.tests:
-                        total_tests = getattr(sub_doc.tests, "total", 0)
-                        passed_tests = getattr(sub_doc.tests, "passed", 0)
-                    verdict = getattr(sub_doc.verdict, "value", str(sub_doc.verdict)) if sub_doc.verdict else None
             else:
                 # Query submissions collection if candidate submitted during contest
                 try:
@@ -1551,16 +1582,32 @@ class ContestService:
                             user_subs[0]
                         )
                         sub_id = getattr(best_sub, "id", None) or getattr(best_sub, "submissionId", None)
-                        if getattr(best_sub, "tests", None):
-                            total_tests = getattr(best_sub.tests, "total", 0)
-                            passed_tests = getattr(best_sub.tests, "passed", 0)
-                        verdict = str(getattr(best_sub, "verdict", "")) if getattr(best_sub, "verdict", None) else None
+                        if sub_id:
+                            sub_doc = sub_service.get_submission(sub_id) or best_sub
                 except Exception:
                     pass
 
+            if sub_doc:
+                test_results = getattr(sub_doc, "testResults", None) or []
+                if test_results:
+                    has_test_results = True
+                    hidden_results = [
+                        tr for tr in test_results
+                        if str(tr.get("visibility") if isinstance(tr, dict) else getattr(tr, "visibility", "")).upper() == "HIDDEN"
+                    ]
+                    total_tests = len(hidden_results)
+                    passed_tests = sum(
+                        1 for tr in hidden_results
+                        if (tr.get("passed") if isinstance(tr, dict) else getattr(tr, "passed", False))
+                    )
+                elif getattr(sub_doc, "tests", None):
+                    total_tests = getattr(sub_doc.tests, "total", 0)
+                    passed_tests = getattr(sub_doc.tests, "passed", 0)
+                verdict = getattr(sub_doc.verdict, "value", str(sub_doc.verdict)) if sub_doc.verdict else None
+
             # Fallback to c_state telemetry
             if c_state:
-                if total_tests == 0 and _safe_get(c_state, "totalTestCases", 0):
+                if not has_test_results and total_tests == 0 and _safe_get(c_state, "totalTestCases", 0):
                     total_tests = int(_safe_get(c_state, "totalTestCases", 0))
                     passed_tests = int(_safe_get(c_state, "passedTestCases", 0))
                 if not verdict:
@@ -1575,7 +1622,20 @@ class ContestService:
                 status_label = "UNATTEMPTED"
             else:
                 coding_attempted += 1
-                if verdict == "ACCEPTED":
+                if has_test_results:
+                    # Score strictly against hidden test cases only (open test cases are excluded)
+                    if total_tests > 0:
+                        score_pct = round((passed_tests / total_tests) * 100, 1)
+                        if score_pct == 100.0:
+                            status_label = "ACCEPTED"
+                        elif score_pct > 0.0:
+                            status_label = "PARTIAL"
+                        else:
+                            status_label = verdict or "FAILED"
+                    else:
+                        score_pct = 0.0
+                        status_label = verdict or "SUBMITTED"
+                elif verdict == "ACCEPTED":
                     score_pct = 100.0
                     status_label = "ACCEPTED"
                     if total_tests == 0:
@@ -1598,8 +1658,8 @@ class ContestService:
                     status_label = verdict or "FAILED"
 
             total_coding_percentage += score_pct
-            coding_item_submitted_at = _safe_get(c_state, "submittedAt") or (getattr(sub_doc, "submittedAt", None) if 'sub_doc' in locals() and sub_doc else None) or (getattr(sub_doc, "createdAt", None) if 'sub_doc' in locals() and sub_doc else None)
-            coding_item_time_spent = _safe_get(c_state, "timeSpentSeconds") or (getattr(sub_doc, "timeSpentSeconds", None) if 'sub_doc' in locals() and sub_doc else None)
+            coding_item_submitted_at = _safe_get(c_state, "submittedAt") or (getattr(sub_doc, "submittedAt", None) if sub_doc else None) or (getattr(sub_doc, "createdAt", None) if sub_doc else None)
+            coding_item_time_spent = _safe_get(c_state, "timeSpentSeconds") or (getattr(sub_doc, "timeSpentSeconds", None) if sub_doc else None)
 
             coding_breakdown.append(
                 CodingReviewItem(
@@ -1633,7 +1693,6 @@ class ContestService:
             overall_percentage = 0.0
 
         sub_id = (existing_doc.get("id") or str(existing_doc.get("_id"))) if existing_doc else f"csub-{uuid.uuid4().hex[:12]}"
-        now = datetime.now(timezone.utc).isoformat()
 
         # Resolve accurate timeSpentSeconds: never exceed duration limit, but reflect elapsed
         time_spent = submit_data.timeSpentSeconds or (existing_doc.get("timeSpentSeconds", 0) if existing_doc else 0)
@@ -1696,6 +1755,7 @@ class ContestService:
         doc["updatedAt"] = now
         doc["isAutoSubmitted"] = is_auto
         doc["mcqAnswers"] = merged_mcq_answers
+        doc["mcqSubmittedAt"] = merged_mcq_submitted_at
         doc["codingSubmissions"] = merged_coding_subs
         if existing_doc:
             if "mcqQuestions" in existing_doc and "mcqQuestions" not in doc:

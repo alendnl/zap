@@ -172,6 +172,7 @@ export interface ContestStartResponse {
   alreadySubmitted?: boolean;
   submission?: ContestSubmitResponse | null;
   mcqAnswers?: Record<string, string>;
+  mcqSubmittedAt?: Record<string, string>;
   reviewedQuestionIds?: string[];
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
@@ -182,6 +183,7 @@ export interface ContestStartResponse {
 export interface MCQDelta {
   questionId: string;
   selectedOptionId?: string | null;
+  submittedAt?: string;
 }
 
 export interface ReviewDelta {
@@ -221,6 +223,7 @@ export interface ContestSessionSyncRequest {
   codingDelta?: CodingDelta;
   proctoringDelta?: ProctoringDelta;
   mcqAnswers?: Record<string, string>;
+  mcqSubmittedAt?: Record<string, string>;
   reviewedQuestionIds?: string[];
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
@@ -233,6 +236,7 @@ export interface ContestSubmitRequest {
   studentEmail: string;
   studentName?: string;
   mcqAnswers: Record<string, string>; // questionId -> selectedOptionId
+  mcqSubmittedAt?: Record<string, string>; // questionId -> ISO submission timestamp
   codingSubmissions?: Record<string, string>; // questionId -> submissionId
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
@@ -272,6 +276,7 @@ export interface MCQReviewItem {
   points?: number;
   explanation?: string;
   options: MCQReviewOption[];
+  submittedAt?: string;
 }
 
 export interface CodingReviewItem {

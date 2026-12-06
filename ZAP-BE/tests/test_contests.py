@@ -1588,6 +1588,168 @@ def test_contest_submissions_integrity_infractions_sort_rank_and_languages_used(
     client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
 
 
+def test_contest_hidden_only_coding_scoring_and_question_timestamps(monkeypatch):
+    from app.submissions.models import Submission
+    from app.submissions.service import SubmissionService
+
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+    contest_id = "hidden-score-ts-contest"
+    client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
+
+    q_list = client.get("/api/v1/questions?summary=true").json()
+    q1_id = q_list[0]["id"]
+    q2_id = q_list[1]["id"]
+
+    mcq_list = client.get("/api/v1/mcq/questions?limit=5", headers=admin_headers).json()
+    m1_id = mcq_list[0]["id"]
+    m2_id = mcq_list[1]["id"]
+
+    create_payload = {
+        "id": contest_id,
+        "slug": contest_id,
+        "title": "Hidden Test Scoring & Timestamp Contest",
+        "description": "Tests hidden-only scoring and per-question submission timestamps.",
+        "durationMinutes": 60,
+        "status": "PUBLISHED",
+        "hasMcq": True,
+        "hasCoding": True,
+        "mcqConfig": {"enabled": True, "totalQuestions": 2, "questionIds": [m1_id, m2_id]},
+        "codingConfig": {"enabled": True, "totalQuestions": 2, "questionIds": [q1_id, q2_id]},
+    }
+    res = client.post("/api/v1/contests", json=create_payload, headers=admin_headers)
+    assert res.status_code == 201, res.text
+
+    student_id = "student-hidden-ts"
+    student_email = "hidden.ts@college.edu"
+
+    # Seed two submissions:
+    # q1: 2 PUBLIC passed + 4 HIDDEN (1 passed, 3 failed) -> total 6, passed 3 in tests, but hidden-only = 1/4 = 25.0%
+    # q2: 2 PUBLIC passed + 2 HIDDEN (0 passed, 2 failed) -> total 4, passed 2 in tests, but hidden-only = 0/2 = 0.0%
+    sub_1_id = "sub-hidden-partial-1"
+    sub_2_id = "sub-hidden-zero-2"
+    fake_subs = {
+        sub_1_id: Submission(**{
+            "id": sub_1_id,
+            "userId": student_id,
+            "contestId": contest_id,
+            "questionId": q1_id,
+            "language": "python",
+            "mode": "SUBMIT",
+            "sourceCode": "print(1)",
+            "status": "COMPLETED",
+            "verdict": "WRONG_ANSWER",
+            "tests": {"total": 6, "passed": 3, "failed": 3},
+            "testResults": [
+                {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                {"id": "hid-1", "visibility": "HIDDEN", "passed": True, "status": "PASSED"},
+                {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                {"id": "hid-3", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                {"id": "hid-4", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+            ],
+            "submittedAt": "2026-12-07T10:15:00+00:00",
+        }),
+        sub_2_id: Submission(**{
+            "id": sub_2_id,
+            "userId": student_id,
+            "contestId": contest_id,
+            "questionId": q2_id,
+            "language": "python",
+            "mode": "SUBMIT",
+            "sourceCode": "print(0)",
+            "status": "COMPLETED",
+            "verdict": "WRONG_ANSWER",
+            "tests": {"total": 4, "passed": 2, "failed": 2},
+            "testResults": [
+                {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                {"id": "hid-1", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+            ],
+            "submittedAt": "2026-12-07T10:25:00+00:00",
+        }),
+    }
+    orig_get = SubmissionService.get_submission
+    monkeypatch.setattr(
+        SubmissionService,
+        "get_submission",
+        lambda self, submission_id, include_hidden=False: fake_subs.get(submission_id) or orig_get(self, submission_id, include_hidden=include_hidden),
+    )
+
+    try:
+        # 1. Start session
+        start_res = client.post(
+            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}"
+        )
+        assert start_res.status_code == 200
+        started_mcqs = {q["id"]: q for q in start_res.json()["mcqQuestions"]}
+        m1_opt = started_mcqs[m1_id]["options"][0]["id"]
+        m2_opt = started_mcqs[m2_id]["options"][0]["id"]
+
+        # 2. Sync MCQ1 with explicit submittedAt timestamp
+        m1_ts = "2026-12-07T10:05:30+00:00"
+        sync_res = client.post(
+            f"/api/v1/contests/{contest_id}/sync",
+            json={
+                "studentId": student_id,
+                "studentEmail": student_email,
+                "isDelta": True,
+                "mcqDelta": {"questionId": m1_id, "selectedOptionId": m1_opt, "submittedAt": m1_ts},
+            },
+        )
+        assert sync_res.status_code == 200
+
+        # 3. Resume session and verify mcqSubmittedAt is preserved
+        resume_res = client.post(
+            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}"
+        )
+        assert resume_res.status_code == 200
+        assert resume_res.json()["mcqSubmittedAt"] == {m1_id: m1_ts}
+
+        # 4. Submit contest (m2 submitted directly without explicit timestamp -> backend records now;
+        #    codingSubmissions point to sub_1_id and sub_2_id)
+        submit_res = client.post(
+            f"/api/v1/contests/{contest_id}/submit",
+            json={
+                "studentId": student_id,
+                "studentEmail": student_email,
+                "mcqAnswers": {m1_id: m1_opt, m2_id: m2_opt},
+                "codingSubmissions": {q1_id: sub_1_id, q2_id: sub_2_id},
+                "timeSpentSeconds": 1800,
+            },
+        )
+        assert submit_res.status_code == 200, submit_res.text
+        data = submit_res.json()
+
+        # Verify MCQ per-question submission timestamps
+        mcq_by_id = {item["questionId"]: item for item in data["mcqBreakdown"]}
+        assert mcq_by_id[m1_id]["submittedAt"] == m1_ts
+        assert mcq_by_id[m2_id]["submittedAt"] is not None
+
+        # Verify coding hidden-only scoring & timestamps
+        coding_by_id = {item["questionId"]: item for item in data["codingBreakdown"]}
+        c1 = coding_by_id[q1_id]
+        assert c1["passedTestCases"] == 1
+        assert c1["totalTestCases"] == 4
+        assert c1["score"] == 25.0
+        assert c1["percentage"] == 25.0
+        assert c1["status"] == "PARTIAL"
+        assert c1["submittedAt"] == "2026-12-07T10:15:00+00:00"
+
+        c2 = coding_by_id[q2_id]
+        assert c2["passedTestCases"] == 0
+        assert c2["totalTestCases"] == 2
+        assert c2["score"] == 0.0
+        assert c2["percentage"] == 0.0
+        assert c2["submittedAt"] == "2026-12-07T10:25:00+00:00"
+
+        # Average coding score = (25.0 + 0.0) / 2 = 12.5
+        assert data["codingScore"] == 12.5
+    finally:
+        client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
+
+
+
 
 
 

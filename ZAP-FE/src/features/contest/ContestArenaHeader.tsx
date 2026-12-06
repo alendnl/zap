@@ -1,11 +1,10 @@
 "use client";
 
 import React from "react";
-import { BookOpen, Clock, Code2, Send, ShieldCheck, Zap } from "lucide-react";
+import { BookOpen, Clock, Code2, Send, Zap } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { ProctoringTelemetry } from "@/types/contest";
 import { formatContestTimer } from "./hooks/useContestTimer";
 
 export interface ContestArenaHeaderProps {
@@ -16,7 +15,6 @@ export interface ContestArenaHeaderProps {
   mcqAnswered: number;
   codingTotal: number;
   codingAccepted: number;
-  proctoring: ProctoringTelemetry;
   secondsRemaining: number;
   isTimeUp: boolean;
   isSubmitting: boolean;
@@ -31,15 +29,11 @@ export const ContestArenaHeader: React.FC<ContestArenaHeaderProps> = ({
   mcqAnswered,
   codingTotal,
   codingAccepted,
-  proctoring,
   secondsRemaining,
   isTimeUp,
   isSubmitting,
   onOpenSubmit,
 }) => {
-  const totalInfractions =
-    proctoring.tabSwitchCount + proctoring.copyPasteAttempts + proctoring.fullscreenExitCount;
-
   const isUrgent = isTimeUp || secondsRemaining <= 0;
   const isWarning = !isUrgent && secondsRemaining < 600;
 
@@ -105,23 +99,6 @@ export const ContestArenaHeader: React.FC<ContestArenaHeaderProps> = ({
       )}
 
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <div
-          title="Proctoring telemetry: Tab switches · Copy attempts · Fullscreen exits"
-          className={cn(
-            "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono tabular-nums",
-            totalInfractions > 0
-              ? "bg-[var(--med-bg)] border-[var(--med)]/30 text-[var(--med)]"
-              : "bg-[var(--surface)] border-[var(--border)] text-[var(--muted)]"
-          )}
-        >
-          <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-          <span>Tabs {proctoring.tabSwitchCount}</span>
-          <span aria-hidden="true">·</span>
-          <span>Copy {proctoring.copyPasteAttempts}</span>
-          <span aria-hidden="true">·</span>
-          <span>FS {proctoring.fullscreenExitCount}</span>
-        </div>
-
         <div
           title="Time remaining"
           className={cn(

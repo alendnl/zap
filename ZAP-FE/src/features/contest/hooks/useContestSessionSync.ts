@@ -13,6 +13,7 @@ interface LocalContestCache {
   savedAt?: number;
   pendingMcqSync?: boolean;
   mcqAnswers?: Record<string, string>;
+  mcqSubmittedAt?: Record<string, string>;
   reviewedQuestionIds?: string[];
   codingState?: Record<string, CodingProblemState>;
   proctoring?: ProctoringTelemetry;
@@ -108,6 +109,14 @@ export function useContestSessionSync({
     return validCache?.mcqAnswers || srv || {};
   });
 
+  const [mcqSubmittedAt, setMcqSubmittedAt] = useState<Record<string, string>>(() => {
+    const srv = initialSession?.mcqSubmittedAt;
+    const srvHas = Boolean(srv && Object.keys(srv).length > 0);
+    if (validCache?.pendingMcqSync && validCache.mcqSubmittedAt) return validCache.mcqSubmittedAt;
+    if (srvHas) return { ...(validCache?.mcqSubmittedAt || {}), ...srv };
+    return validCache?.mcqSubmittedAt || srv || {};
+  });
+
   const [reviewedQuestionIds, setReviewedQuestionIds] = useState<Set<string>>(() => {
     const srv = initialSession?.reviewedQuestionIds;
     const srvHas = Boolean(srv && srv.length > 0);
@@ -135,8 +144,8 @@ export function useContestSessionSync({
   const onFinalizedRef = useRef(onSessionFinalized);
   onFinalizedRef.current = onSessionFinalized;
 
-  const snapshotRef = useRef({ mcqAnswers, reviewedQuestionIds, codingState, codingSubmissions, proctoring });
-  snapshotRef.current = { mcqAnswers, reviewedQuestionIds, codingState, codingSubmissions, proctoring };
+  const snapshotRef = useRef({ mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, proctoring });
+  snapshotRef.current = { mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, proctoring };
 
   useEffect(() => {
     activeRef.current = !isSubmitted;
@@ -150,6 +159,7 @@ export function useContestSessionSync({
       localStorage.setItem(storageKey, JSON.stringify({
         sessionId: initialSession?.sessionId, startedAt: initialSession?.startedAt, savedAt: Date.now(),
         mcqAnswers: patch.mcqAnswers ?? snap.mcqAnswers,
+        mcqSubmittedAt: patch.mcqSubmittedAt ?? snap.mcqSubmittedAt,
         reviewedQuestionIds: patch.reviewedQuestionIds ?? Array.from(snap.reviewedQuestionIds),
         codingState: patch.codingState ?? snap.codingState,
         proctoring: patch.proctoring ?? snap.proctoring,
@@ -181,13 +191,24 @@ export function useContestSessionSync({
     if (isSubmitted || initialSyncDoneRef.current) return;
     initialSyncDoneRef.current = true;
     const snap = snapshotRef.current;
-    sendSync({ isDelta: false, mcqAnswers: snap.mcqAnswers, reviewedQuestionIds: Array.from(snap.reviewedQuestionIds), codingState: snap.codingState, proctoring: snap.proctoring }, () => persistCache({ pendingMcqSync: false }));
+    sendSync({ isDelta: false, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt, reviewedQuestionIds: Array.from(snap.reviewedQuestionIds), codingState: snap.codingState, proctoring: snap.proctoring }, () => persistCache({ pendingMcqSync: false }));
   }, [isSubmitted, persistCache, sendSync]);
 
   const syncMcqDelta = useCallback((next: Record<string, string>, mcqDelta: MCQDelta) => {
-    setMcqAnswers(next); snapshotRef.current.mcqAnswers = next;
-    persistCache({ mcqAnswers: next, pendingMcqSync: true });
-    sendSync({ isDelta: true, mcqDelta }, () => persistCache({ pendingMcqSync: false }));
+    const nextTimes = { ...snapshotRef.current.mcqSubmittedAt };
+    const submittedAt = mcqDelta.selectedOptionId ? (mcqDelta.submittedAt || new Date().toISOString()) : undefined;
+    if (submittedAt) {
+      nextTimes[mcqDelta.questionId] = submittedAt;
+    } else {
+      delete nextTimes[mcqDelta.questionId];
+    }
+    const deltaWithTime: MCQDelta = submittedAt ? { ...mcqDelta, submittedAt } : mcqDelta;
+    setMcqAnswers(next);
+    setMcqSubmittedAt(nextTimes);
+    snapshotRef.current.mcqAnswers = next;
+    snapshotRef.current.mcqSubmittedAt = nextTimes;
+    persistCache({ mcqAnswers: next, mcqSubmittedAt: nextTimes, pendingMcqSync: true });
+    sendSync({ isDelta: true, mcqDelta: deltaWithTime }, () => persistCache({ pendingMcqSync: false }));
   }, [persistCache, sendSync]);
 
   const syncReviewDelta = useCallback((next: Set<string>, reviewDelta: ReviewDelta) => {
@@ -218,7 +239,7 @@ export function useContestSessionSync({
   }, [persistCache, sendSync]);
 
   return {
-    mcqAnswers, reviewedQuestionIds, codingState, codingSubmissions, setCodingSubmissions,
+    mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, setCodingSubmissions,
     proctoring, snapshotRef, runInitialSync, syncMcqDelta, syncReviewDelta, updateCodingDraft,
     syncCodingDelta, syncProctoringDelta, clearCache,
   };

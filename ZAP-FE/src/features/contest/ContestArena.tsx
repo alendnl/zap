@@ -33,11 +33,19 @@ export interface ContestArenaProps {
 function buildUpdatedCodingState(existing: CodingProblemState | undefined, sub: Submission): CodingProblemState {
   const base = existing || { code: {}, lastLanguage: sub.language, status: "ATTEMPTED" };
   const isAccepted = sub.verdict === "ACCEPTED";
-  const total = sub.tests?.total || 0;
-  const passed = sub.tests?.passed || 0;
-  const currentPct = total > 0 ? Math.round((passed / total) * 1000) / 10 : isAccepted ? 100 : 0;
+  const hasTestResults = (sub.testResults?.length ?? 0) > 0;
+  const hiddenResults = (sub.testResults || []).filter(
+    (tr) => String(tr.visibility || "").toUpperCase() === "HIDDEN"
+  );
+  // Score only against hidden test cases when per-case results are available
+  const total = hasTestResults ? hiddenResults.length : (sub.tests?.total || 0);
+  const passed = hasTestResults
+    ? hiddenResults.filter((tr) => tr.passed).length
+    : (sub.tests?.passed || 0);
+  const currentPct = total > 0 ? Math.round((passed / total) * 1000) / 10 : (!hasTestResults && isAccepted) ? 100 : 0;
   const prevPct = base.passPercentage ?? 0;
   const isBetter = currentPct >= prevPct;
+  const submittedAt = sub.submittedAt || sub.createdAt || new Date().toISOString();
   return {
     ...base,
     lastSubmissionId: isBetter ? sub.id : base.lastSubmissionId || sub.id,
@@ -46,6 +54,7 @@ function buildUpdatedCodingState(existing: CodingProblemState | undefined, sub: 
     passedTestCases: isBetter ? passed : base.passedTestCases ?? passed,
     totalTestCases: isBetter ? total : base.totalTestCases ?? total,
     passPercentage: Math.max(prevPct, currentPct),
+    submittedAt,
   };
 }
 
@@ -101,8 +110,9 @@ export function ContestArena({
     try {
       const snap = sessionSync.snapshotRef.current;
       const res = await contestApi.submit(contest.id || contest.slug, {
-        studentId, studentEmail, studentName, mcqAnswers: snap.mcqAnswers, codingSubmissions: snap.codingSubmissions,
-        codingState: snap.codingState, proctoring: snap.proctoring, timeSpentSeconds: isAuto ? totalSeconds : timeSpentRef.current, isAutoSubmitted: isAuto,
+        studentId, studentEmail, studentName, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt,
+        codingSubmissions: snap.codingSubmissions, codingState: snap.codingState, proctoring: snap.proctoring,
+        timeSpentSeconds: isAuto ? totalSeconds : timeSpentRef.current, isAutoSubmitted: isAuto,
       });
       sessionSync.clearCache();
       await proctoring.exitFullscreenSafely();
@@ -124,7 +134,10 @@ export function ContestArena({
 
   const handleSelectOption = useCallback((questionId: string, optionId: string) => {
     if (timer.isTimeUp || isSubmitting) return;
-    sessionSync.syncMcqDelta({ ...sessionSync.mcqAnswers, [questionId]: optionId }, { questionId, selectedOptionId: optionId });
+    sessionSync.syncMcqDelta(
+      { ...sessionSync.mcqAnswers, [questionId]: optionId },
+      { questionId, selectedOptionId: optionId, submittedAt: new Date().toISOString() }
+    );
   }, [isSubmitting, sessionSync, timer.isTimeUp]);
 
   const handleClearOption = useCallback((questionId: string) => {
@@ -176,6 +189,7 @@ export function ContestArena({
         questionId: q.id, language: sub.language, code: updated.code?.[sub.language] || "", lastLanguage: sub.language,
         status: updated.status, lastSubmissionId: updated.lastSubmissionId, bestVerdict: updated.bestVerdict,
         passedTestCases: updated.passedTestCases, totalTestCases: updated.totalTestCases, passPercentage: updated.passPercentage,
+        submittedAt: updated.submittedAt,
       });
       return { ...prev, [q.id]: updated };
     });
@@ -203,7 +217,7 @@ export function ContestArena({
       <ContestArenaHeader
         title={contest.title} activeSection={activeSection} onSectionChange={setActiveSection}
         mcqTotal={mcqQuestions.length} mcqAnswered={mcqAnsweredCount} codingTotal={codingQuestions.length}
-        codingAccepted={codingAcceptedCount} proctoring={sessionSync.proctoring} secondsRemaining={timer.secondsRemaining}
+        codingAccepted={codingAcceptedCount} secondsRemaining={timer.secondsRemaining}
         isTimeUp={timer.isTimeUp} isSubmitting={isSubmitting} onOpenSubmit={() => setSubmitModalOpen(true)}
       />
       {activeSection === "mcq" ? (

@@ -183,6 +183,7 @@ class ContestStartResponse(BaseModel):
     alreadySubmitted: bool = False
     submission: Optional[Dict[str, Any]] = None
     mcqAnswers: Dict[str, str] = Field(default_factory=dict)
+    mcqSubmittedAt: Dict[str, str] = Field(default_factory=dict)
     reviewedQuestionIds: List[str] = Field(default_factory=list)
     codingState: Dict[str, CodingProblemState] = Field(default_factory=dict)
     proctoring: Optional[ProctoringTelemetry] = None
@@ -193,6 +194,7 @@ class ContestStartResponse(BaseModel):
 class MCQDelta(BaseModel):
     questionId: str
     selectedOptionId: Optional[str] = None  # None or empty string indicates unselecting / clearing
+    submittedAt: Optional[str] = None
 
 
 class ReviewDelta(BaseModel):
@@ -236,6 +238,7 @@ class ContestSessionSyncRequest(BaseModel):
 
     # Full/bulk fields (for first-time initial sync & backward compatibility)
     mcqAnswers: Optional[Dict[str, str]] = None
+    mcqSubmittedAt: Optional[Dict[str, str]] = None
     reviewedQuestionIds: Optional[List[str]] = None
     codingState: Optional[Dict[str, CodingProblemState]] = None
     proctoring: Optional[ProctoringTelemetry] = None
@@ -247,6 +250,7 @@ class ContestSubmitRequest(BaseModel):
     studentEmail: Optional[str] = ""
     studentName: Optional[str] = None
     mcqAnswers: Dict[str, str] = Field(default_factory=dict)  # questionId -> selectedOptionId
+    mcqSubmittedAt: Optional[Dict[str, str]] = None  # questionId -> ISO submission timestamp
     codingSubmissions: Dict[str, str] = Field(default_factory=dict)  # questionId -> submissionId
     codingState: Optional[Dict[str, CodingProblemState]] = None
     proctoring: Optional[ProctoringTelemetry] = None
@@ -273,6 +277,7 @@ class MCQReviewItem(BaseModel):
     pointsAwarded: int
     explanation: Optional[str] = None
     options: List[Dict[str, Any]]
+    submittedAt: Optional[str] = None
 
 
 class CodingReviewItem(BaseModel):
