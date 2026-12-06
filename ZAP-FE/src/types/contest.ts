@@ -1,4 +1,5 @@
 import { Difficulty } from "./mcq";
+import { ExecutionLimits } from "./question";
 
 export type ContestStatus = "PUBLISHED" | "DRAFT" | "ARCHIVED";
 export type SelectionMode = "MANUAL" | "RANDOM";
@@ -72,6 +73,11 @@ export interface ContestSummary {
   codingQuestionsCount: number;
   totalPoints: number;
   status: ContestStatus;
+  startTime?: string;
+  endTime?: string;
+  proctoringConfig?: ProctoringConfig;
+  mcqMode?: SelectionMode;
+  codingMode?: SelectionMode;
   createdAt: string;
   updatedAt: string;
 }
@@ -125,6 +131,8 @@ export interface ContestCodingQuestion {
   examples: Array<{ input: string; output: string; explanation?: string }>;
   constraints: string[];
   starterCode?: Record<string, string>;
+  supportedLanguages?: string[];
+  executionLimits?: ExecutionLimits;
   points: number;
 }
 
@@ -159,6 +167,7 @@ export interface ContestStartResponse {
   mcqQuestions: ContestMCQQuestion[];
   codingQuestions: ContestCodingQuestion[];
   startedAt: string;
+  serverNow?: string;
   sessionId: string;
   alreadySubmitted?: boolean;
   submission?: ContestSubmitResponse | null;
@@ -231,25 +240,38 @@ export interface ContestSubmitRequest {
   isAutoSubmitted?: boolean;
 }
 
+export interface MCQReviewOption {
+  id: string;
+  type: string;
+  text?: string;
+  code?: string;
+  codeLanguage?: string;
+  imageUrl?: string;
+  isCorrect: boolean;
+  explanation?: string;
+}
+
 export interface MCQReviewItem {
   questionId: string;
   title: string;
   category: string;
   difficulty: string;
+  questionType?: string;
   statement: string;
+  codeSnippet?: string;
+  codeLanguage?: string;
+  imageUrl?: string;
   selectedOptionId?: string;
+  selectedOptionLabel?: string;
+  selectedOptionText?: string;
   correctOptionId: string;
+  correctOptionLabel?: string;
+  correctOptionText?: string;
   isCorrect: boolean;
   pointsAwarded: number;
+  points?: number;
   explanation?: string;
-  options: Array<{
-    id: string;
-    type: string;
-    text?: string;
-    code?: string;
-    isCorrect: boolean;
-    explanation?: string;
-  }>;
+  options: MCQReviewOption[];
 }
 
 export interface CodingReviewItem {
@@ -289,7 +311,7 @@ export interface ContestSubmitResponse {
   mcqBreakdown: MCQReviewItem[];
   codingBreakdown: CodingReviewItem[];
   proctoring?: ProctoringTelemetry;
-  codingState?: Record<string, any>;
+  codingState?: Record<string, CodingProblemState>;
   isAutoSubmitted?: boolean;
 }
 
@@ -337,7 +359,9 @@ export interface CandidateSubmissionItem {
   studentId: string;
   studentEmail: string;
   studentName?: string;
+  rank?: number;
   status: "SUBMITTED" | "IN_PROGRESS" | string;
+  isAutoSubmitted?: boolean;
   startedAt?: string;
   submittedAt?: string;
   updatedAt?: string;
@@ -375,15 +399,7 @@ export interface ContestAnalyticsResponse {
   scoreDistribution: ScoreBucket[];
   mcqStats: {
     totalQuestions: number;
-    questions: Array<{
-      questionId: string;
-      title: string;
-      category: string;
-      difficulty: string;
-      totalAttempts: number;
-      correctCount: number;
-      accuracyRate: number;
-    }>;
+    questions: QuestionAccuracyStat[];
   };
   codingStats: {
     totalProblems: number;
@@ -404,4 +420,3 @@ export interface ContestSubmissionsResponse {
   limit: number;
   totalPages: number;
 }
-

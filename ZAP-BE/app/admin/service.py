@@ -1,15 +1,53 @@
 from __future__ import annotations
 import re
-from typing import Optional, List, Dict
+from datetime import datetime, timezone
+from typing import Any, Optional, List, Dict
 from app.admin.models import (
     AdminUsersResponse,
     AdminUsersOverview,
+    AdminOverviewResponse,
+    AdminOverviewUsers,
+    AdminOverviewQuestions,
+    AdminOverviewMCQ,
+    AdminOverviewContests,
     UserAdminStats,
     SolvedDifficultyBreakdown,
     CollegeMetric,
     SolvedQuestionBrief,
     UserDetailActivityResponse,
 )
+from app.mcq.service import compute_mcq_counts, _normalize_agg_key
+
+
+def _parse_iso_dt(value: Any) -> Optional[datetime]:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        try:
+            dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+    return None
+
+
+def _group_upper_counts(coll, field_name: str) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    if coll is None:
+        return counts
+    try:
+        pipe = [
+            {"$group": {"_id": {"$toUpper": {"$ifNull": [f"${field_name}", ""]}}, "count": {"$sum": 1}}}
+        ]
+        for row in coll.aggregate(pipe):
+            key = _normalize_agg_key(row.get("_id"))
+            if key:
+                counts[key] = counts.get(key, 0) + int(row.get("count", 0))
+    except Exception:
+        pass
+    return counts
 
 
 DEFAULT_ADMIN_EMAILS: set[str] = {
@@ -114,6 +152,160 @@ class AdminService:
                 return None
         return None
 
+    def _compute_cohort_user_stats(
+        self,
+        users_coll,
+        activities_coll,
+        submissions_coll,
+    ) -> tuple[int, Dict[str, int], List[str], int, int]:
+        """Compute fast cohort-wide user counts, collegeCounts, and submission/solved totals."""
+        college_counts: Dict[str, int] = {}
+        if users_coll is not None:
+            try:
+                college_pipe = [
+                    {"$match": {"collegeName": {"$exists": True, "$nin": [None, ""]}}},
+                    {"$group": {"_id": "$collegeName", "count": {"$sum": 1}}},
+                ]
+                for doc in users_coll.aggregate(college_pipe):
+                    cname = str(doc.get("_id") or "").strip()
+                    if cname:
+                        college_counts[cname] = college_counts.get(cname, 0) + int(doc.get("count", 0))
+            except Exception:
+                try:
+                    for c in users_coll.distinct("collegeName"):
+                        if c and str(c).strip():
+                            college_counts.setdefault(str(c).strip(), 0)
+                except Exception:
+                    pass
+        sorted_all_colleges = sorted(college_counts.keys(), key=lambda s: s.lower())
+
+        total_students_cohort = 0
+        if users_coll is not None:
+            try:
+                total_students_cohort = int(users_coll.count_documents({}))
+            except Exception:
+                pass
+
+        total_submissions_cohort = 0
+        accepted_subs_count = 0
+        if submissions_coll is not None:
+            try:
+                total_submissions_cohort = int(submissions_coll.count_documents({}))
+                accepted_subs_count = int(
+                    submissions_coll.count_documents({"verdict": {"$in": ["ACCEPTED", "accepted"]}})
+                )
+            except Exception:
+                pass
+
+        total_solved_cohort = 0
+        if activities_coll is not None:
+            try:
+                act_sum = list(activities_coll.aggregate([{"$group": {"_id": None, "total": {"$sum": "$totalSolved"}}}]))
+                if act_sum and act_sum[0].get("total"):
+                    total_solved_cohort = int(act_sum[0]["total"])
+            except Exception:
+                pass
+
+        total_solved_cohort = max(total_solved_cohort, accepted_subs_count)
+        return (
+            total_students_cohort,
+            college_counts,
+            sorted_all_colleges,
+            total_solved_cohort,
+            total_submissions_cohort,
+        )
+
+    def get_overview(self) -> AdminOverviewResponse:
+        """Return lightweight platform-wide counts for admin overview cards."""
+        users_coll = self._get_collection("users")
+        activities_coll = self._get_collection("user_activities")
+        submissions_coll = self._get_collection("submissions")
+        questions_coll = self._get_collection("questions")
+        mcq_coll = self._get_collection("mcq_questions")
+        contests_coll = self._get_collection("contests")
+
+        (
+            total_students,
+            college_counts,
+            _,
+            total_solved,
+            total_submissions,
+        ) = self._compute_cohort_user_stats(users_coll, activities_coll, submissions_coll)
+
+        q_total = 0
+        q_status: Dict[str, int] = {}
+        q_diff: Dict[str, int] = {}
+        if questions_coll is not None:
+            try:
+                q_total = int(questions_coll.count_documents({}))
+                q_facet = list(
+                    questions_coll.aggregate([
+                        {
+                            "$facet": {
+                                "statuses": [
+                                    {"$group": {"_id": {"$toUpper": {"$ifNull": ["$status", ""]}}, "count": {"$sum": 1}}}
+                                ],
+                                "difficulties": [
+                                    {"$group": {"_id": {"$toUpper": {"$ifNull": ["$difficulty", ""]}}, "count": {"$sum": 1}}}
+                                ],
+                            }
+                        }
+                    ])
+                )
+                if q_facet:
+                    for row in q_facet[0].get("statuses", []):
+                        k = _normalize_agg_key(row.get("_id"))
+                        if k:
+                            q_status[k] = q_status.get(k, 0) + int(row.get("count", 0))
+                    for row in q_facet[0].get("difficulties", []):
+                        k = _normalize_agg_key(row.get("_id"))
+                        if k:
+                            q_diff[k] = q_diff.get(k, 0) + int(row.get("count", 0))
+            except Exception:
+                pass
+
+        mcq_counts = compute_mcq_counts(mcq_coll)
+
+        c_total = 0
+        c_status: Dict[str, int] = {}
+        if contests_coll is not None:
+            try:
+                c_total = int(contests_coll.count_documents({}))
+                c_status = _group_upper_counts(contests_coll, "status")
+            except Exception:
+                pass
+
+        return AdminOverviewResponse(
+            users=AdminOverviewUsers(
+                totalStudents=total_students,
+                totalColleges=len(college_counts),
+                totalSolvedQuestions=total_solved,
+                totalSubmissions=total_submissions,
+            ),
+            questions=AdminOverviewQuestions(
+                total=q_total,
+                published=q_status.get("PUBLISHED", 0),
+                draft=q_status.get("DRAFT", 0),
+                archived=q_status.get("ARCHIVED", 0),
+                easy=q_diff.get("EASY", 0),
+                medium=q_diff.get("MEDIUM", 0),
+                hard=q_diff.get("HARD", 0),
+            ),
+            mcq=AdminOverviewMCQ(
+                total=mcq_counts.total,
+                published=mcq_counts.byStatus.get("PUBLISHED", 0),
+                draft=mcq_counts.byStatus.get("DRAFT", 0),
+                archived=mcq_counts.byStatus.get("ARCHIVED", 0),
+                byCategory=mcq_counts.byCategory,
+            ),
+            contests=AdminOverviewContests(
+                total=c_total,
+                published=c_status.get("PUBLISHED", 0),
+                draft=c_status.get("DRAFT", 0),
+                archived=c_status.get("ARCHIVED", 0),
+            ),
+        )
+
     def get_users_dashboard(
         self,
         college: Optional[str] = None,
@@ -132,6 +324,7 @@ class AdminService:
                 overview=AdminUsersOverview(),
                 users=[],
                 colleges=[],
+                collegeCounts={},
                 totalUsers=0,
                 page=page or 1,
                 limit=limit or 10,
@@ -376,45 +569,13 @@ class AdminService:
             )
 
         # 6. Cohort overview metrics (computed quickly via DB aggregations, not full table downloads)
-        colleges_set = set()
-        try:
-            for c in users_coll.distinct("collegeName"):
-                if c and str(c).strip():
-                    colleges_set.add(str(c).strip())
-        except Exception:
-            pass
-        sorted_all_colleges = sorted(list(colleges_set), key=lambda s: s.lower())
-
-        total_students_cohort = 0
-        try:
-            total_students_cohort = users_coll.count_documents({})
-        except Exception:
-            pass
-
-        total_submissions_cohort = 0
-        if submissions_coll is not None:
-            try:
-                total_submissions_cohort = submissions_coll.count_documents({})
-            except Exception:
-                pass
-
-        total_solved_cohort = 0
-        accepted_subs_count = 0
-        if submissions_coll is not None:
-            try:
-                accepted_subs_count = submissions_coll.count_documents({"verdict": {"$in": ["ACCEPTED", "accepted"]}})
-            except Exception:
-                pass
-
-        if activities_coll is not None:
-            try:
-                act_sum = list(activities_coll.aggregate([{"$group": {"_id": None, "total": {"$sum": "$totalSolved"}}}]))
-                if act_sum and act_sum[0].get("total"):
-                    total_solved_cohort = int(act_sum[0]["total"])
-            except Exception:
-                pass
-
-        total_solved_cohort = max(total_solved_cohort, accepted_subs_count)
+        (
+            total_students_cohort,
+            college_counts,
+            sorted_all_colleges,
+            total_solved_cohort,
+            total_submissions_cohort,
+        ) = self._compute_cohort_user_stats(users_coll, activities_coll, submissions_coll)
 
         top_colleges: List[CollegeMetric] = []
         try:
@@ -463,6 +624,7 @@ class AdminService:
             overview=overview,
             users=user_stats_list,
             colleges=sorted_all_colleges,
+            collegeCounts=college_counts,
             totalUsers=total_users_count,
             page=page_num,
             limit=limit_num,
@@ -544,6 +706,8 @@ class AdminService:
                         "mode": 1,
                         "status": 1,
                         "verdict": 1,
+                        "executionTimeMs": 1,
+                        "timeSpentSeconds": 1,
                         "createdAt": 1,
                     }
                 ).sort("createdAt", -1).limit(50)
@@ -602,16 +766,34 @@ class AdminService:
         acc_count = sum(1 for s in subs if str(s.get("verdict")).upper() == "ACCEPTED")
         accuracy = round((acc_count / total_subs * 100.0), 1) if total_subs > 0 else 0.0
 
+        # Last active timestamp across activity, submissions, and join timestamp
+        raw_timestamps: List[Any] = []
+        if activity_doc and activity_doc.get("updatedAt"):
+            raw_timestamps.append(activity_doc["updatedAt"])
+        for s in subs:
+            if s.get("createdAt"):
+                raw_timestamps.append(s["createdAt"])
+        if created_at:
+            raw_timestamps.append(created_at)
+        parsed_dts = [dt for dt in (_parse_iso_dt(ts) for ts in raw_timestamps) if dt is not None]
+        last_active_at = max(parsed_dts) if parsed_dts else None
+
         # Format recent submissions
         formatted_subs = []
         for s in subs[:15]:
+            qid = str(s.get("questionId") or "")
+            qinfo = questions_map.get(qid)
             formatted_subs.append({
                 "id": str(s.get("id") or s.get("_id") or ""),
-                "questionId": str(s.get("questionId") or ""),
+                "questionId": qid,
+                "questionTitle": str(qinfo.get("title")) if qinfo and qinfo.get("title") else None,
+                "questionSlug": str(qinfo.get("slug")) if qinfo and qinfo.get("slug") else None,
                 "language": str(s.get("language") or ""),
                 "mode": str(s.get("mode") or "SUBMIT"),
                 "status": str(s.get("status") or ""),
                 "verdict": s.get("verdict"),
+                "executionTimeMs": s.get("executionTimeMs"),
+                "timeSpentSeconds": s.get("timeSpentSeconds"),
                 "createdAt": str(s.get("createdAt") or ""),
             })
 
@@ -622,6 +804,7 @@ class AdminService:
             studentId=student_id,
             collegeName=college_name,
             createdAt=created_at,
+            lastActiveAt=last_active_at,
             totalSolved=total_solved,
             totalAttempted=max(total_attempts, total_solved),
             totalSubmissions=total_subs,

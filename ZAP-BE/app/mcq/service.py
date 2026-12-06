@@ -8,8 +8,84 @@ from app.mcq.models import (
     MCQQuestionUpdate,
     MCQQuestionSummary,
     MCQOption,
+    MCQCountsResponse,
+    DEFAULT_MCQ_CATEGORIES,
+    DEFAULT_MCQ_STATUSES,
 )
 from app.mcq.seed_data import SEED_MCQ_QUESTIONS
+
+
+def _normalize_agg_key(val: Any) -> str:
+    if val is None:
+        return ""
+    raw = val.value if hasattr(val, "value") else str(val)
+    key = raw.strip().upper()
+    if "." in key:
+        key = key.rsplit(".", 1)[-1]
+    return key
+
+
+def compute_mcq_counts(coll) -> MCQCountsResponse:
+    """Compute global MCQ counts by category and status via lightweight Mongo aggregation."""
+    by_category: Dict[str, int] = {c: 0 for c in DEFAULT_MCQ_CATEGORIES}
+    by_status: Dict[str, int] = {s: 0 for s in DEFAULT_MCQ_STATUSES}
+    if coll is None:
+        return MCQCountsResponse(total=0, byCategory=by_category, byStatus=by_status)
+
+    total = 0
+    try:
+        total = int(coll.count_documents({}))
+        facet_res = list(
+            coll.aggregate([
+                {
+                    "$facet": {
+                        "categories": [
+                            {"$group": {"_id": {"$toUpper": {"$ifNull": ["$category", ""]}}, "count": {"$sum": 1}}}
+                        ],
+                        "statuses": [
+                            {"$group": {"_id": {"$toUpper": {"$ifNull": ["$status", ""]}}, "count": {"$sum": 1}}}
+                        ],
+                    }
+                }
+            ])
+        )
+        if facet_res:
+            for row in facet_res[0].get("categories", []):
+                cat = _normalize_agg_key(row.get("_id"))
+                if cat:
+                    by_category[cat] = by_category.get(cat, 0) + int(row.get("count", 0))
+            for row in facet_res[0].get("statuses", []):
+                st = _normalize_agg_key(row.get("_id"))
+                if st:
+                    by_status[st] = by_status.get(st, 0) + int(row.get("count", 0))
+    except Exception:
+        pass
+
+    return MCQCountsResponse(total=total, byCategory=by_category, byStatus=by_status)
+
+
+def _to_mcq_summary(doc: Dict[str, Any]) -> MCQQuestionSummary:
+    opts = doc.get("options", [])
+    correct_count = sum(1 for o in opts if o.get("isCorrect"))
+    return MCQQuestionSummary(
+        id=doc.get("id"),
+        slug=doc.get("slug"),
+        title=doc.get("title", ""),
+        category=doc.get("category", "DSA"),
+        difficulty=doc.get("difficulty", "EASY"),
+        tags=doc.get("tags", []),
+        questionType=doc.get("questionType", "text"),
+        statement=doc.get("statement", ""),
+        codeSnippet=doc.get("codeSnippet"),
+        codeLanguage=doc.get("codeLanguage"),
+        imageUrl=doc.get("imageUrl"),
+        optionsCount=len(opts),
+        correctOptionsCount=correct_count,
+        points=doc.get("points", 1),
+        status=doc.get("status", "PUBLISHED"),
+        createdAt=doc.get("createdAt", ""),
+        updatedAt=doc.get("updatedAt") or None,
+    )
 
 
 def slugify(text: str) -> str:
@@ -203,6 +279,7 @@ class MCQService:
                     "questionType": 1,
                     "statement": 1,
                     "codeSnippet": 1,
+                    "codeLanguage": 1,
                     "imageUrl": 1,
                     "points": 1,
                     "status": 1,
@@ -223,27 +300,7 @@ class MCQService:
                     doc["id"] = str(doc["_id"])
                 doc.pop("_id", None)
                 if summary:
-                    opts = doc.get("options", [])
-                    correct_count = sum(1 for o in opts if o.get("isCorrect"))
-                    summary_doc = {
-                        "id": doc.get("id"),
-                        "slug": doc.get("slug"),
-                        "title": doc.get("title", ""),
-                        "category": doc.get("category", "DSA"),
-                        "difficulty": doc.get("difficulty", "EASY"),
-                        "tags": doc.get("tags", []),
-                        "questionType": doc.get("questionType", "text"),
-                        "statement": doc.get("statement", ""),
-                        "codeSnippet": doc.get("codeSnippet"),
-                        "imageUrl": doc.get("imageUrl"),
-                        "optionsCount": len(opts),
-                        "correctOptionsCount": correct_count,
-                        "points": doc.get("points", 1),
-                        "status": doc.get("status", "PUBLISHED"),
-                        "createdAt": doc.get("createdAt", ""),
-                        "updatedAt": doc.get("updatedAt", ""),
-                    }
-                    results.append(MCQQuestionSummary(**summary_doc))
+                    results.append(_to_mcq_summary(doc))
                 else:
                     results.append(MCQQuestion(**doc))
 
@@ -284,27 +341,7 @@ class MCQService:
             clean.pop("_id", None)
 
             if summary:
-                opts = clean.get("options", [])
-                correct_count = sum(1 for o in opts if o.get("isCorrect"))
-                summary_doc = {
-                    "id": clean.get("id"),
-                    "slug": clean.get("slug"),
-                    "title": clean.get("title", ""),
-                    "category": clean.get("category", "DSA"),
-                    "difficulty": clean.get("difficulty", "EASY"),
-                    "tags": clean.get("tags", []),
-                    "questionType": clean.get("questionType", "text"),
-                    "statement": clean.get("statement", ""),
-                    "codeSnippet": clean.get("codeSnippet"),
-                    "imageUrl": clean.get("imageUrl"),
-                    "optionsCount": len(opts),
-                    "correctOptionsCount": correct_count,
-                    "points": clean.get("points", 1),
-                    "status": clean.get("status", "PUBLISHED"),
-                    "createdAt": clean.get("createdAt", ""),
-                    "updatedAt": clean.get("updatedAt", ""),
-                }
-                results.append(MCQQuestionSummary(**summary_doc))
+                results.append(_to_mcq_summary(clean))
             else:
                 results.append(MCQQuestion(**clean))
 
@@ -320,6 +357,27 @@ class MCQService:
                 "totalPages": max(1, (total + limit - 1) // limit),
             }
         return results
+
+    def get_counts(self) -> MCQCountsResponse:
+        """Return global MCQ counts across all categories and statuses."""
+        coll = self._get_collection()
+        if coll is not None:
+            return compute_mcq_counts(coll)
+
+        by_category: Dict[str, int] = {c: 0 for c in DEFAULT_MCQ_CATEGORIES}
+        by_status: Dict[str, int] = {s: 0 for s in DEFAULT_MCQ_STATUSES}
+        for doc in self._memory_store.values():
+            cat = _normalize_agg_key(doc.get("category"))
+            if cat:
+                by_category[cat] = by_category.get(cat, 0) + 1
+            st = _normalize_agg_key(doc.get("status"))
+            if st:
+                by_status[st] = by_status.get(st, 0) + 1
+        return MCQCountsResponse(
+            total=len(self._memory_store),
+            byCategory=by_category,
+            byStatus=by_status,
+        )
 
     def update_question(self, question_id: str, data: MCQQuestionUpdate) -> Optional[MCQQuestion]:
         coll = self._get_collection()

@@ -1,29 +1,49 @@
-import { MCQQuestion, MCQFormData, MCQQuestionSummary } from "@/types/mcq";
+import type {
+  MCQQuestion,
+  MCQFormData,
+  MCQQuestionSummary,
+  MCQCountsResponse,
+} from "@/types/mcq";
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
-function formatErrorMessage(err: any, status: number): string {
+interface ValidationErrorItem {
+  loc?: Array<string | number>;
+  msg?: string;
+}
+
+function formatErrorMessage(err: unknown, status: number): string {
   if (!err) return `API error: ${status}`;
   if (typeof err === "string") return err;
-  const detail = err.detail ?? err.message ?? err.error;
+  if (typeof err !== "object") return `API error: ${status}`;
+
+  const record = err as Record<string, unknown>;
+  const detail = record.detail ?? record.message ?? record.error;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return detail
-      .map((item: any) => {
+      .map((item: unknown) => {
         if (typeof item === "string") return item;
-        if (item?.loc && item?.msg) {
-          const field = item.loc[item.loc.length - 1];
-          return `${field ? `${field}: ` : ""}${item.msg}`;
+        if (typeof item === "object" && item !== null) {
+          const v = item as ValidationErrorItem;
+          if (v.loc && v.msg) {
+            const field = v.loc[v.loc.length - 1];
+            return `${field ? `${String(field)}: ` : ""}${v.msg}`;
+          }
+          if (v.msg) return v.msg;
         }
-        return item?.msg || JSON.stringify(item);
+        return JSON.stringify(item);
       })
       .join("; ");
   }
   if (typeof detail === "object" && detail !== null) {
-    return detail.message || detail.msg || JSON.stringify(detail);
+    const nested = detail as Record<string, unknown>;
+    if (typeof nested.message === "string") return nested.message;
+    if (typeof nested.msg === "string") return nested.msg;
+    return JSON.stringify(detail);
   }
   return `API error: ${status}`;
 }
@@ -43,10 +63,12 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const studentRaw = localStorage.getItem("zap.student.user");
       if (studentRaw) {
-        const student = JSON.parse(studentRaw);
+        const student = JSON.parse(studentRaw) as { email?: string };
         if (student?.email) headers.set("X-Admin-Email", student.email);
       }
-    } catch {}
+    } catch {
+      // Ignore malformed stored student JSON
+    }
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -54,7 +76,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     headers,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(formatErrorMessage(err, res.status));
   }
   if (res.status === 204) return undefined as T;
@@ -82,8 +104,23 @@ export const mcqApi = {
     return apiFetch(`/api/v1/mcq/questions?${params.toString()}`);
   },
 
+  counts: (filters?: {
+    category?: string;
+    difficulty?: string;
+    status?: string;
+    search?: string;
+  }): Promise<MCQCountsResponse> => {
+    const params = new URLSearchParams();
+    if (filters?.category && filters.category !== "ALL") params.append("category", filters.category);
+    if (filters?.difficulty && filters.difficulty !== "ALL") params.append("difficulty", filters.difficulty);
+    if (filters?.status && filters.status !== "ALL") params.append("status", filters.status);
+    if (filters?.search && filters.search.trim()) params.append("search", filters.search.trim());
+    const qs = params.toString();
+    return apiFetch<MCQCountsResponse>(`/api/v1/mcq/counts${qs ? `?${qs}` : ""}`);
+  },
+
   get: (id: string): Promise<MCQQuestion> =>
-    apiFetch(`/api/v1/mcq/questions/${id}`),
+    apiFetch(`/api/v1/mcq/questions/${encodeURIComponent(id)}`),
 
   create: (data: MCQFormData): Promise<MCQQuestion> =>
     apiFetch("/api/v1/mcq/questions", {
@@ -92,13 +129,13 @@ export const mcqApi = {
     }),
 
   update: (id: string, data: Partial<MCQFormData>): Promise<MCQQuestion> =>
-    apiFetch(`/api/v1/mcq/questions/${id}`, {
+    apiFetch(`/api/v1/mcq/questions/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
 
   delete: (id: string): Promise<void> =>
-    apiFetch(`/api/v1/mcq/questions/${id}`, {
+    apiFetch(`/api/v1/mcq/questions/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
 
@@ -107,4 +144,3 @@ export const mcqApi = {
       method: "POST",
     }),
 };
-

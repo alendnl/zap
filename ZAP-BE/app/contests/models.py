@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
 class ContestStatus(str, Enum):
@@ -110,10 +110,41 @@ class ContestSummary(BaseModel):
     codingQuestionsCount: int
     totalPoints: int
     status: ContestStatus
+    startTime: Optional[datetime] = None
+    endTime: Optional[datetime] = None
+    proctoringConfig: Optional[ProctoringConfig] = None
+    mcqMode: Optional[str] = None
+    codingMode: Optional[str] = None
     createdAt: str
     updatedAt: str
 
+    @field_validator("startTime", "endTime", mode="before")
+    @classmethod
+    def _coerce_empty_window_dt(cls, value):
+        if value == "":
+            return None
+        return value
+
     model_config = ConfigDict(populate_by_name=True)
+
+
+class ContestCodingQuestion(BaseModel):
+    id: str
+    slug: str = ""
+    title: str = ""
+    difficulty: str = "MEDIUM"
+    tags: List[str] = Field(default_factory=list)
+    statement: str = ""
+    examples: List[Dict[str, Any]] = Field(default_factory=list)
+    constraints: List[str] = Field(default_factory=list)
+    starterCode: Dict[str, str] = Field(default_factory=dict)
+    points: int = 10
+    supportedLanguages: List[str] = Field(
+        default_factory=lambda: ["python", "node", "java", "cpp", "c"]
+    )
+    executionLimits: Optional[Dict[str, int]] = None
+
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
 
 
 class ProctoringViolation(BaseModel):
@@ -145,8 +176,9 @@ class CodingProblemState(BaseModel):
 class ContestStartResponse(BaseModel):
     contest: Contest
     mcqQuestions: List[Dict[str, Any]]
-    codingQuestions: List[Dict[str, Any]]
+    codingQuestions: List[ContestCodingQuestion]
     startedAt: str
+    serverNow: Optional[datetime] = None
     sessionId: str
     alreadySubmitted: bool = False
     submission: Optional[Dict[str, Any]] = None
@@ -228,8 +260,15 @@ class MCQReviewItem(BaseModel):
     category: str
     difficulty: str
     statement: str
+    codeSnippet: Optional[str] = None
+    codeLanguage: Optional[str] = None
+    imageUrl: Optional[str] = None
     selectedOptionId: Optional[str] = None
+    selectedOptionLabel: Optional[str] = None
+    selectedOptionText: Optional[str] = None
     correctOptionId: str
+    correctOptionLabel: Optional[str] = None
+    correctOptionText: Optional[str] = None
     isCorrect: bool
     pointsAwarded: int
     explanation: Optional[str] = None
@@ -314,8 +353,42 @@ class ProctoringSummaryStats(BaseModel):
     cleanRate: float = 100.0
 
 
+class CandidateSubmissionItem(BaseModel):
+    id: str
+    submissionId: Optional[str] = None
+    contestId: str
+    studentId: Optional[str] = None
+    studentEmail: Optional[str] = None
+    studentName: Optional[str] = None
+    status: Optional[str] = None
+    isAutoSubmitted: bool = False
+    startedAt: Optional[str] = None
+    submittedAt: Optional[str] = None
+    updatedAt: Optional[str] = None
+    totalScore: float = 0.0
+    maxTotalScore: float = 100.0
+    percentage: float = 0.0
+    mcqScore: float = 0.0
+    maxMcqScore: float = 0.0
+    mcqCorrectCount: int = 0
+    mcqTotalCount: int = 0
+    codingScore: float = 0.0
+    maxCodingScore: float = 0.0
+    codingProblemsAttempted: int = 0
+    codingTotalCount: int = 0
+    timeSpentSeconds: int = 0
+    rank: Optional[int] = None
+    proctoring: Optional[ProctoringTelemetry] = None
+    mcqAnswers: Optional[Dict[str, str]] = None
+    mcqBreakdown: Optional[List[MCQReviewItem]] = None
+    codingBreakdown: Optional[List[CodingReviewItem]] = None
+    codingState: Optional[Dict[str, CodingProblemState]] = None
+
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
+
+
 class ContestSubmissionsResponse(BaseModel):
-    submissions: List[Dict[str, Any]]
+    submissions: List[CandidateSubmissionItem]
     totalSubmissions: int
     page: int
     limit: int
@@ -340,7 +413,7 @@ class ContestAnalyticsResponse(BaseModel):
     mcqStats: Dict[str, Any]
     codingStats: Dict[str, Any]
     proctoringStats: ProctoringSummaryStats
-    submissions: List[Dict[str, Any]] = Field(default_factory=list)
+    submissions: List[CandidateSubmissionItem] = Field(default_factory=list)
     totalSubmissions: Optional[int] = None
     page: Optional[int] = None
     limit: Optional[int] = None

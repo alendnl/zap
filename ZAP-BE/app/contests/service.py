@@ -30,6 +30,7 @@ from app.contests.models import (
     ProctoringSummaryStats,
     ContestAnalyticsResponse,
     ContestSubmissionsResponse,
+    CandidateSubmissionItem,
 )
 from app.mcq.service import MCQService
 from app.questions.service import QuestionService
@@ -50,6 +51,150 @@ def _safe_get(obj: Any, key: str, default: Any = None) -> Any:
     if isinstance(obj, dict):
         return obj.get(key, default)
     return getattr(obj, key, default)
+
+
+def _enum_str(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    return val.value if hasattr(val, "value") else str(val)
+
+
+def _infractions_count(doc: Dict[str, Any]) -> int:
+    proc = doc.get("proctoring") or {}
+    if not isinstance(proc, dict):
+        return (
+            (getattr(proc, "tabSwitchCount", 0) or 0)
+            + (getattr(proc, "copyPasteAttempts", 0) or 0)
+            + (getattr(proc, "fullscreenExitCount", 0) or 0)
+        )
+    return (
+        int(proc.get("tabSwitchCount") or 0)
+        + int(proc.get("copyPasteAttempts") or 0)
+        + int(proc.get("fullscreenExitCount") or 0)
+    )
+
+
+def _build_contest_summary(
+    raw: Any,
+    fallback_mcq_count: int = 0,
+    fallback_coding_count: int = 0,
+) -> ContestSummary:
+    has_mcq = bool(_safe_get(raw, "hasMcq", True))
+    mcq_cfg = _safe_get(raw, "mcqConfig")
+    mcq_mode = _enum_str(_safe_get(mcq_cfg, "mode")) if (has_mcq and mcq_cfg) else None
+    if has_mcq and mcq_cfg:
+        q_ids = _safe_get(mcq_cfg, "questionIds", []) or []
+        mcq_count = len(q_ids) if mcq_mode == "MANUAL" else int(_safe_get(mcq_cfg, "totalQuestions", 25) or 0)
+    else:
+        mcq_count = fallback_mcq_count
+
+    has_coding = bool(_safe_get(raw, "hasCoding", True))
+    coding_cfg = _safe_get(raw, "codingConfig")
+    coding_mode = _enum_str(_safe_get(coding_cfg, "mode")) if (has_coding and coding_cfg) else None
+    if has_coding and coding_cfg:
+        c_ids = _safe_get(coding_cfg, "questionIds", []) or []
+        coding_count = len(c_ids) if coding_mode == "MANUAL" else int(_safe_get(coding_cfg, "totalQuestions", 3) or 0)
+    else:
+        coding_count = fallback_coding_count
+
+    raw_proc = _safe_get(raw, "proctoringConfig")
+    if isinstance(raw_proc, dict):
+        proc_cfg = ProctoringConfig(**raw_proc)
+    elif isinstance(raw_proc, ProctoringConfig):
+        proc_cfg = raw_proc
+    else:
+        proc_cfg = ProctoringConfig()
+
+    return ContestSummary(
+        id=str(_safe_get(raw, "id", "")),
+        title=_safe_get(raw, "title", ""),
+        slug=_safe_get(raw, "slug", ""),
+        description=_safe_get(raw, "description", ""),
+        durationMinutes=int(_safe_get(raw, "durationMinutes", 90) or 90),
+        hasMcq=has_mcq,
+        hasCoding=has_coding,
+        mcqQuestionsCount=mcq_count,
+        codingQuestionsCount=coding_count,
+        totalPoints=int(_safe_get(raw, "totalPoints", 55) or 0),
+        status=_safe_get(raw, "status", ContestStatus.PUBLISHED),
+        startTime=_safe_get(raw, "startTime") or None,
+        endTime=_safe_get(raw, "endTime") or None,
+        proctoringConfig=proc_cfg,
+        mcqMode=mcq_mode,
+        codingMode=coding_mode,
+        createdAt=_safe_get(raw, "createdAt", "") or "",
+        updatedAt=_safe_get(raw, "updatedAt", "") or "",
+    )
+
+
+def _format_candidate_submission_item(s: Dict[str, Any], rank: Optional[int]) -> CandidateSubmissionItem:
+    proc = s.get("proctoring") or {}
+    sub_id = str(s.get("id") or s.get("_id") or "")
+    return CandidateSubmissionItem(
+        id=sub_id,
+        submissionId=str(s.get("submissionId") or sub_id),
+        contestId=str(s.get("contestId") or ""),
+        studentId=s.get("studentId"),
+        studentName=s.get("studentName"),
+        studentEmail=s.get("studentEmail"),
+        status=s.get("status"),
+        isAutoSubmitted=bool(s.get("isAutoSubmitted", False)),
+        startedAt=s.get("startedAt"),
+        submittedAt=s.get("submittedAt"),
+        updatedAt=s.get("updatedAt"),
+        totalScore=float(s.get("totalScore") or 0),
+        maxTotalScore=float(s.get("maxTotalScore") if s.get("maxTotalScore") is not None else 100),
+        percentage=float(s.get("percentage") or 0.0),
+        mcqScore=float(s.get("mcqScore") or 0),
+        maxMcqScore=float(s.get("maxMcqScore") or 0),
+        mcqCorrectCount=int(s.get("mcqCorrectCount") or 0),
+        mcqTotalCount=int(s.get("mcqTotalCount") or 0),
+        codingScore=float(s.get("codingScore") or 0),
+        maxCodingScore=float(s.get("maxCodingScore") or 0),
+        codingProblemsAttempted=int(s.get("codingProblemsAttempted") or 0),
+        codingTotalCount=int(s.get("codingTotalCount") or 0),
+        timeSpentSeconds=int(s.get("timeSpentSeconds") or 0),
+        rank=rank,
+        proctoring=ProctoringTelemetry(
+            tabSwitchCount=int(proc.get("tabSwitchCount") or 0),
+            copyPasteAttempts=int(proc.get("copyPasteAttempts") or 0),
+            fullscreenExitCount=int(proc.get("fullscreenExitCount") or 0),
+        ),
+    )
+
+
+def _accumulate_problem_languages(
+    cb_entries: List[Dict[str, Any]],
+    cs_entries: List[Dict[str, Any]],
+    lang_counts_by_qid: Dict[str, Dict[str, int]],
+) -> None:
+    """Update per-problem language usage counts from a candidate's codingBreakdown and codingState."""
+    breakdown_status_map = {
+        str(b.get("qid")): str(b.get("status") or "")
+        for b in cb_entries
+        if b.get("qid")
+    }
+    for entry in cs_entries:
+        qid = str(entry.get("qid") or "")
+        if not qid:
+            continue
+        state_status = str(entry.get("status") or "")
+        cb_status = breakdown_status_map.get(qid, "")
+        code_langs = entry.get("codeLangs") or []
+        nonempty_langs = [str(c.get("k")).strip().lower() for c in code_langs if c.get("hasCode") and c.get("k")]
+        was_attempted = (
+            (cb_status not in ("", "UNATTEMPTED"))
+            or (state_status not in ("", "UNATTEMPTED"))
+            or bool(entry.get("subId"))
+            or bool(nonempty_langs)
+        )
+        if not was_attempted:
+            continue
+        raw_lang = entry.get("lang")
+        chosen_lang = str(raw_lang).strip().lower() if raw_lang else (nonempty_langs[0] if nonempty_langs else "")
+        if chosen_lang:
+            bucket = lang_counts_by_qid.setdefault(qid, {})
+            bucket[chosen_lang] = bucket.get(chosen_lang, 0) + 1
 
 
 class ContestService:
@@ -196,36 +341,7 @@ class ContestService:
                 results.append(clean)
 
         if summary:
-            summaries = []
-            for r in results:
-                mcq_count = 0
-                if r.get("hasMcq") and r.get("mcqConfig"):
-                    cfg = r["mcqConfig"]
-                    mcq_count = len(cfg.get("questionIds", [])) if cfg.get("mode") == "MANUAL" else cfg.get("totalQuestions", 25)
-
-                coding_count = 0
-                if r.get("hasCoding") and r.get("codingConfig"):
-                    cfg = r["codingConfig"]
-                    coding_count = len(cfg.get("questionIds", [])) if cfg.get("mode") == "MANUAL" else cfg.get("totalQuestions", 3)
-
-                summaries.append(
-                    ContestSummary(
-                        id=r["id"],
-                        title=r["title"],
-                        slug=r["slug"],
-                        description=r["description"],
-                        durationMinutes=r.get("durationMinutes", 90),
-                        hasMcq=r.get("hasMcq", True),
-                        hasCoding=r.get("hasCoding", True),
-                        mcqQuestionsCount=mcq_count,
-                        codingQuestionsCount=coding_count,
-                        totalPoints=r.get("totalPoints", 55),
-                        status=r.get("status", ContestStatus.PUBLISHED),
-                        createdAt=r.get("createdAt", ""),
-                        updatedAt=r.get("updatedAt", ""),
-                    )
-                )
-            return summaries
+            return [_build_contest_summary(r) for r in results]
 
         return [Contest(**r) for r in results]
 
@@ -593,6 +709,7 @@ class ContestService:
                     mcqQuestions=clean_sub.get("mcqQuestions", []),
                     codingQuestions=clean_sub.get("codingQuestions", []),
                     startedAt=clean_sub.get("startedAt", now),
+                    serverNow=datetime.now(timezone.utc),
                     sessionId=existing_doc.get("id") or str(existing_doc.get("_id")),
                     alreadySubmitted=True,
                     submission=clean_sub,
@@ -613,6 +730,7 @@ class ContestService:
                     mcqQuestions=clean_sub.get("mcqQuestions", existing_doc.get("mcqQuestions", [])),
                     codingQuestions=clean_sub.get("codingQuestions", existing_doc.get("codingQuestions", [])),
                     startedAt=existing_doc.get("startedAt", now),
+                    serverNow=datetime.now(timezone.utc),
                     sessionId=existing_doc.get("id") or str(existing_doc.get("_id")),
                     alreadySubmitted=True,
                     submission=clean_sub,
@@ -633,6 +751,7 @@ class ContestService:
                 mcqQuestions=existing_doc.get("mcqQuestions", []),
                 codingQuestions=existing_doc.get("codingQuestions", []),
                 startedAt=existing_doc.get("startedAt", now),
+                serverNow=datetime.now(timezone.utc),
                 sessionId=existing_doc.get("id") or str(existing_doc.get("_id")),
                 alreadySubmitted=False,
                 submission=None,
@@ -694,6 +813,7 @@ class ContestService:
             mcqQuestions=resolved_mcqs,
             codingQuestions=resolved_coding,
             startedAt=now,
+            serverNow=datetime.now(timezone.utc),
             sessionId=session_id,
             alreadySubmitted=False,
             mcqAnswers={},
@@ -1178,23 +1298,35 @@ class ContestService:
     def _format_coding_question(self, question: Any) -> Dict[str, Any]:
         """Converts Question to candidate-facing contest format."""
         examples = []
-        for ex in getattr(question, "examples", []):
+        for ex in _safe_get(question, "examples", []) or []:
             if hasattr(ex, "model_dump"):
                 examples.append(ex.model_dump())
             elif isinstance(ex, dict):
                 examples.append(ex)
 
+        supported_langs = _safe_get(question, "supportedLanguages") or ["python", "node", "java", "cpp", "c"]
+        raw_limits = _safe_get(question, "executionLimits")
+        if hasattr(raw_limits, "model_dump"):
+            exec_limits = raw_limits.model_dump()
+        elif isinstance(raw_limits, dict):
+            exec_limits = {k: int(v) for k, v in raw_limits.items() if v is not None}
+        else:
+            exec_limits = None
+
+        diff = _safe_get(question, "difficulty", "MEDIUM")
         return {
-            "id": question.id,
-            "slug": question.slug,
-            "title": question.title,
-            "difficulty": getattr(question.difficulty, "value", str(question.difficulty)),
-            "tags": getattr(question, "tags", []),
-            "statement": question.statement,
+            "id": _safe_get(question, "id"),
+            "slug": _safe_get(question, "slug", ""),
+            "title": _safe_get(question, "title", ""),
+            "difficulty": getattr(diff, "value", str(diff)),
+            "tags": _safe_get(question, "tags", []) or [],
+            "statement": _safe_get(question, "statement", ""),
             "examples": examples,
-            "constraints": getattr(question, "constraints", []),
-            "starterCode": getattr(question, "starterCode", {}),
+            "constraints": _safe_get(question, "constraints", []) or [],
+            "starterCode": _safe_get(question, "starterCode", {}) or {},
             "points": 10,
+            "supportedLanguages": list(supported_langs),
+            "executionLimits": exec_limits,
         }
 
     def submit_contest(self, contest_id_or_slug: str, submit_data: ContestSubmitRequest) -> ContestSubmitResponse:
@@ -1292,14 +1424,33 @@ class ContestService:
             category = q_db.category if q_db else mq.get("category", "General")
             difficulty = getattr(q_db.difficulty, "value", str(q_db.difficulty)) if q_db else mq.get("difficulty", "MEDIUM")
             statement = q_db.statement if q_db else mq.get("statement", "")
+            code_snippet = q_db.codeSnippet if q_db else mq.get("codeSnippet")
+            code_language = q_db.codeLanguage if q_db else mq.get("codeLanguage")
+            image_url = q_db.imageUrl if q_db else mq.get("imageUrl")
             explanation = q_db.explanation if q_db else mq.get("explanation")
             options = [opt.model_dump() for opt in q_db.options] if q_db else mq.get("options", [])
             points = q_db.points if q_db else mq.get("points", 1)
 
-            correct_opt = next((opt for opt in q_db.options if opt.isCorrect), None) if q_db else None
-            correct_opt_id = correct_opt.id if correct_opt else ""
-
             selected_opt = merged_mcq_answers.get(qid)
+            correct_opt_id = ""
+            correct_opt_label: Optional[str] = None
+            correct_opt_text: Optional[str] = None
+            selected_opt_label: Optional[str] = None
+            selected_opt_text: Optional[str] = None
+
+            for idx, opt in enumerate(options):
+                opt_dict = opt if isinstance(opt, dict) else opt.model_dump()
+                opt_id = opt_dict.get("id")
+                opt_label = opt_dict.get("label") or (chr(65 + idx) if idx < 26 else str(idx + 1))
+                opt_text = opt_dict.get("text") or opt_dict.get("code") or opt_dict.get("imageUrl") or None
+                if opt_dict.get("isCorrect") and not correct_opt_id:
+                    correct_opt_id = opt_id or ""
+                    correct_opt_label = opt_label
+                    correct_opt_text = opt_text
+                if selected_opt and opt_id == selected_opt:
+                    selected_opt_label = opt_label
+                    selected_opt_text = opt_text
+
             is_attempted = bool(selected_opt)
             is_correct = bool(is_attempted and correct_opt_id and selected_opt == correct_opt_id)
 
@@ -1314,8 +1465,15 @@ class ContestService:
                     category=category,
                     difficulty=difficulty,
                     statement=statement,
+                    codeSnippet=code_snippet,
+                    codeLanguage=code_language,
+                    imageUrl=image_url,
                     selectedOptionId=selected_opt,
+                    selectedOptionLabel=selected_opt_label,
+                    selectedOptionText=selected_opt_text,
                     correctOptionId=correct_opt_id,
+                    correctOptionLabel=correct_opt_label,
+                    correctOptionText=correct_opt_text,
                     isCorrect=is_correct,
                     pointsAwarded=pts,
                     explanation=explanation,
@@ -1558,6 +1716,22 @@ class ContestService:
 
         return response
 
+    def _compute_contest_rank_map(self, coll, contest_id: str) -> Dict[str, int]:
+        """Lightweight rank lookup sorted by totalScore DESC, timeSpentSeconds ASC."""
+        rank_map: Dict[str, int] = {}
+        try:
+            cursor = coll.find(
+                {"contestId": contest_id},
+                {"_id": 1, "id": 1},
+            ).sort([("totalScore", -1), ("timeSpentSeconds", 1)])
+            for idx, rdoc in enumerate(cursor):
+                rid = str(rdoc.get("id") or rdoc.get("_id") or "")
+                if rid:
+                    rank_map[rid] = idx + 1
+        except Exception:
+            pass
+        return rank_map
+
     def get_contest_submissions(
         self,
         contest_id_or_slug: str,
@@ -1565,6 +1739,7 @@ class ContestService:
         limit: Optional[int] = 10,
         search: Optional[str] = None,
         status: Optional[str] = None,
+        integrity: Optional[str] = None,
         sort_by: Optional[str] = "rank_asc",
     ) -> ContestSubmissionsResponse:
         """Retrieves paginated, lightweight candidate submissions directly from the DB layer.
@@ -1582,31 +1757,27 @@ class ContestService:
         limit_num = max(1, min(100, limit or 10))
         skip_num = (page_num - 1) * limit_num
 
+        norm_status = status.strip().upper() if status else None
+        norm_integrity = integrity.strip().upper() if integrity else None
+        clean_search = search.strip() if search else ""
+        is_unfiltered_rank_sort = (
+            not clean_search
+            and (not norm_status or norm_status == "ALL")
+            and (not norm_integrity or norm_integrity == "ALL")
+            and sort_by in (None, "", "rank_asc", "score_desc")
+        )
+
         if coll is not None:
             candidate_filter: dict = {"contestId": contest.id}
-            if status and status.strip() and status.strip().upper() != "ALL":
-                candidate_filter["status"] = status.strip().upper()
-            if search and search.strip():
-                sq = re.escape(search.strip())
+            if norm_status and norm_status != "ALL":
+                candidate_filter["status"] = norm_status
+            if clean_search:
+                sq = re.escape(clean_search)
                 candidate_filter["$or"] = [
                     {"studentName": {"$regex": sq, "$options": "i"}},
                     {"studentEmail": {"$regex": sq, "$options": "i"}},
                     {"studentId": {"$regex": sq, "$options": "i"}},
                 ]
-
-            try:
-                total_subs_count = coll.count_documents(candidate_filter)
-            except Exception:
-                total_subs_count = 0
-            total_pages = max(1, (total_subs_count + limit_num - 1) // limit_num)
-
-            sort_spec = [("totalScore", -1), ("timeSpentSeconds", 1)]
-            if sort_by == "score_asc":
-                sort_spec = [("totalScore", 1), ("timeSpentSeconds", 1)]
-            elif sort_by == "time_asc":
-                sort_spec = [("timeSpentSeconds", 1)]
-            elif sort_by == "infractions_desc":
-                sort_spec = [("proctoring.tabSwitchCount", -1)]
 
             candidate_projection = {
                 "_id": 1,
@@ -1638,40 +1809,76 @@ class ContestService:
                 "proctoring.fullscreenExitCount": 1,
             }
 
-            cursor = coll.find(candidate_filter, candidate_projection).sort(sort_spec).skip(skip_num).limit(limit_num)
-            lightweight_submissions = []
-            for s in cursor:
-                proc = s.get("proctoring") or {}
-                lightweight_submissions.append({
-                    "id": s.get("id") or str(s.get("_id")),
-                    "submissionId": s.get("submissionId") or s.get("id") or str(s.get("_id")),
-                    "contestId": s.get("contestId"),
-                    "studentId": s.get("studentId"),
-                    "studentName": s.get("studentName"),
-                    "studentEmail": s.get("studentEmail"),
-                    "status": s.get("status"),
-                    "isAutoSubmitted": s.get("isAutoSubmitted", False),
-                    "startedAt": s.get("startedAt"),
-                    "submittedAt": s.get("submittedAt"),
-                    "updatedAt": s.get("updatedAt"),
-                    "totalScore": s.get("totalScore", 0),
-                    "maxTotalScore": s.get("maxTotalScore", 100),
-                    "percentage": s.get("percentage", 0.0),
-                    "mcqScore": s.get("mcqScore", 0),
-                    "maxMcqScore": s.get("maxMcqScore", 0),
-                    "mcqCorrectCount": s.get("mcqCorrectCount", 0),
-                    "mcqTotalCount": s.get("mcqTotalCount", 0),
-                    "codingScore": s.get("codingScore", 0),
-                    "maxCodingScore": s.get("maxCodingScore", 0),
-                    "codingProblemsAttempted": s.get("codingProblemsAttempted", 0),
-                    "codingTotalCount": s.get("codingTotalCount", 0),
-                    "timeSpentSeconds": s.get("timeSpentSeconds", 0),
-                    "proctoring": {
-                        "tabSwitchCount": proc.get("tabSwitchCount", 0),
-                        "copyPasteAttempts": proc.get("copyPasteAttempts", 0),
-                        "fullscreenExitCount": proc.get("fullscreenExitCount", 0),
+            if norm_integrity in ("CLEAN", "FLAGGED") or sort_by == "infractions_desc":
+                pipeline: List[Dict[str, Any]] = [
+                    {"$match": candidate_filter},
+                    {
+                        "$addFields": {
+                            "_totalInfractions": {
+                                "$add": [
+                                    {"$ifNull": ["$proctoring.tabSwitchCount", 0]},
+                                    {"$ifNull": ["$proctoring.copyPasteAttempts", 0]},
+                                    {"$ifNull": ["$proctoring.fullscreenExitCount", 0]},
+                                ]
+                            }
+                        }
                     },
+                ]
+                if norm_integrity == "CLEAN":
+                    pipeline.append({"$match": {"_totalInfractions": 0}})
+                elif norm_integrity == "FLAGGED":
+                    pipeline.append({"$match": {"_totalInfractions": {"$gt": 0}}})
+
+                sort_dict: Dict[str, int] = {"totalScore": -1, "timeSpentSeconds": 1}
+                if sort_by == "score_asc":
+                    sort_dict = {"totalScore": 1, "timeSpentSeconds": 1}
+                elif sort_by == "time_asc":
+                    sort_dict = {"timeSpentSeconds": 1}
+                elif sort_by == "infractions_desc":
+                    sort_dict = {"_totalInfractions": -1, "totalScore": -1, "timeSpentSeconds": 1}
+
+                pipeline.append({
+                    "$facet": {
+                        "meta": [{"$count": "total"}],
+                        "items": [
+                            {"$sort": sort_dict},
+                            {"$skip": skip_num},
+                            {"$limit": limit_num},
+                            {"$project": candidate_projection},
+                        ],
+                    }
                 })
+                agg_res = list(coll.aggregate(pipeline))
+                meta = agg_res[0].get("meta", []) if agg_res else []
+                total_subs_count = int(meta[0].get("total", 0)) if meta else 0
+                raw_docs = agg_res[0].get("items", []) if agg_res else []
+            else:
+                try:
+                    total_subs_count = coll.count_documents(candidate_filter)
+                except Exception:
+                    total_subs_count = 0
+
+                sort_spec = [("totalScore", -1), ("timeSpentSeconds", 1)]
+                if sort_by == "score_asc":
+                    sort_spec = [("totalScore", 1), ("timeSpentSeconds", 1)]
+                elif sort_by == "time_asc":
+                    sort_spec = [("timeSpentSeconds", 1)]
+
+                raw_docs = list(
+                    coll.find(candidate_filter, candidate_projection)
+                    .sort(sort_spec)
+                    .skip(skip_num)
+                    .limit(limit_num)
+                )
+
+            total_pages = max(1, (total_subs_count + limit_num - 1) // limit_num)
+            rank_map = {} if is_unfiltered_rank_sort else self._compute_contest_rank_map(coll, contest.id)
+
+            lightweight_submissions = []
+            for idx, s in enumerate(raw_docs):
+                sid = str(s.get("id") or s.get("_id") or "")
+                rank = (skip_num + idx + 1) if is_unfiltered_rank_sort else rank_map.get(sid, skip_num + idx + 1)
+                lightweight_submissions.append(_format_candidate_submission_item(s, rank=rank))
 
             return ContestSubmissionsResponse(
                 submissions=lightweight_submissions,
@@ -1681,24 +1888,40 @@ class ContestService:
                 totalPages=total_pages,
             )
         else:
-            raw_submissions = []
+            all_contest_subs = []
             for s in self._memory_submissions.values():
                 if s.get("contestId") == contest.id:
                     clean = dict(s)
                     clean["id"] = clean.get("id") or str(clean.get("_id"))
                     clean.pop("_id", None)
-                    raw_submissions.append(clean)
+                    all_contest_subs.append(clean)
 
-            if status and status.strip() and status.strip().upper() != "ALL":
-                raw_submissions = [s for s in raw_submissions if s.get("status") == status.strip().upper()]
-            if search and search.strip():
-                sq = search.strip().lower()
+            rank_map: Dict[str, int] = {}
+            if not is_unfiltered_rank_sort:
+                ranked = sorted(
+                    all_contest_subs,
+                    key=lambda s: (-s.get("totalScore", 0), s.get("timeSpentSeconds", 999999))
+                )
+                for idx, rdoc in enumerate(ranked):
+                    rid = str(rdoc.get("id") or "")
+                    if rid:
+                        rank_map[rid] = idx + 1
+
+            raw_submissions = all_contest_subs
+            if norm_status and norm_status != "ALL":
+                raw_submissions = [s for s in raw_submissions if s.get("status") == norm_status]
+            if clean_search:
+                sq = clean_search.lower()
                 raw_submissions = [
                     s for s in raw_submissions
                     if sq in (s.get("studentName") or "").lower()
                     or sq in (s.get("studentEmail") or "").lower()
                     or sq in (s.get("studentId") or "").lower()
                 ]
+            if norm_integrity == "CLEAN":
+                raw_submissions = [s for s in raw_submissions if _infractions_count(s) == 0]
+            elif norm_integrity == "FLAGGED":
+                raw_submissions = [s for s in raw_submissions if _infractions_count(s) > 0]
 
             if sort_by == "score_asc":
                 sorted_submissions = sorted(
@@ -1713,7 +1936,7 @@ class ContestService:
             elif sort_by == "infractions_desc":
                 sorted_submissions = sorted(
                     raw_submissions,
-                    key=lambda s: -(s.get("proctoring", {}).get("tabSwitchCount", 0) if isinstance(s.get("proctoring"), dict) else 0)
+                    key=lambda s: (-_infractions_count(s), -s.get("totalScore", 0), s.get("timeSpentSeconds", 999999))
                 )
             else:
                 sorted_submissions = sorted(
@@ -1726,37 +1949,10 @@ class ContestService:
             subs_slice = sorted_submissions[skip_num : skip_num + limit_num]
 
             lightweight_submissions = []
-            for s in subs_slice:
-                proc = s.get("proctoring") or {}
-                lightweight_submissions.append({
-                    "id": s.get("id"),
-                    "submissionId": s.get("submissionId") or s.get("id"),
-                    "contestId": s.get("contestId"),
-                    "studentId": s.get("studentId"),
-                    "studentName": s.get("studentName"),
-                    "studentEmail": s.get("studentEmail"),
-                    "status": s.get("status"),
-                    "startedAt": s.get("startedAt"),
-                    "submittedAt": s.get("submittedAt"),
-                    "updatedAt": s.get("updatedAt"),
-                    "totalScore": s.get("totalScore", 0),
-                    "maxTotalScore": s.get("maxTotalScore", 100),
-                    "percentage": s.get("percentage", 0.0),
-                    "mcqScore": s.get("mcqScore", 0),
-                    "maxMcqScore": s.get("maxMcqScore", 0),
-                    "mcqCorrectCount": s.get("mcqCorrectCount", 0),
-                    "mcqTotalCount": s.get("mcqTotalCount", 0),
-                    "codingScore": s.get("codingScore", 0),
-                    "maxCodingScore": s.get("maxCodingScore", 0),
-                    "codingProblemsAttempted": s.get("codingProblemsAttempted", 0),
-                    "codingTotalCount": s.get("codingTotalCount", 0),
-                    "timeSpentSeconds": s.get("timeSpentSeconds", 0),
-                    "proctoring": {
-                        "tabSwitchCount": proc.get("tabSwitchCount", 0),
-                        "copyPasteAttempts": proc.get("copyPasteAttempts", 0),
-                        "fullscreenExitCount": proc.get("fullscreenExitCount", 0),
-                    },
-                })
+            for idx, s in enumerate(subs_slice):
+                sid = str(s.get("id") or "")
+                rank = (skip_num + idx + 1) if is_unfiltered_rank_sort else rank_map.get(sid, skip_num + idx + 1)
+                lightweight_submissions.append(_format_candidate_submission_item(s, rank=rank))
 
             return ContestSubmissionsResponse(
                 submissions=lightweight_submissions,
@@ -1773,6 +1969,7 @@ class ContestService:
         limit: Optional[int] = 10,
         search: Optional[str] = None,
         status: Optional[str] = None,
+        integrity: Optional[str] = None,
         sort_by: Optional[str] = "rank_asc",
         include_submissions: bool = True,
     ) -> ContestAnalyticsResponse:
@@ -1800,6 +1997,7 @@ class ContestService:
                 limit=limit_num,
                 search=search,
                 status=status,
+                integrity=integrity,
                 sort_by=sort_by,
             )
             lightweight_submissions = sub_res.submissions
@@ -1983,6 +2181,54 @@ class ContestService:
 
             # Coding problem accuracy
             coding_problem_stats = []
+            lang_counts_by_qid: Dict[str, Dict[str, int]] = {}
+            try:
+                lang_agg = list(coll.aggregate([
+                    {"$match": {"contestId": contest.id, "status": "SUBMITTED"}},
+                    {
+                        "$project": {
+                            "_id": 0,
+                            "cb": {
+                                "$map": {
+                                    "input": {"$ifNull": ["$codingBreakdown", []]},
+                                    "as": "b",
+                                    "in": {"qid": "$$b.questionId", "status": "$$b.status"},
+                                }
+                            },
+                            "cs": {
+                                "$map": {
+                                    "input": {"$objectToArray": {"$ifNull": ["$codingState", {}]}},
+                                    "as": "item",
+                                    "in": {
+                                        "qid": "$$item.k",
+                                        "lang": "$$item.v.lastLanguage",
+                                        "status": "$$item.v.status",
+                                        "subId": "$$item.v.lastSubmissionId",
+                                        "codeLangs": {
+                                            "$map": {
+                                                "input": {"$objectToArray": {"$ifNull": ["$$item.v.code", {}]}},
+                                                "as": "c",
+                                                "in": {
+                                                    "k": "$$c.k",
+                                                    "hasCode": {"$ne": [{"$ifNull": ["$$c.v", ""]}, ""]},
+                                                },
+                                            }
+                                        },
+                                    },
+                                }
+                            },
+                        }
+                    },
+                ]))
+                for doc in lang_agg:
+                    _accumulate_problem_languages(
+                        doc.get("cb") or [],
+                        doc.get("cs") or [],
+                        lang_counts_by_qid,
+                    )
+            except Exception:
+                pass
+
             try:
                 coding_agg = list(coll.aggregate([
                     {"$match": {"contestId": contest.id, "status": "SUBMITTED"}},
@@ -2012,7 +2258,7 @@ class ContestService:
                             attemptedCount=tot,
                             acceptedCount=acc,
                             acceptanceRate=acc_rate,
-                            languagesUsed={},
+                            languagesUsed=lang_counts_by_qid.get(qid, {}),
                         )
                     )
             except Exception:
@@ -2106,7 +2352,25 @@ class ContestService:
                 )
 
             coding_stats_map: Dict[str, Dict[str, Any]] = {}
+            mem_lang_counts: Dict[str, Dict[str, int]] = {}
             for sub in completed_subs:
+                cb_entries = [
+                    {"qid": item.get("questionId"), "status": item.get("status")}
+                    for item in sub.get("codingBreakdown", [])
+                ]
+                cs_entries = []
+                for qid, st in (sub.get("codingState") or {}).items():
+                    if isinstance(st, dict):
+                        code_dict = st.get("code") or {}
+                        cs_entries.append({
+                            "qid": qid,
+                            "lang": st.get("lastLanguage"),
+                            "status": st.get("status"),
+                            "subId": st.get("lastSubmissionId"),
+                            "codeLangs": [{"k": k, "hasCode": bool(v)} for k, v in code_dict.items()],
+                        })
+                _accumulate_problem_languages(cb_entries, cs_entries, mem_lang_counts)
+
                 for item in sub.get("codingBreakdown", []):
                     qid = item.get("questionId")
                     if not qid:
@@ -2118,7 +2382,6 @@ class ContestService:
                             "difficulty": item.get("difficulty", "MEDIUM"),
                             "attemptedCount": 0,
                             "acceptedCount": 0,
-                            "languagesUsed": {},
                         }
                     coding_stats_map[qid]["attemptedCount"] += 1
                     if item.get("status") == "ACCEPTED":
@@ -2137,7 +2400,7 @@ class ContestService:
                         attemptedCount=tot,
                         acceptedCount=acc,
                         acceptanceRate=acc_rate,
-                        languagesUsed=cstat["languagesUsed"],
+                        languagesUsed=mem_lang_counts.get(qid, {}),
                     )
                 )
 
@@ -2180,22 +2443,10 @@ class ContestService:
                 cleanRate=clean_rate,
             )
 
-        mcq_count = contest.mcqConfig.totalQuestions if contest.hasMcq and contest.mcqConfig else len(mcq_question_stats)
-        coding_count = contest.codingConfig.totalQuestions if contest.hasCoding and contest.codingConfig else len(coding_problem_stats)
-        contest_summary = ContestSummary(
-            id=contest.id,
-            title=contest.title,
-            slug=contest.slug,
-            description=contest.description,
-            durationMinutes=contest.durationMinutes,
-            hasMcq=contest.hasMcq,
-            hasCoding=contest.hasCoding,
-            mcqQuestionsCount=mcq_count,
-            codingQuestionsCount=coding_count,
-            totalPoints=contest.totalPoints,
-            status=contest.status,
-            createdAt=contest.createdAt,
-            updatedAt=contest.updatedAt,
+        contest_summary = _build_contest_summary(
+            contest,
+            fallback_mcq_count=len(mcq_question_stats),
+            fallback_coding_count=len(coding_problem_stats),
         )
 
         return ContestAnalyticsResponse(

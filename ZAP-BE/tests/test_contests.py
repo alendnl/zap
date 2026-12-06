@@ -1307,6 +1307,288 @@ def test_per_contest_proctoring_config_and_session_immutability():
     assert client.delete(f"/api/v1/contests/{custom_id}", headers=admin_headers).status_code == 204
 
 
+def test_contest_additive_summary_coding_limits_server_now_and_mcq_review():
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+
+    # Create a coding question with custom supportedLanguages and executionLimits
+    q_res = client.post("/api/v1/questions", json={
+        "slug": "contest-custom-limits-q",
+        "title": "Custom Limits Problem",
+        "difficulty": "HARD",
+        "statement": "Solve with custom limits.",
+        "supportedLanguages": ["python", "cpp"],
+        "executionLimits": {"timeMs": 3500, "memoryMb": 512, "outputKb": 2048},
+        "testCases": [{"visibility": "PUBLIC", "input": "1", "expectedOutput": "1", "enabled": True}],
+    })
+    assert q_res.status_code == 201
+    coding_q_id = q_res.json()["id"]
+
+    # Create an MCQ with codeSnippet, codeLanguage, imageUrl
+    mcq_res = client.post("/api/v1/mcq/questions", json={
+        "title": "Code + Image MCQ",
+        "category": "DSA",
+        "difficulty": "MEDIUM",
+        "questionType": "code",
+        "statement": "What does this snippet output?",
+        "codeSnippet": "print(2 + 2)",
+        "codeLanguage": "python",
+        "imageUrl": "https://cdn.example.com/diagram.png",
+        "options": [
+            {"id": "opt-a", "type": "text", "text": "3", "isCorrect": False},
+            {"id": "opt-b", "type": "text", "text": "4", "isCorrect": True},
+        ],
+        "points": 2,
+    })
+    assert mcq_res.status_code == 201
+    mcq_q_id = mcq_res.json()["id"]
+
+    # Create contest with startTime, endTime, proctoringConfig, MANUAL mcq & coding
+    c_res = client.post("/api/v1/contests", headers=admin_headers, json={
+        "title": "Additive Fields Contest",
+        "slug": "additive-fields-contest",
+        "description": "Test summary, coding limits, serverNow, and MCQ review fields",
+        "durationMinutes": 60,
+        "startTime": "2026-12-01T09:00:00Z",
+        "endTime": "2026-12-30T18:00:00Z",
+        "hasMcq": True,
+        "hasCoding": True,
+        "mcqConfig": {
+            "enabled": True,
+            "mode": "MANUAL",
+            "questionIds": [mcq_q_id],
+            "totalQuestions": 1,
+            "pointsPerQuestion": 2,
+        },
+        "codingConfig": {
+            "enabled": True,
+            "mode": "MANUAL",
+            "questionIds": [coding_q_id],
+            "totalQuestions": 1,
+            "pointsPerQuestion": 10,
+        },
+        "proctoringConfig": {
+            "tabSwitchEnabled": True,
+            "copyPasteInterceptionEnabled": False,
+            "fullscreenExitEnabled": True,
+            "onScreenKeyboardEnabled": False,
+        },
+        "status": "PUBLISHED",
+        "totalPoints": 12,
+    })
+    assert c_res.status_code == 201
+    contest_id = c_res.json()["id"]
+
+    # 1. Verify ContestSummary fields in list_contests
+    list_res = client.get("/api/v1/contests?summary=true")
+    assert list_res.status_code == 200
+    summary = next(c for c in list_res.json() if c["id"] == contest_id)
+    assert summary["startTime"].startswith("2026-12-01T09:00:00")
+    assert summary["endTime"].startswith("2026-12-30T18:00:00")
+    assert summary["proctoringConfig"]["copyPasteInterceptionEnabled"] is False
+    assert summary["mcqMode"] == "MANUAL"
+    assert summary["codingMode"] == "MANUAL"
+
+    # 2. Verify ContestStartResponse.serverNow + ContestCodingQuestion limits/languages
+    start_res = client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-add-1&student_email=add1@test.edu"
+    )
+    assert start_res.status_code == 200
+    start_data = start_res.json()
+    assert start_data["serverNow"] is not None
+    assert len(start_data["codingQuestions"]) == 1
+    cq = start_data["codingQuestions"][0]
+    assert cq["supportedLanguages"] == ["python", "cpp"]
+    assert cq["executionLimits"] == {"timeMs": 3500, "memoryMb": 512, "outputKb": 2048}
+
+    # Resume also returns serverNow
+    resume_res = client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-add-1&student_email=add1@test.edu"
+    )
+    assert resume_res.status_code == 200
+    assert resume_res.json()["serverNow"] is not None
+
+    # 3. Verify MCQReviewItem enrichment on submit (selecting wrong option "opt-a")
+    sub_res = client.post(f"/api/v1/contests/{contest_id}/submit", json={
+        "studentId": "cand-add-1",
+        "studentEmail": "add1@test.edu",
+        "mcqAnswers": {mcq_q_id: "opt-a"},
+        "codingState": {
+            coding_q_id: {
+                "code": {"cpp": "int main(){return 0;}"},
+                "lastLanguage": "cpp",
+                "status": "ACCEPTED",
+                "bestVerdict": "ACCEPTED",
+                "passedTestCases": 1,
+                "totalTestCases": 1,
+                "passPercentage": 100.0,
+            }
+        },
+        "timeSpentSeconds": 120,
+    })
+    assert sub_res.status_code == 200
+    sub_data = sub_res.json()
+    assert len(sub_data["mcqBreakdown"]) == 1
+    rev = sub_data["mcqBreakdown"][0]
+    assert rev["codeSnippet"] == "print(2 + 2)"
+    assert rev["codeLanguage"] == "python"
+    assert rev["imageUrl"] == "https://cdn.example.com/diagram.png"
+    assert rev["selectedOptionId"] == "opt-a"
+    assert rev["selectedOptionLabel"] == "A"
+    assert rev["selectedOptionText"] == "3"
+    assert rev["correctOptionId"] == "opt-b"
+    assert rev["correctOptionLabel"] == "B"
+    assert rev["correctOptionText"] == "4"
+    assert rev["isCorrect"] is False
+
+    # Post-submit start also sets serverNow
+    post_start = client.post(
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-add-1&student_email=add1@test.edu"
+    )
+    assert post_start.status_code == 200
+    assert post_start.json()["alreadySubmitted"] is True
+    assert post_start.json()["serverNow"] is not None
+
+    client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
+    client.delete(f"/api/v1/mcq/questions/{mcq_q_id}")
+    client.delete(f"/api/v1/questions/{coding_q_id}")
+
+
+def test_contest_submissions_integrity_infractions_sort_rank_and_languages_used():
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+
+    # Grab two coding questions + one MCQ
+    qs = client.get("/api/v1/questions?summary=true").json()
+    q1_id, q2_id = qs[0]["id"], qs[1]["id"]
+
+    c_res = client.post("/api/v1/contests", headers=admin_headers, json={
+        "title": "Integrity & Languages Contest",
+        "slug": "integrity-languages-contest",
+        "description": "Verify integrity filter, infractions_desc sum sort, rank, and languagesUsed",
+        "durationMinutes": 60,
+        "hasMcq": False,
+        "hasCoding": True,
+        "codingConfig": {
+            "enabled": True,
+            "mode": "MANUAL",
+            "questionIds": [q1_id, q2_id],
+            "totalQuestions": 2,
+            "pointsPerQuestion": 10,
+        },
+        "status": "PUBLISHED",
+        "totalPoints": 20,
+    })
+    assert c_res.status_code == 201
+    contest_id = c_res.json()["id"]
+
+    # Candidate A: Score 100%, 0 infractions (CLEAN), uses python on q1, java on q2
+    # Candidate B: Score 50%, 3 tab switches + 0 copy + 0 fs = 3 infractions (FLAGGED), uses cpp on q1, q2 UNATTEMPTED
+    # Candidate C: Score 0%, 0 tab switches + 5 copy + 1 fs = 6 infractions (FLAGGED), uses node on q1, q2 UNATTEMPTED
+    candidates = [
+        (
+            "cand-a",
+            "a@test.edu",
+            "Candidate A",
+            {
+                q1_id: {"code": {"python": "print(1)"}, "lastLanguage": "python", "status": "ACCEPTED", "bestVerdict": "ACCEPTED", "passedTestCases": 1, "totalTestCases": 1},
+                q2_id: {"code": {"java": "class Solution{}"}, "lastLanguage": "java", "status": "ACCEPTED", "bestVerdict": "ACCEPTED", "passedTestCases": 1, "totalTestCases": 1},
+            },
+            {"tabSwitchCount": 0, "copyPasteAttempts": 0, "fullscreenExitCount": 0, "violationsLog": []},
+            100,
+        ),
+        (
+            "cand-b",
+            "b@test.edu",
+            "Candidate B",
+            {
+                q1_id: {"code": {"cpp": "int main(){}"}, "lastLanguage": "cpp", "status": "ACCEPTED", "bestVerdict": "ACCEPTED", "passedTestCases": 1, "totalTestCases": 1},
+                q2_id: {"code": {}, "lastLanguage": "python", "status": "UNATTEMPTED", "passedTestCases": 0, "totalTestCases": 0},
+            },
+            {"tabSwitchCount": 3, "copyPasteAttempts": 0, "fullscreenExitCount": 0, "violationsLog": []},
+            200,
+        ),
+        (
+            "cand-c",
+            "c@test.edu",
+            "Candidate C",
+            {
+                q1_id: {"code": {"node": "console.log(1)"}, "lastLanguage": "node", "status": "SUBMITTED", "bestVerdict": "WRONG_ANSWER", "passedTestCases": 0, "totalTestCases": 1},
+                q2_id: {"code": {}, "lastLanguage": "python", "status": "UNATTEMPTED", "passedTestCases": 0, "totalTestCases": 0},
+            },
+            {"tabSwitchCount": 0, "copyPasteAttempts": 5, "fullscreenExitCount": 1, "violationsLog": []},
+            300,
+        ),
+    ]
+
+    for sid, semail, sname, cstate, proc, tspent in candidates:
+        assert client.post(
+            f"/api/v1/contests/{contest_id}/start?student_id={sid}&student_email={semail}&student_name={sname}"
+        ).status_code == 200
+        assert client.post(
+            f"/api/v1/contests/{contest_id}/submit",
+            json={
+                "studentId": sid,
+                "studentEmail": semail,
+                "studentName": sname,
+                "mcqAnswers": {},
+                "codingState": cstate,
+                "proctoring": proc,
+                "timeSpentSeconds": tspent,
+            },
+        ).status_code == 200
+
+    # 1. Default rank_asc across pagination
+    page1 = client.get(
+        f"/api/v1/contests/{contest_id}/submissions?page=1&limit=2&sort_by=rank_asc",
+        headers=admin_headers,
+    ).json()
+    assert page1["totalSubmissions"] == 3
+    assert [(s["studentId"], s["rank"]) for s in page1["submissions"]] == [("cand-a", 1), ("cand-b", 2)]
+
+    page2 = client.get(
+        f"/api/v1/contests/{contest_id}/submissions?page=2&limit=2&sort_by=rank_asc",
+        headers=admin_headers,
+    ).json()
+    assert [(s["studentId"], s["rank"]) for s in page2["submissions"]] == [("cand-c", 3)]
+
+    # 2. sort_by=infractions_desc sorts by total sum (6 > 3 > 0) and preserves true score rank!
+    inf_sorted = client.get(
+        f"/api/v1/contests/{contest_id}/submissions?sort_by=infractions_desc",
+        headers=admin_headers,
+    ).json()
+    assert [(s["studentId"], s["rank"]) for s in inf_sorted["submissions"]] == [
+        ("cand-c", 3),
+        ("cand-b", 2),
+        ("cand-a", 1),
+    ]
+
+    # 3. integrity=CLEAN filter
+    clean_res = client.get(
+        f"/api/v1/contests/{contest_id}/submissions?integrity=CLEAN",
+        headers=admin_headers,
+    ).json()
+    assert clean_res["totalSubmissions"] == 1
+    assert [(s["studentId"], s["rank"]) for s in clean_res["submissions"]] == [("cand-a", 1)]
+
+    # 4. integrity=FLAGGED + infractions_desc on /analytics
+    analytics_flagged = client.get(
+        f"/api/v1/contests/{contest_id}/analytics?integrity=FLAGGED&sort_by=infractions_desc",
+        headers=admin_headers,
+    ).json()
+    assert analytics_flagged["totalSubmissions"] == 2
+    assert [(s["studentId"], s["rank"]) for s in analytics_flagged["submissions"]] == [
+        ("cand-c", 3),
+        ("cand-b", 2),
+    ]
+
+    # 5. ProblemAcceptanceStat.languagesUsed populated from codingState (and excludes UNATTEMPTED)
+    probs_by_id = {p["questionId"]: p for p in analytics_flagged["codingStats"]["problems"]}
+    assert probs_by_id[q1_id]["languagesUsed"] == {"python": 1, "cpp": 1, "node": 1}
+    assert probs_by_id[q2_id]["languagesUsed"] == {"java": 1}
+
+    client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
+
+
+
 
 
 

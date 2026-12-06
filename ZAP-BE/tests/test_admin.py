@@ -292,4 +292,151 @@ def test_get_users_dashboard_pagination(setup_test_db):
     data2 = res2.json()
     assert data2["page"] == 2
     assert len(data2["users"]) == 5
+    assert data2["collegeCounts"] == {"Tech University": 15}
+
+
+def test_admin_overview_and_enriched_user_details_and_college_counts(setup_test_db):
+    mock_db = setup_test_db
+    mock_db.admin.insert_one({"email": "admin@zap.dev"})
+
+    # Seed users across multiple colleges (12 total so pagination < total)
+    users = [
+        {"id": f"mit-{i}", "name": f"MIT Student {i}", "studentId": f"MIT{i}", "collegeName": "MIT", "email": f"mit{i}@mit.edu", "createdAt": "2026-10-01T10:00:00Z"}
+        for i in range(4)
+    ] + [
+        {"id": f"stan-{i}", "name": f"Stanford Student {i}", "studentId": f"ST{i}", "collegeName": "Stanford", "email": f"stan{i}@stanford.edu", "createdAt": "2026-10-02T10:00:00Z"}
+        for i in range(3)
+    ]
+    mock_db.users.insert_many(users)
+
+    # Seed questions
+    mock_db.questions.insert_many([
+        {"id": "q1", "slug": "two-sum", "title": "Two Sum", "difficulty": "EASY", "status": "PUBLISHED"},
+        {"id": "q2", "slug": "lru-cache", "title": "LRU Cache", "difficulty": "MEDIUM", "status": "DRAFT"},
+        {"id": "q3", "slug": "n-queens", "title": "N Queens", "difficulty": "HARD", "status": "ARCHIVED"},
+    ])
+
+    # Seed MCQs
+    mock_db.mcq_questions.insert_many([
+        {"id": "m1", "category": "DSA", "status": "PUBLISHED"},
+        {"id": "m2", "category": "OS", "status": "DRAFT"},
+        {"id": "m3", "category": "GENERAL", "status": "ARCHIVED"},
+    ])
+
+    # Seed Contests
+    mock_db.contests.insert_many([
+        {"id": "c1", "status": "PUBLISHED"},
+        {"id": "c2", "status": "PUBLISHED"},
+        {"id": "c3", "status": "DRAFT"},
+    ])
+
+    # Seed activity and submission for mit-0
+    mock_db.user_activities.insert_one({
+        "userId": "mit-0",
+        "totalSolved": 1,
+        "solvedQuestionIds": ["q1"],
+        "problems": {"q1": {"solvedAt": "2026-10-12T10:00:00Z"}},
+        "updatedAt": "2026-10-20T15:30:00Z",
+    })
+    mock_db.submissions.insert_many([
+        {
+            "id": "sub-1",
+            "userId": "mit-0",
+            "questionId": "q1",
+            "language": "python",
+            "mode": "SUBMIT",
+            "status": "COMPLETED",
+            "verdict": "ACCEPTED",
+            "executionTimeMs": 37,
+            "timeSpentSeconds": 245,
+            "createdAt": "2026-10-12T10:00:00Z",
+        },
+        {
+            "id": "sub-2",
+            "userId": "stan-0",
+            "questionId": "q2",
+            "language": "cpp",
+            "mode": "SUBMIT",
+            "status": "COMPLETED",
+            "verdict": "WRONG_ANSWER",
+            "executionTimeMs": 55,
+            "timeSpentSeconds": 100,
+            "createdAt": "2026-10-13T10:00:00Z",
+        },
+    ])
+
+    client = TestClient(app)
+
+    # Unauthorized overview returns 403
+    unauth = client.get("/api/v1/admin/overview?email=student@mit.edu")
+    assert unauth.status_code == 403
+
+    # Authorized overview returns exact global counts
+    ov_res = client.get("/api/v1/admin/overview", headers={"X-Admin-Email": "admin@zap.dev"})
+    assert ov_res.status_code == 200
+    ov = ov_res.json()
+    assert ov["users"] == {
+        "totalStudents": 7,
+        "totalColleges": 2,
+        "totalSolvedQuestions": 1,
+        "totalSubmissions": 2,
+    }
+    assert ov["questions"] == {
+        "total": 3,
+        "published": 1,
+        "draft": 1,
+        "archived": 1,
+        "easy": 1,
+        "medium": 1,
+        "hard": 1,
+    }
+    assert ov["mcq"]["total"] == 3
+    assert ov["mcq"]["published"] == 1
+    assert ov["mcq"]["draft"] == 1
+    assert ov["mcq"]["archived"] == 1
+    assert ov["mcq"]["byCategory"]["DSA"] == 1
+    assert ov["mcq"]["byCategory"]["OS"] == 1
+    assert ov["mcq"]["byCategory"]["GENERAL"] == 1
+    assert ov["contests"] == {
+        "total": 3,
+        "published": 2,
+        "draft": 1,
+        "archived": 0,
+    }
+
+    # Verify HTTP-created Question (Enum fields) counts cleanly in overview too
+    q_http = client.post("/api/v1/questions", json={
+        "slug": "http-created-q",
+        "title": "HTTP Created Question",
+        "difficulty": "HARD",
+        "status": "DRAFT",
+        "statement": "Test enum normalization",
+        "testCases": [],
+    })
+    assert q_http.status_code == 201
+    ov_after = client.get("/api/v1/admin/overview", headers={"X-Admin-Email": "admin@zap.dev"}).json()
+    assert ov_after["questions"]["total"] == 4
+    assert ov_after["questions"]["draft"] == 2
+    assert ov_after["questions"]["hard"] == 2
+
+    # collegeCounts reflects full DB counts even when paginated to 2 rows or filtered to Stanford
+    users_res = client.get("/api/v1/admin/users?email=admin@zap.dev&page=1&limit=2&college=Stanford")
+    assert users_res.status_code == 200
+    users_data = users_res.json()
+    assert len(users_data["users"]) == 2
+    assert users_data["collegeCounts"] == {"MIT": 4, "Stanford": 3}
+
+    # User detail includes lastActiveAt and enriched recentSubmissions
+    detail_res = client.get("/api/v1/admin/users/mit-0?email=admin@zap.dev")
+    assert detail_res.status_code == 200
+    detail = detail_res.json()
+    assert detail["lastActiveAt"] is not None
+    assert detail["lastActiveAt"].startswith("2026-10-20T15:30:00")
+    assert len(detail["recentSubmissions"]) == 1
+    rs = detail["recentSubmissions"][0]
+    assert rs["questionTitle"] == "Two Sum"
+    assert rs["questionSlug"] == "two-sum"
+    assert rs["executionTimeMs"] == 37
+    assert rs["timeSpentSeconds"] == 245
+
 

@@ -399,5 +399,62 @@ def test_contest_submission_isolation():
     assert normal_id not in contest_ids, "Normal practice submissions must NOT appear in contest submission list"
 
 
+def test_submission_summary_includes_memory_used_bytes():
+    user_id = "student-mem-bytes"
+    create_res = client.post("/api/v1/submissions", json={
+        "questionId": "two-sum",
+        "language": "python",
+        "mode": "SUBMIT",
+        "sourceCode": "print('mem')",
+        "userId": user_id,
+    })
+    assert create_res.status_code == 202
+    sub_id = create_res.json()["submissionId"]
+
+    from app.db.mongodb import get_database
+    from app.submissions.models import SubmissionCreateRequest
+    from app.submissions.service import SubmissionService
+
+    db = get_database()
+    svc = SubmissionService(db)
+    svc.update_submission_status(
+        submission_id=sub_id,
+        status=SubmissionStatus.COMPLETED,
+        verdict=SubmissionVerdict.ACCEPTED,
+        execution_time_ms=42,
+        memory_used_bytes=1048576,
+    )
+
+    list_res = client.get(f"/api/v1/submissions?userId={user_id}")
+    assert list_res.status_code == 200
+    items = list_res.json()
+    found = next((s for s in items if s["id"] == sub_id), None)
+    assert found is not None
+    assert found["memoryUsedBytes"] == 1048576
+    assert found["executionTimeMs"] == 42
+
+    # Memory fallback parity
+    mem_svc = SubmissionService(None)
+    mem_sub = mem_svc.create_submission(
+        SubmissionCreateRequest(
+            questionId="two-sum",
+            language="python",
+            mode="SUBMIT",
+            sourceCode="print(1)",
+            userId="mem-user",
+        )
+    )
+    mem_svc.update_submission_status(
+        submission_id=mem_sub.id,
+        status=SubmissionStatus.COMPLETED,
+        verdict=SubmissionVerdict.ACCEPTED,
+        memory_used_bytes=2097152,
+    )
+    mem_items = mem_svc.list_submissions(user_id="mem-user")
+    assert len(mem_items) == 1
+    assert mem_items[0].memoryUsedBytes == 2097152
+
+
+
 
 
