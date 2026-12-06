@@ -317,7 +317,7 @@ jobs:
               --cpu="$EXECUTOR_CPU" --memory="$EXECUTOR_MEMORY" --concurrency="$EXECUTOR_CONCURRENCY" \
               --scaling-concurrency-target="$EXECUTOR_CONCURRENCY_TARGET" --cpu-boost --timeout="$EXECUTOR_TIMEOUT" \
               --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
-              --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
+              --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
               --quiet 2>/tmp/deploy_exec.err || {
                 cat /tmp/deploy_exec.err
                 echo "Notice: Deployment with ${EXECUTOR_MAX_INSTANCES} instances at ${EXECUTOR_CPU} CPU exceeds regional quota (56 vCPUs). Deploying with maximum permitted 14 instances (14 * 4 CPU = 56 vCPUs)..."
@@ -329,7 +329,7 @@ jobs:
                   --cpu="$EXECUTOR_CPU" --memory="$EXECUTOR_MEMORY" --concurrency="$EXECUTOR_CONCURRENCY" \
                   --scaling-concurrency-target="$EXECUTOR_CONCURRENCY_TARGET" --cpu-boost --timeout="$EXECUTOR_TIMEOUT" \
                   --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
-                  --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
+                  --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
                   --quiet
               }
           ) &
@@ -349,11 +349,13 @@ jobs:
           PID_API=$!
 
           wait "$PID_EXEC"
-          echo "Executor deployed successfully. Granting task invoker permission..."
-          gcloud run services add-iam-policy-binding "$EXECUTOR_SERVICE" \
-            --project="$PROJECT_ID" --region="$REGION" \
-            --member="serviceAccount:${TASK_CALLER_SA}" \
-            --role=roles/run.invoker --quiet &
+          echo "Executor deployed successfully. Granting task & API invoker permissions..."
+          for invoker_sa in "$TASK_CALLER_SA" "$API_RUNTIME_SA"; do
+            gcloud run services add-iam-policy-binding "$EXECUTOR_SERVICE" \
+              --project="$PROJECT_ID" --region="$REGION" \
+              --member="serviceAccount:${invoker_sa}" \
+              --role=roles/run.invoker --quiet &
+          done
           PID_BIND=$!
 
           wait "$PID_API"

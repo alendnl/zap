@@ -34,8 +34,10 @@ class Settings(BaseSettings):
     GCP_PROJECT_ID: str = ""
     GCP_LOCATION: str = "us-central1"
     EXECUTOR_TASK_URL: str = "http://localhost:8080/internal/tasks/execute"
+    EXECUTOR_COMPILER_URL: str = ""
     TASKS_OIDC_AUDIENCE: str = "http://localhost:8080"
     TASKS_SERVICE_ACCOUNT: str = ""
+    API_SERVICE_ACCOUNT: str = ""
     TASKS_EXECUTION_LEASE_SECONDS: int = 120
 
     # Per-environment (only MongoDB database differs; single unified queue)

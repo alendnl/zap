@@ -19,11 +19,13 @@ from app.questions.models import TestCaseVisibility
 from app.submissions.models import SubmissionStatus, SubmissionVerdict, SubmissionMode
 from app.submissions.queue import get_queue_for_env
 from app.submissions.service import SubmissionService
+from executor.compiler_runner import CompilerRunRequest, CompilerRunResponse, execute_compiler_run
 from executor.languages import get_runner
 from executor.judge.judge import JudgeEngine
 from executor.core.runner import ExecutionLimits
 
 router = APIRouter(prefix="/internal/tasks", tags=["internal-tasks"])
+compiler_router = APIRouter(prefix="/internal/compiler", tags=["internal-compiler"])
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +39,7 @@ def create_app():
 
     app = FastAPI(title="ZAP Executor", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(router)
+    app.include_router(compiler_router)
 
     @app.get("/health")
     def health_check():
@@ -50,12 +53,15 @@ class TaskPayload(BaseModel):
     environment: str = "production"
 
 
-def verify_cloud_tasks(request: Request) -> None:
-    """Verifies that the request originates from Google Cloud Tasks.
+def _verify_google_id_token(token: str, audience: str) -> dict:
+    from google.auth.transport.requests import Request as GoogleAuthRequest
+    from google.oauth2 import id_token
 
-    Cloud Tasks signs requests with an OIDC token when configured with a
-    service account. The token is verified against the expected audience.
-    """
+    return id_token.verify_oauth2_token(token, GoogleAuthRequest(), audience=audience)
+
+
+def _verify_oidc_caller(request: Request, allowed_emails: set[str], caller_label: str) -> None:
+    """Verifies an OIDC Bearer token from an authorized GCP service account."""
     settings = get_settings()
     if not settings.GCP_PROJECT_ID:
         # Local development / tests: allow unauthenticated internal calls.
@@ -65,30 +71,51 @@ def verify_cloud_tasks(request: Request) -> None:
     if not token.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing Cloud Tasks authorization token",
+            detail=f"Missing {caller_label} authorization token",
         )
 
     try:
-        from google.auth.transport.requests import Request as GoogleAuthRequest
-        from google.oauth2 import id_token
-
-        claims = id_token.verify_oauth2_token(
-            token[7:],
-            GoogleAuthRequest(),
-            audience=settings.TASKS_OIDC_AUDIENCE,
-        )
-        if claims.get("email") != settings.TASKS_SERVICE_ACCOUNT or not claims.get("email_verified"):
+        claims = _verify_google_id_token(token[7:], settings.TASKS_OIDC_AUDIENCE)
+        email = claims.get("email")
+        if not email or email not in allowed_emails or not claims.get("email_verified"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Unexpected Cloud Tasks caller identity",
+                detail=f"Unexpected {caller_label} caller identity",
             )
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid Cloud Tasks token: {exc}",
+            detail=f"Invalid {caller_label} token: {exc}",
         )
+
+
+def verify_cloud_tasks(request: Request) -> None:
+    """Verifies that the request originates from Google Cloud Tasks."""
+    settings = get_settings()
+    allowed = {settings.TASKS_SERVICE_ACCOUNT} if settings.TASKS_SERVICE_ACCOUNT else set()
+    _verify_oidc_caller(request, allowed, "Cloud Tasks")
+
+
+def verify_compiler_caller(request: Request) -> None:
+    """Verifies that internal compiler requests originate from zap-api or Cloud Tasks."""
+    settings = get_settings()
+    allowed = {
+        email
+        for email in (settings.API_SERVICE_ACCOUNT, settings.TASKS_SERVICE_ACCOUNT)
+        if email
+    }
+    _verify_oidc_caller(request, allowed, "internal compiler")
+
+
+@compiler_router.post("/run", response_model=CompilerRunResponse)
+def run_internal_compiler(
+    request: Request,
+    payload: CompilerRunRequest,
+):
+    verify_compiler_caller(request)
+    return execute_compiler_run(payload)
 
 
 @router.post("/execute")
