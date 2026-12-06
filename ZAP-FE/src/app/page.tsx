@@ -44,6 +44,22 @@ function updateBrowserUrl(mutate: (url: URL) => void, replace = false) {
   window.history[replace ? "replaceState" : "pushState"]({}, "", url.toString());
 }
 
+function WorkspaceLoadingScreen({ message }: { message: string }) {
+  return (
+    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
+      <div className="flex flex-col items-center gap-2.5">
+        <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] flex items-center justify-center animate-pulse">
+          <Zap className="w-5 h-5 fill-current" />
+        </div>
+        <p className="text-xs text-[var(--muted)] flex items-center gap-1.5">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+          <span>{message}</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const { student, isAdmin, authInitializing, logout } = useAuthSession();
   const toast = useToast();
@@ -65,15 +81,24 @@ export default function Home() {
   const [deepLinkedContest, setDeepLinkedContest] = useState<ContestSummary | null>(null);
   const [activeContestSession, setActiveContestSession] = useState<ContestStartResponse | null>(null);
 
+  const inFlightProblemRef = useRef<string | null>(null);
+
   const openQuestion = useCallback(async (idOrSlug: string, pushUrl = true) => {
+    if (inFlightProblemRef.current === idOrSlug) return;
+    inFlightProblemRef.current = idOrSlug;
     setLoadingProblemId(idOrSlug);
     try {
       const full = await questionsApi.get(idOrSlug);
       setSelectedQuestion(toQuestionData(full));
+      setIntendedProblem(null);
       if (pushUrl) updateBrowserUrl((url) => { url.searchParams.set("problem", full.slug); url.searchParams.delete("id"); });
     } catch (err: unknown) {
+      setIntendedProblem(null);
       toast.error("Failed to load problem", err instanceof Error ? err.message : "Could not load problem details.");
     } finally {
+      if (inFlightProblemRef.current === idOrSlug) {
+        inFlightProblemRef.current = null;
+      }
       setLoadingProblemId(null);
     }
   }, [toast]);
@@ -94,17 +119,12 @@ export default function Home() {
     try {
       const list = await questionsApi.list("PUBLISHED", true);
       setQuestions(list || []);
-      if (typeof window !== "undefined") {
-        const param = new URLSearchParams(window.location.search).get("problem") || new URLSearchParams(window.location.search).get("id");
-        const match = param ? (list || []).find((q) => q.id === param || q.slug === param) : undefined;
-        if (match) void openQuestion(match.id, false);
-      }
     } catch (err: unknown) {
       setQuestionsError(err instanceof Error ? err.message : "Could not load problems catalog.");
     } finally {
       setLoadingQuestions(false);
     }
-  }, [openQuestion]);
+  }, []);
 
   const loadContests = useCallback(async () => {
     setLoadingContests(true);
@@ -153,12 +173,20 @@ export default function Home() {
 
   useEffect(() => {
     if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setSolvedIds([]); setAttemptedIds([]); return; }
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const problemParam = params.get("problem") || params.get("id");
+      if (problemParam) {
+        setIntendedProblem(problemParam);
+        void openQuestion(problemParam, false);
+      }
+    }
     void loadQuestions();
     void loadUserActivity();
     const onEnvChange = () => { void loadQuestions(); void loadContests(); };
     window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
-  }, [student, loadQuestions, loadUserActivity, loadContests]);
+  }, [student, openQuestion, loadQuestions, loadUserActivity, loadContests]);
 
   const handleTabChange = useCallback((newTab: NavigationTopic) => {
     if (!isTabEnabled(newTab)) return;
@@ -196,23 +224,12 @@ export default function Home() {
   }, [activeTab, questions]);
 
   if (authInitializing) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] flex items-center justify-center animate-pulse">
-            <Zap className="w-5 h-5 fill-current" />
-          </div>
-          <p className="text-xs text-[var(--muted)] flex items-center gap-1.5">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
-            <span>Loading workspace...</span>
-          </p>
-        </div>
-      </div>
-    );
+    return <WorkspaceLoadingScreen message="Loading workspace..." />;
   }
 
   if (!student) return <StudentAuthView intendedProblemSlug={intendedProblem} onSuccess={() => { if (intendedProblem) void openQuestion(intendedProblem, false); }} />;
   if (selectedQuestion) return <StudentWorkspace question={selectedQuestion} onBackToCatalog={handleBackToCatalog} />;
+  if (intendedProblem) return <WorkspaceLoadingScreen message="Loading problem..." />;
   if (activeContestSession) {
     return (
       <ContestArena
