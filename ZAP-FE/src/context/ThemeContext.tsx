@@ -2,64 +2,75 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 
-type Theme = "dark" | "light";
+export type Theme = "dark" | "light";
 
 interface ThemeContextType {
   theme: Theme;
+  mounted: boolean;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: "light",
+  theme: "dark",
+  mounted: false,
   toggleTheme: () => {},
   setTheme: () => {},
 });
 
+const THEME_STORAGE_KEYS = ["zap-theme", "zap_theme", "theme"] as const;
+
+function readStoredTheme(): Theme {
+  if (typeof window === "undefined") return "dark";
+  try {
+    for (const key of THEME_STORAGE_KEYS) {
+      const val = localStorage.getItem(key);
+      if (val === "light" || val === "dark") return val;
+    }
+    if (document.documentElement.classList.contains("light")) return "light";
+    if (document.documentElement.classList.contains("dark")) return "dark";
+  } catch {
+    // Ignore storage read restrictions
+  }
+  return "dark";
+}
+
+function persistTheme(nextTheme: Theme): void {
+  try {
+    for (const key of THEME_STORAGE_KEYS) {
+      localStorage.setItem(key, nextTheme);
+    }
+    document.cookie = `zap-theme=${nextTheme}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // Ignore storage write restrictions
+  }
+}
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const getInitialTheme = (): Theme => {
-    if (typeof window === "undefined") return "light";
-    try {
-      const stored = (localStorage.getItem("zap-theme") ||
-        localStorage.getItem("zap_theme") ||
-        localStorage.getItem("theme")) as Theme | null;
-      if (stored === "light" || stored === "dark") return stored;
-      if (document.documentElement.classList.contains("dark")) return "dark";
-      if (document.documentElement.classList.contains("light")) return "light";
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "dark";
-      }
-    } catch {}
-    return "light";
-  };
+  // Always initialize to "dark" on both SSR and first client render to prevent hydration mismatch.
+  const [theme, setThemeState] = useState<Theme>("dark");
+  const [mounted, setMounted] = useState<boolean>(false);
 
-  const [theme, setThemeState] = useState<Theme>(() => getInitialTheme());
-
-  const applyTheme = useCallback((t: Theme) => {
+  const applyTheme = useCallback((nextTheme: Theme) => {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    if (t === "dark") {
-      root.classList.remove("light");
-      root.classList.add("dark");
-      root.style.colorScheme = "dark";
-      root.setAttribute("data-theme", "dark");
-    } else {
+    if (nextTheme === "light") {
       root.classList.remove("dark");
       root.classList.add("light");
       root.style.colorScheme = "light";
       root.setAttribute("data-theme", "light");
+    } else {
+      root.classList.remove("light");
+      root.classList.add("dark");
+      root.style.colorScheme = "dark";
+      root.setAttribute("data-theme", "dark");
     }
   }, []);
 
   const setTheme = useCallback(
     (newTheme: Theme) => {
       setThemeState(newTheme);
-      try {
-        localStorage.setItem("zap-theme", newTheme);
-        localStorage.setItem("zap_theme", newTheme);
-        localStorage.setItem("theme", newTheme);
-        document.cookie = `zap-theme=${newTheme}; path=/; max-age=31536000; SameSite=Lax`;
-      } catch {}
+      persistTheme(newTheme);
       applyTheme(newTheme);
     },
     [applyTheme]
@@ -67,26 +78,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleTheme = useCallback(() => {
     setThemeState((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      try {
-        localStorage.setItem("zap-theme", next);
-        localStorage.setItem("zap_theme", next);
-        localStorage.setItem("theme", next);
-        document.cookie = `zap-theme=${next}; path=/; max-age=31536000; SameSite=Lax`;
-      } catch {}
+      const next: Theme = prev === "dark" ? "light" : "dark";
+      persistTheme(next);
       applyTheme(next);
       return next;
     });
   }, [applyTheme]);
 
   useEffect(() => {
-    const current = getInitialTheme();
-    setThemeState(current);
-    applyTheme(current);
+    const resolved = readStoredTheme();
+    setThemeState(resolved);
+    applyTheme(resolved);
+    setMounted(true);
 
     const handleStorage = (e: StorageEvent) => {
       if (
-        (e.key === "zap-theme" || e.key === "zap_theme" || e.key === "theme") &&
+        e.key &&
+        (THEME_STORAGE_KEYS as readonly string[]).includes(e.key) &&
         (e.newValue === "light" || e.newValue === "dark")
       ) {
         setThemeState(e.newValue);
@@ -99,7 +107,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [applyTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, mounted, toggleTheme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );

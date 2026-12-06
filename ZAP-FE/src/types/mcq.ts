@@ -46,6 +46,7 @@ export interface MCQQuestionSummary {
   questionType: ContentType;
   statement: string;
   codeSnippet?: string;
+  codeLanguage?: string;
   imageUrl?: string;
   optionsCount: number;
   correctOptionsCount: number;
@@ -53,6 +54,16 @@ export interface MCQQuestionSummary {
   status: QuestionStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface MCQCountsResponse {
+  total: number;
+  byCategory: Record<string, number>;
+  byStatus: Record<string, number>;
+  byDifficulty?: Record<string, number>;
+  published?: number;
+  draft?: number;
+  archived?: number;
 }
 
 export interface MCQFormData {
@@ -129,4 +140,3 @@ export const EMPTY_MCQ_FORM: MCQFormData = {
   points: 1,
   status: "PUBLISHED",
 };
-

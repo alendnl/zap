@@ -176,3 +176,81 @@ def test_update_and_delete_mcq_question():
     # Verify 404
     assert client.get(f"/api/v1/mcq/questions/{qid}").status_code == 404
 
+
+def test_mcq_summary_code_language_updated_at_and_global_counts():
+    # Create code-type MCQ with explicit language and non-default category/status
+    res1 = client.post("/api/v1/mcq/questions", json={
+        "title": "OS Virtual Memory Page Fault",
+        "category": "OS",
+        "difficulty": "MEDIUM",
+        "questionType": "code",
+        "statement": "What causes a page fault?",
+        "codeSnippet": "int *p = mmap(...);",
+        "codeLanguage": "cpp",
+        "status": "DRAFT",
+        "options": [
+            {"type": "text", "text": "Page not in RAM", "isCorrect": True},
+            {"type": "text", "text": "CPU cache hit", "isCorrect": False},
+        ],
+    })
+    assert res1.status_code == 201
+    created1 = res1.json()
+
+    res2 = client.post("/api/v1/mcq/questions", json={
+        "title": "General Aptitude Percentage",
+        "category": "GENERAL",
+        "difficulty": "EASY",
+        "questionType": "text",
+        "statement": "What is 15% of 200?",
+        "status": "ARCHIVED",
+        "options": [
+            {"type": "text", "text": "30", "isCorrect": True},
+            {"type": "text", "text": "25", "isCorrect": False},
+        ],
+    })
+    assert res2.status_code == 201
+
+    res3 = client.post("/api/v1/mcq/questions", json={
+        "title": "DSA Stack Order",
+        "category": "DSA",
+        "difficulty": "EASY",
+        "questionType": "text",
+        "statement": "Which order does a stack use?",
+        "status": "PUBLISHED",
+        "options": [
+            {"type": "text", "text": "LIFO", "isCorrect": True},
+            {"type": "text", "text": "FIFO", "isCorrect": False},
+        ],
+    })
+    assert res3.status_code == 201
+
+    # Check summary fields codeLanguage and updatedAt
+    list_res = client.get("/api/v1/mcq/questions?summary=true&category=OS&status=DRAFT")
+    assert list_res.status_code == 200
+    items = list_res.json()
+    match = next((q for q in items if q["id"] == created1["id"]), None)
+    assert match is not None
+    assert match["codeLanguage"] == "cpp"
+    assert match["updatedAt"] is not None
+
+    # Check /mcq/counts and /api/v1/mcq/counts
+    for counts_path in ("/mcq/counts", "/api/v1/mcq/counts"):
+        counts_res = client.get(counts_path)
+        assert counts_res.status_code == 200
+        counts = counts_res.json()
+        assert counts["total"] == 3
+        assert counts["byCategory"] == {
+            "DSA": 1,
+            "DBMS": 0,
+            "NETWORKS": 0,
+            "OOPS": 0,
+            "OS": 1,
+            "GENERAL": 1,
+        }
+        assert counts["byStatus"] == {
+            "PUBLISHED": 1,
+            "DRAFT": 1,
+            "ARCHIVED": 1,
+        }
+
+

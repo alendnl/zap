@@ -1,0 +1,189 @@
+"use client";
+
+import React from "react";
+import { Calendar, Sparkles } from "lucide-react";
+import type { ContestFormData, ContestStatus } from "@/types/contest";
+
+export interface ContestBuilderFormData extends ContestFormData {
+  startTime?: string;
+  endTime?: string;
+}
+
+export interface DetailsSectionProps {
+  formData: ContestBuilderFormData;
+  isEditing: boolean;
+  onTitleChange: (title: string) => void;
+  onPatch: (patch: Partial<ContestBuilderFormData>) => void;
+}
+
+export const DetailsSection: React.FC<DetailsSectionProps> = ({
+  formData,
+  isEditing,
+  onTitleChange,
+  onPatch,
+}) => {
+  const hasInvalidWindow =
+    Boolean(formData.startTime) &&
+    Boolean(formData.endTime) &&
+    new Date(formData.endTime as string).getTime() <=
+      new Date(formData.startTime as string).getTime();
+
+  return (
+    <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+      <h2 className="text-sm font-semibold text-[var(--ink)] flex items-center gap-2 pb-3 border-b border-[var(--border)]">
+        <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+        <span>1. General Assessment Details &amp; Schedule Window</span>
+      </h2>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="sm:col-span-2 space-y-1.5">
+          <label className="block text-xs font-medium text-[var(--ink)]">
+            Contest Title <span className="text-[var(--hard)]">*</span>
+          </label>
+          <input
+            type="text"
+            required
+            value={formData.title}
+            onChange={(e) => onTitleChange(e.target.value)}
+            placeholder="e.g. TCS NQT National Placement Benchmark 2026"
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-medium text-[var(--ink)]">
+            URL Slug <span className="text-[var(--hard)]">*</span>
+          </label>
+          <input
+            type="text"
+            required
+            value={formData.slug}
+            onChange={(e) => onPatch({ slug: e.target.value })}
+            placeholder="e.g. tcs-nqt-2026-benchmark"
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          {isEditing && (
+            <p className="text-[11px] text-[var(--subtle)]">
+              Slug stays stable while editing title unless explicitly modified.
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[var(--ink)]">
+              Duration (Mins) <span className="text-[var(--hard)]">*</span>
+            </label>
+            <input
+              type="number"
+              required
+              min={5}
+              max={1440}
+              value={formData.durationMinutes}
+              onChange={(e) =>
+                onPatch({
+                  durationMinutes: Math.max(
+                    5,
+                    Number.parseInt(e.target.value, 10) || 60
+                  ),
+                })
+              }
+              className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[var(--ink)]">
+              Contest State <span className="text-[var(--hard)]">*</span>
+            </label>
+            <select
+              value={formData.status}
+              onChange={(e) =>
+                onPatch({ status: e.target.value as ContestStatus })
+              }
+              className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
+            >
+              <option value="PUBLISHED" className="bg-[var(--surface)] text-[var(--ink)]">
+                Published
+              </option>
+              <option value="DRAFT" className="bg-[var(--surface)] text-[var(--ink)]">
+                Draft
+              </option>
+              <option value="ARCHIVED" className="bg-[var(--surface)] text-[var(--ink)]">
+                Archived
+              </option>
+            </select>
+          </div>
+        </div>
+
+        {/* Schedule Window */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-[var(--ink)] inline-flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[var(--muted)]" />
+              <span>Start Time (Optional)</span>
+            </label>
+            {formData.startTime && (
+              <button
+                type="button"
+                onClick={() => onPatch({ startTime: "" })}
+                className="text-[11px] text-[var(--subtle)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <input
+            type="datetime-local"
+            value={formData.startTime ?? ""}
+            onChange={(e) => onPatch({ startTime: e.target.value })}
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-[var(--ink)] inline-flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[var(--muted)]" />
+              <span>End Time (Optional)</span>
+            </label>
+            {formData.endTime && (
+              <button
+                type="button"
+                onClick={() => onPatch({ endTime: "" })}
+                className="text-[11px] text-[var(--subtle)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <input
+            type="datetime-local"
+            value={formData.endTime ?? ""}
+            onChange={(e) => onPatch({ endTime: e.target.value })}
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          {hasInvalidWindow && (
+            <p className="text-[11px] text-[var(--hard)]">
+              End time must be after start time.
+            </p>
+          )}
+        </div>
+
+        <div className="sm:col-span-2 space-y-1.5">
+          <label className="block text-xs font-medium text-[var(--ink)]">
+            Instructions &amp; Description <span className="text-[var(--hard)]">*</span>
+          </label>
+          <textarea
+            required
+            rows={3}
+            value={formData.description}
+            onChange={(e) => onPatch({ description: e.target.value })}
+            placeholder="Detailed guidelines, syllabus topics covered, and timing expectations for students..."
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)] leading-relaxed"
+          />
+        </div>
+      </div>
+    </section>
+  );
+};

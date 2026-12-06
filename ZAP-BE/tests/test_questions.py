@@ -252,3 +252,78 @@ def test_io_schema_validation_and_starter_code_generation():
     client.delete(f"/api/v1/questions/{created['id']}")
 
 
+def test_question_summary_and_detail_counts_preserve_hidden_stripping():
+    payload = {
+        "slug": "hidden-count-check",
+        "title": "Hidden Count Check",
+        "difficulty": "MEDIUM",
+        "statement": "Verify counts and limits without leaking hidden cases.",
+        "testCases": [
+            {"id": "pub-1", "visibility": "PUBLIC", "input": "1", "expectedOutput": "1", "enabled": True},
+            {"id": "pub-2", "visibility": "PUBLIC", "input": "2", "expectedOutput": "2", "enabled": True},
+            {"id": "hid-1", "visibility": "HIDDEN", "input": "secret-1", "expectedOutput": "99", "enabled": True},
+            {"id": "hid-2", "visibility": "HIDDEN", "input": "secret-2", "expectedOutput": "100", "enabled": True},
+            {"id": "hid-3", "visibility": "HIDDEN", "input": "secret-3", "expectedOutput": "101", "enabled": True},
+        ],
+        "executionLimits": {"timeMs": 1500, "memoryMb": 128, "outputKb": 512},
+    }
+    create_res = client.post("/api/v1/questions", json=payload)
+    assert create_res.status_code == 201
+    qid = create_res.json()["id"]
+    assert create_res.json()["hiddenTestCasesCount"] == 3
+
+    # Summary endpoint includes publicTestCasesCount, hiddenTestCasesCount, executionLimits, updatedAt
+    summary_res = client.get("/api/v1/questions?summary=true&search=hidden-count-check")
+    assert summary_res.status_code == 200
+    items = summary_res.json()
+    assert len(items) == 1
+    item = items[0]
+    assert item["testCasesCount"] == 2
+    assert item["publicTestCasesCount"] == 2
+    assert item["hiddenTestCasesCount"] == 3
+    assert item["executionLimits"] == {"timeMs": 1500, "memoryMb": 128, "outputKb": 512}
+    assert item["updatedAt"] is not None
+
+    # Full list (summary=false, include_hidden=false) strips hidden cases but exposes hiddenTestCasesCount
+    full_list_res = client.get("/api/v1/questions?summary=false&search=hidden-count-check")
+    assert full_list_res.status_code == 200
+    full_item = full_list_res.json()[0]
+    assert full_item["hiddenTestCasesCount"] == 3
+    assert len(full_item["testCases"]) == 2
+    assert all(tc["visibility"] == "PUBLIC" for tc in full_item["testCases"])
+
+    # Detail endpoint (include_hidden=false) strips hidden cases but exposes hiddenTestCasesCount
+    detail_res = client.get(f"/api/v1/questions/{qid}")
+    assert detail_res.status_code == 200
+    detail = detail_res.json()
+    assert detail["hiddenTestCasesCount"] == 3
+    assert len(detail["testCases"]) == 2
+    assert all(tc["visibility"] == "PUBLIC" for tc in detail["testCases"])
+
+    # Detail endpoint (include_hidden=true) includes all 5 and still has hiddenTestCasesCount == 3
+    detail_hidden_res = client.get(f"/api/v1/questions/{qid}?include_hidden=true")
+    assert detail_hidden_res.status_code == 200
+    assert detail_hidden_res.json()["hiddenTestCasesCount"] == 3
+    assert len(detail_hidden_res.json()["testCases"]) == 5
+
+    # Memory store fallback parity
+    from app.questions.models import QuestionCreate
+    from app.questions.service import QuestionService
+
+    mem_svc = QuestionService(None)
+    created_mem = mem_svc.create_question(QuestionCreate(**payload))
+    assert created_mem.hiddenTestCasesCount == 3
+    mem_detail = mem_svc.get_question(created_mem.id, include_hidden=False)
+    assert mem_detail is not None
+    assert mem_detail.hiddenTestCasesCount == 3
+    assert len(mem_detail.testCases) == 2
+    mem_summary = mem_svc.list_questions(summary=True, include_hidden=False)[0]
+    assert mem_summary.publicTestCasesCount == 2
+    assert mem_summary.hiddenTestCasesCount == 3
+    assert mem_summary.executionLimits.timeMs == 1500
+    assert mem_summary.updatedAt is not None
+
+    client.delete(f"/api/v1/questions/{qid}")
+
+
+

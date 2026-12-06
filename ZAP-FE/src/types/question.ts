@@ -60,6 +60,13 @@ export interface ExecutionLimits {
   outputKb: number;
 }
 
+export interface QuestionExample {
+  input: string;
+  output: string;
+  explanation?: string;
+  image?: string;
+}
+
 export interface Question {
   id: string;
   slug: string;
@@ -67,13 +74,9 @@ export interface Question {
   difficulty: Difficulty;
   tags: string[];
   statement: string;
-  examples?: Array<{
-    input: string;
-    output: string;
-    explanation?: string;
-    image?: string;
-  }>;
+  examples?: QuestionExample[];
   constraints: string[];
+  explanation?: string;
   testCases: TestCase[];
   executionLimits: ExecutionLimits;
   supportedLanguages: string[];
@@ -81,6 +84,11 @@ export interface Question {
   ioSchema?: IOSchema;
   status: QuestionStatus;
   version: number;
+  hiddenTestCasesCount?: number;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface QuestionSummary {
@@ -92,7 +100,11 @@ export interface QuestionSummary {
   status: QuestionStatus;
   version: number;
   testCasesCount?: number;
+  publicTestCasesCount?: number;
+  hiddenTestCasesCount?: number;
+  executionLimits?: ExecutionLimits;
   supportedLanguages?: string[];
+  updatedAt?: string;
 }
 
 export type QuestionFormData = Omit<Question, "id" | "version">;

@@ -5,6 +5,59 @@ from app.questions.models import Question, QuestionCreate, QuestionUpdate, Quest
 from app.questions.schema_utils import validate_io_schema_and_testcases
 
 
+def _is_hidden_tc(tc: Any) -> bool:
+    vis = tc.get("visibility") if isinstance(tc, dict) else getattr(tc, "visibility", None)
+    return vis == "HIDDEN"
+
+
+def _split_testcase_counts(test_cases: Optional[List[Any]]) -> tuple[int, int]:
+    """Return (public_count, hidden_count) for a question's testCases list."""
+    tcs = test_cases or []
+    hidden = sum(1 for tc in tcs if _is_hidden_tc(tc))
+    return len(tcs) - hidden, hidden
+
+
+def _tc_counts_stage() -> Dict[str, Any]:
+    """Aggregation stage computing publicTestCasesCount and hiddenTestCasesCount before stripping."""
+    return {
+        "$set": {
+            "publicTestCasesCount": {
+                "$size": {
+                    "$filter": {
+                        "input": {"$ifNull": ["$testCases", []]},
+                        "as": "tc",
+                        "cond": {"$ne": [{"$ifNull": ["$$tc.visibility", "PUBLIC"]}, "HIDDEN"]},
+                    }
+                }
+            },
+            "hiddenTestCasesCount": {
+                "$size": {
+                    "$filter": {
+                        "input": {"$ifNull": ["$testCases", []]},
+                        "as": "tc",
+                        "cond": {"$eq": [{"$ifNull": ["$$tc.visibility", "PUBLIC"]}, "HIDDEN"]},
+                    }
+                }
+            },
+        }
+    }
+
+
+def _strip_hidden_tc_stage() -> Dict[str, Any]:
+    """Aggregation stage filtering out HIDDEN testCases at the DB layer."""
+    return {
+        "$set": {
+            "testCases": {
+                "$filter": {
+                    "input": {"$ifNull": ["$testCases", []]},
+                    "as": "tc",
+                    "cond": {"$ne": [{"$ifNull": ["$$tc.visibility", "PUBLIC"]}, "HIDDEN"]},
+                }
+            }
+        }
+    }
+
+
 class QuestionService:
     def __init__(self, db):
         self.db = db
@@ -18,11 +71,14 @@ class QuestionService:
 
     def create_question(self, data: QuestionCreate) -> Question:
         question = Question(**data.model_dump())
+        _, hidden_count = _split_testcase_counts(question.testCases)
+        question.hiddenTestCasesCount = hidden_count
         if question.ioSchema is not None:
             validate_io_schema_and_testcases(question.ioSchema, question.testCases)
         coll = self._get_collection()
         doc = question.model_dump()
         doc["_id"] = question.id
+        doc.pop("hiddenTestCasesCount", None)
         if coll is not None:
             coll.insert_one(doc)
         else:
@@ -42,23 +98,14 @@ class QuestionService:
 
             if include_hidden:
                 doc = coll.find_one({"$or": query_filter})
+                if doc:
+                    _, hidden_count = _split_testcase_counts(doc.get("testCases"))
+                    doc["hiddenTestCasesCount"] = hidden_count
             else:
                 pipeline = [
                     {"$match": {"$or": query_filter}},
-                    {"$set": {
-                        "testCases": {
-                            "$filter": {
-                                "input": {"$ifNull": ["$testCases", []]},
-                                "as": "tc",
-                                "cond": {
-                                    "$ne": [
-                                        {"$ifNull": ["$$tc.visibility", "PUBLIC"]},
-                                        "HIDDEN"
-                                    ]
-                                }
-                            }
-                        }
-                    }}
+                    _tc_counts_stage(),
+                    _strip_hidden_tc_stage(),
                 ]
                 docs = list(coll.aggregate(pipeline))
                 doc = docs[0] if docs else None
@@ -81,11 +128,11 @@ class QuestionService:
             if not clean.get("id") and "_id" in clean:
                 clean["id"] = str(clean["_id"])
             clean.pop("_id", None)
+            _, hidden_count = _split_testcase_counts(clean.get("testCases"))
+            clean["hiddenTestCasesCount"] = hidden_count
             if not include_hidden:
                 clean["testCases"] = [
-                    tc for tc in clean.get("testCases", [])
-                    if (isinstance(tc, dict) and tc.get("visibility") != "HIDDEN")
-                    or (not isinstance(tc, dict) and getattr(tc, "visibility", None) != "HIDDEN")
+                    tc for tc in (clean.get("testCases") or []) if not _is_hidden_tc(tc)
                 ]
             return Question(**clean)
         return None
@@ -123,24 +170,12 @@ class QuestionService:
                 pipeline.append({"$skip": skip})
                 pipeline.append({"$limit": limit})
 
+            # Compute public & hidden counts before any hidden-test stripping
+            pipeline.append(_tc_counts_stage())
+            if not include_hidden:
+                pipeline.append(_strip_hidden_tc_stage())
+
             if summary:
-                if not include_hidden:
-                    pipeline.append({
-                        "$set": {
-                            "testCases": {
-                                "$filter": {
-                                    "input": {"$ifNull": ["$testCases", []]},
-                                    "as": "tc",
-                                    "cond": {
-                                        "$ne": [
-                                            {"$ifNull": ["$$tc.visibility", "PUBLIC"]},
-                                            "HIDDEN"
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    })
                 pipeline.append({
                     "$project": {
                         "_id": 1,
@@ -152,6 +187,10 @@ class QuestionService:
                         "status": 1,
                         "version": 1,
                         "supportedLanguages": 1,
+                        "executionLimits": 1,
+                        "updatedAt": 1,
+                        "publicTestCasesCount": 1,
+                        "hiddenTestCasesCount": 1,
                         "testCasesCount": {"$size": {"$ifNull": ["$testCases", []]}},
                     }
                 })
@@ -173,23 +212,6 @@ class QuestionService:
                     }
                 return questions
 
-            if not include_hidden:
-                pipeline.append({
-                    "$set": {
-                        "testCases": {
-                            "$filter": {
-                                "input": {"$ifNull": ["$testCases", []]},
-                                "as": "tc",
-                                "cond": {
-                                    "$ne": [
-                                        {"$ifNull": ["$$tc.visibility", "PUBLIC"]},
-                                        "HIDDEN"
-                                    ]
-                                }
-                            }
-                        }
-                    }
-                })
             cursor = coll.aggregate(pipeline)
             for doc in cursor:
                 if not doc.get("id") and "_id" in doc:
@@ -226,17 +248,18 @@ class QuestionService:
                 clean["id"] = str(clean["_id"])
             clean.pop("_id", None)
 
+            all_tcs = clean.get("testCases") or []
+            public_tcs = [tc for tc in all_tcs if not _is_hidden_tc(tc)]
+            hidden_count = len(all_tcs) - len(public_tcs)
+            clean["publicTestCasesCount"] = len(public_tcs)
+            clean["hiddenTestCasesCount"] = hidden_count
+
             if not include_hidden:
-                visible_tcs = [
-                    tc for tc in clean.get("testCases", [])
-                    if (isinstance(tc, dict) and tc.get("visibility") != "HIDDEN")
-                    or (not isinstance(tc, dict) and getattr(tc, "visibility", None) != "HIDDEN")
-                ]
-                clean["testCases"] = visible_tcs
-                clean["testCasesCount"] = len(visible_tcs)
+                clean["testCases"] = public_tcs
+                clean["testCasesCount"] = len(public_tcs)
             else:
                 if clean.get("testCasesCount") is None:
-                    clean["testCasesCount"] = len(clean.get("testCases", []))
+                    clean["testCasesCount"] = len(all_tcs)
 
             if summary:
                 clean.pop("testCases", None)

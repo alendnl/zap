@@ -105,3 +105,14 @@ def test_request_environment_defaults_unknown_header_to_production():
     scope = {"type": "http", "headers": [(b"x-zap-env", b"staging")]}
     request = Request(scope)
     assert get_request_environment(request) == "production"
+
+
+def test_app_cors_exposes_pagination_headers():
+    from app.main import app
+
+    client = TestClient(app)
+    res = client.get("/health", headers={"Origin": "https://codezap-arena.vercel.app"})
+    assert res.status_code == 200
+    expose = res.headers.get("access-control-expose-headers", "")
+    exposed_set = {h.strip().lower() for h in expose.split(",") if h.strip()}
+    assert {"x-total-count", "x-page", "x-total-pages"}.issubset(exposed_set)

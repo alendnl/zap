@@ -6,6 +6,7 @@ from app.mcq.models import (
     MCQQuestionCreate,
     MCQQuestionUpdate,
     MCQQuestionSummary,
+    MCQCountsResponse,
 )
 from app.mcq.service import MCQService
 
@@ -14,6 +15,14 @@ router = APIRouter(prefix="", tags=["mcq"])
 
 def get_mcq_service(db=Depends(get_database)) -> MCQService:
     return MCQService(db)
+
+
+@router.get("/mcq/counts", response_model=MCQCountsResponse)
+@router.get("/api/v1/mcq/counts", response_model=MCQCountsResponse)
+def get_mcq_counts(
+    service: MCQService = Depends(get_mcq_service),
+):
+    return service.get_counts()
 
 
 @router.get("/mcq/questions", response_model=Union[List[MCQQuestionSummary], List[MCQQuestion]])

@@ -4,6 +4,7 @@ from app.db.mongodb import get_database, get_database_for_env
 from app.admin.models import (
     AdminCheckResponse,
     AdminUsersResponse,
+    AdminOverviewResponse,
     UserDetailActivityResponse,
 )
 from app.admin.service import AdminService
@@ -48,6 +49,22 @@ def check_admin_access(
     target_email = (email or x_admin_email or "").strip()
     is_admin = is_authorized_admin(service, target_email)
     return AdminCheckResponse(isAdmin=is_admin, email=target_email)
+
+
+@router.get("/overview", response_model=AdminOverviewResponse)
+def get_admin_overview(
+    email: Optional[str] = Query(None, description="Admin user email"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    service: AdminService = Depends(get_admin_service),
+):
+    target_email = (email or x_admin_email or "").strip()
+    if not is_authorized_admin(service, target_email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Admin access required. User email is not present in admin collection.",
+        )
+
+    return service.get_overview()
 
 
 @router.get("/users", response_model=AdminUsersResponse)

@@ -149,6 +149,7 @@ class QuestionUpdate(BaseModel):
 class Question(QuestionBase):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     version: int = 1
+    hiddenTestCasesCount: int = 0
     createdBy: Optional[str] = "faculty-default"
     updatedBy: Optional[str] = "faculty-default"
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -166,9 +167,20 @@ class QuestionSummary(BaseModel):
     status: QuestionStatus = QuestionStatus.PUBLISHED
     version: int = 1
     testCasesCount: int = 0
+    publicTestCasesCount: int = 0
+    hiddenTestCasesCount: int = 0
+    executionLimits: Optional[ExecutionLimits] = None
+    updatedAt: Optional[datetime] = None
     supportedLanguages: List[str] = Field(
         default_factory=lambda: ["python", "c", "cpp", "java", "node"]
     )
+
+    @field_validator("updatedAt", mode="before")
+    @classmethod
+    def _coerce_empty_updated_at(cls, value):
+        if value == "":
+            return None
+        return value
 
     model_config = ConfigDict(populate_by_name=True)
 

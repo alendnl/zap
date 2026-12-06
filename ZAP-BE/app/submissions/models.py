@@ -103,6 +103,7 @@ class SubmissionSummary(BaseModel):
     status: SubmissionStatus = SubmissionStatus.QUEUED
     verdict: Optional[SubmissionVerdict] = None
     executionTimeMs: Optional[int] = None
+    memoryUsedBytes: Optional[int] = None
     tests: SubmissionTestsSummary = Field(default_factory=SubmissionTestsSummary)
     createdAt: str
     submittedAt: Optional[str] = None

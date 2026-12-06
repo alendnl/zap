@@ -1,6 +1,6 @@
 from enum import Enum
-from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+from typing import Dict, List, Optional
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from datetime import datetime, timezone
 import uuid
 
@@ -98,6 +98,22 @@ class MCQQuestion(MCQQuestionBase):
     model_config = ConfigDict(populate_by_name=True)
 
 
+DEFAULT_MCQ_CATEGORIES = ("DSA", "DBMS", "NETWORKS", "OOPS", "OS", "GENERAL")
+DEFAULT_MCQ_STATUSES = ("PUBLISHED", "DRAFT", "ARCHIVED")
+
+
+class MCQCountsResponse(BaseModel):
+    total: int = 0
+    byCategory: Dict[str, int] = Field(
+        default_factory=lambda: {c: 0 for c in DEFAULT_MCQ_CATEGORIES}
+    )
+    byStatus: Dict[str, int] = Field(
+        default_factory=lambda: {s: 0 for s in DEFAULT_MCQ_STATUSES}
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class MCQQuestionSummary(BaseModel):
     id: str
     slug: Optional[str] = None
@@ -108,13 +124,21 @@ class MCQQuestionSummary(BaseModel):
     questionType: ContentType = ContentType.TEXT
     statement: str = ""
     codeSnippet: Optional[str] = None
+    codeLanguage: Optional[str] = None
     imageUrl: Optional[str] = None
     optionsCount: int = 0
     correctOptionsCount: int = 0
     points: int = 1
     status: QuestionStatus = QuestionStatus.PUBLISHED
     createdAt: str
-    updatedAt: str
+    updatedAt: Optional[datetime] = None
+
+    @field_validator("updatedAt", mode="before")
+    @classmethod
+    def _coerce_empty_updated_at(cls, value):
+        if value == "":
+            return None
+        return value
 
     model_config = ConfigDict(populate_by_name=True)
 

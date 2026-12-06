@@ -2,54 +2,122 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: light;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --panel: #ffffff;
-  --panel-muted: #f1f5f9;
-  --border: #e2e8f0;
-  --border-muted: #cbd5e1;
-  --accent: #2563eb;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-}
-
-html.light, .light {
-  color-scheme: light;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --panel: #ffffff;
-  --panel-muted: #f1f5f9;
-  --border: #e2e8f0;
-  --border-muted: #cbd5e1;
-  --accent: #2563eb;
-}
-
-html.dark, .dark {
+/* Default theme: Soft Dusk + Mint (Dark) */
+:root,
+html.dark,
+.dark {
   color-scheme: dark;
-  --background: #0b0f17;
-  --foreground: #f8fafc;
-  --panel: #121824;
-  --panel-muted: #0e1420;
-  --border: #1e293b;
-  --border-muted: #161e2e;
-  --accent: #3b82f6;
+  --bg: #1a1b1f;
+  --bg-elevated: #222329;
+  --surface: #26272e;
+  --surface-hover: #2f3039;
+  --inset: #15161a;
+  --border: rgba(255, 255, 255, 0.11);
+  --border-muted: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.20);
+  --ink: #f4f5f7;
+  --muted: #aaadb8;
+  --subtle: #7c808e;
+  --accent: #34d399;
+  --accent-ink: #082017;
+  --accent-hover: #4ade80;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-border: rgba(52, 211, 153, 0.36);
+  --easy: #34d399;
+  --easy-bg: rgba(52, 211, 153, 0.12);
+  --med: #fbbf24;
+  --med-bg: rgba(251, 191, 36, 0.12);
+  --hard: #fb7185;
+  --hard-bg: rgba(251, 113, 133, 0.12);
+  --info: #38bdf8;
+  --info-bg: rgba(56, 189, 248, 0.12);
+
+  /* Legacy aliases */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --panel: var(--surface);
+  --panel-muted: var(--inset);
+
+  --font-sans: var(--font-plex-sans, "IBM Plex Sans"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains-mono, "JetBrains Mono"), "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Light theme: Warm Alabaster Paper */
+html.light,
+.light {
+  color-scheme: light;
+  --bg: #f7f6f2;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #f2f0eb;
+  --inset: #efede7;
+  --border: rgba(17, 17, 19, 0.10);
+  --border-muted: rgba(17, 17, 19, 0.06);
+  --border-strong: rgba(17, 17, 19, 0.18);
+  --ink: #141416;
+  --muted: #55555e;
+  --subtle: #787882;
+  --accent: #047857;
+  --accent-ink: #ffffff;
+  --accent-hover: #065f46;
+  --accent-soft: rgba(4, 120, 87, 0.09);
+  --accent-border: rgba(4, 120, 87, 0.28);
+  --easy: #047857;
+  --easy-bg: rgba(4, 120, 87, 0.09);
+  --med: #b45309;
+  --med-bg: rgba(180, 83, 9, 0.09);
+  --hard: #be123c;
+  --hard-bg: rgba(190, 18, 60, 0.09);
+  --info: #0284c7;
+  --info-bg: rgba(2, 132, 199, 0.09);
+
+  /* Legacy aliases */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --panel: var(--surface);
+  --panel-muted: var(--inset);
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--ink);
+  background-color: var(--bg);
   font-family: var(--font-sans);
   margin: 0;
   padding: 0;
   min-height: 100vh;
   transition: background-color 0.15s ease, color 0.15s ease;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-code, pre, kbd, samp, .font-mono {
+code,
+pre,
+kbd,
+samp,
+.font-mono {
   font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Custom sleek scrollbars */
@@ -63,10 +131,10 @@ code, pre, kbd, samp, .font-mono {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(124, 128, 142, 0.28);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(124, 128, 142, 0.48);
 }

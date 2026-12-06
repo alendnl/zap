@@ -184,6 +184,7 @@ def get_contest_analytics(
     limit: Optional[int] = Query(10, ge=1, le=100, description="Items per page for candidate submissions"),
     search: Optional[str] = Query(None, description="Search candidate by name, email, or id"),
     status: Optional[str] = Query(None, description="Filter candidate by status"),
+    integrity: Optional[str] = Query(None, description="Filter candidate by integrity (ALL, CLEAN, FLAGGED)"),
     sort_by: Optional[str] = Query("rank_asc", description="Sort criteria"),
     include_submissions: Optional[bool] = Query(True, description="Whether to include initial candidate submissions page"),
     service: ContestService = Depends(get_contest_service),
@@ -196,6 +197,7 @@ def get_contest_analytics(
             limit=limit,
             search=search,
             status=status,
+            integrity=integrity,
             sort_by=sort_by,
             include_submissions=include_submissions,
         )
@@ -211,6 +213,7 @@ def get_contest_submissions(
     limit: Optional[int] = Query(10, ge=1, le=100, description="Items per page for candidate submissions"),
     search: Optional[str] = Query(None, description="Search candidate by name, email, or id"),
     status: Optional[str] = Query(None, description="Filter candidate by status"),
+    integrity: Optional[str] = Query(None, description="Filter candidate by integrity (ALL, CLEAN, FLAGGED)"),
     sort_by: Optional[str] = Query("rank_asc", description="Sort criteria"),
     service: ContestService = Depends(get_contest_service),
     admin_email: str = Depends(verify_admin_access),
@@ -222,6 +225,7 @@ def get_contest_submissions(
             limit=limit,
             search=search,
             status=status,
+            integrity=integrity,
             sort_by=sort_by,
         )
     except ValueError as e:
