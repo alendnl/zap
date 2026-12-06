@@ -69,6 +69,7 @@ class AuthService:
             "name": req.name.strip(),
             "studentId": student_id_clean,
             "collegeName": req.collegeName.strip(),
+            "passingYear": req.passingYear,
             "email": email_clean,
             "passwordHash": pwd_hash,
             "createdAt": now,
@@ -85,6 +86,7 @@ class AuthService:
             name=doc["name"],
             studentId=doc["studentId"],
             collegeName=doc["collegeName"],
+            passingYear=doc["passingYear"],
             email=doc["email"],
             createdAt=doc["createdAt"],
         )
@@ -121,6 +123,7 @@ class AuthService:
             name=user_doc["name"],
             studentId=user_doc["studentId"],
             collegeName=user_doc["collegeName"],
+            passingYear=user_doc.get("passingYear"),
             email=user_doc["email"],
             createdAt=user_doc.get("createdAt", datetime.now(timezone.utc).isoformat()),
         )
@@ -148,6 +151,46 @@ class AuthService:
             name=user_doc["name"],
             studentId=user_doc["studentId"],
             collegeName=user_doc["collegeName"],
+            passingYear=user_doc.get("passingYear"),
             email=user_doc["email"],
             createdAt=user_doc.get("createdAt", datetime.now(timezone.utc).isoformat()),
         )
+
+    def get_colleges_catalog(self) -> list[str]:
+        """Fetch the colleges list from the `catalog` collection (key='colleges')."""
+        if self.db is None or not hasattr(self.db, "catalog"):
+            return []
+
+        doc = self.db.catalog.find_one({"key": "colleges"})
+        if not isinstance(doc, dict):
+            return []
+
+        raw_list = None
+        for candidate_field in ("colleges", "items", "values", "options", "list", "data"):
+            value = doc.get(candidate_field)
+            if isinstance(value, list):
+                raw_list = value
+                break
+
+        if raw_list is None:
+            for field_name, value in doc.items():
+                if field_name != "_id" and isinstance(value, list):
+                    raw_list = value
+                    break
+
+        if not raw_list:
+            return []
+
+        seen: set[str] = set()
+        colleges: list[str] = []
+        for entry in raw_list:
+            if isinstance(entry, str):
+                name = entry.strip()
+            elif isinstance(entry, dict):
+                name = str(entry.get("name") or entry.get("label") or entry.get("value") or "").strip()
+            else:
+                continue
+            if name and name not in seen and name.lower() != "others":
+                seen.add(name)
+                colleges.append(name)
+        return colleges

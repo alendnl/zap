@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useId } from "react";
+import React, { useId, useMemo } from "react";
 import {
   AlertCircle,
   ArrowRight,
   Building,
+  Calendar,
+  ChevronDown,
   Eye,
   EyeOff,
   IdCard,
@@ -14,7 +16,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { AuthMode, UseAuthFormResult } from "./useAuthForm";
+import {
+  getPassingYearOptions,
+  OTHER_COLLEGE_OPTION,
+  type AuthMode,
+  type UseAuthFormResult,
+} from "./useAuthForm";
 
 export interface AuthFormFieldsProps {
   form: UseAuthFormResult;
@@ -37,9 +44,14 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
   const baseId = useId();
   const nameId = `${baseId}-name`;
   const studentIdField = `${baseId}-student-id`;
+  const passingYearId = `${baseId}-passing-year`;
   const collegeId = `${baseId}-college`;
+  const customCollegeId = `${baseId}-custom-college`;
   const emailId = `${baseId}-email`;
   const passwordId = `${baseId}-password`;
+
+  const passingYears = useMemo(() => getPassingYearOptions(), []);
+  const isOtherCollege = form.selectedCollege === OTHER_COLLEGE_OPTION;
 
   const isSignup = form.mode === "signup";
   const resolvedSubmitLabel =
@@ -103,7 +115,7 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
                   type="text"
                   required
                   autoComplete="name"
-                  placeholder="e.g. Alex Johnson"
+                  placeholder="Enter your full name"
                   value={form.name}
                   onChange={(e) => form.setName(e.target.value)}
                   className={INPUT_CLASS}
@@ -111,27 +123,65 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
               </div>
             </div>
 
-            <div>
-              <label htmlFor={studentIdField} className={LABEL_CLASS}>
-                Student ID / Roll Number{" "}
-                <span className="text-[var(--hard)]">*</span>
-              </label>
-              <div className="relative">
-                <IdCard
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--subtle)]"
-                />
-                <input
-                  id={studentIdField}
-                  name="studentId"
-                  type="text"
-                  required
-                  autoComplete="off"
-                  placeholder="e.g. 2024-CS-108"
-                  value={form.studentId}
-                  onChange={(e) => form.setStudentId(e.target.value)}
-                  className={INPUT_CLASS}
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor={studentIdField} className={LABEL_CLASS}>
+                  Student ID / Roll No.{" "}
+                  <span className="text-[var(--hard)]">*</span>
+                </label>
+                <div className="relative">
+                  <IdCard
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--subtle)]"
+                  />
+                  <input
+                    id={studentIdField}
+                    name="studentId"
+                    type="text"
+                    required
+                    autoComplete="off"
+                    placeholder="Enter your Student ID"
+                    value={form.studentId}
+                    onChange={(e) => form.setStudentId(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor={passingYearId} className={LABEL_CLASS}>
+                  Year of Passing Out{" "}
+                  <span className="text-[var(--hard)]">*</span>
+                </label>
+                <div className="relative">
+                  <Calendar
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--subtle)]"
+                  />
+                  <select
+                    id={passingYearId}
+                    name="passingYear"
+                    required
+                    value={form.passingYear}
+                    onChange={(e) => form.setPassingYear(e.target.value)}
+                    className={cn(
+                      INPUT_CLASS,
+                      "appearance-none pr-8",
+                      !form.passingYear && "text-[var(--subtle)]"
+                    )}
+                  >
+                    <option value="">Select batch year</option>
+                    {passingYears.map((yr) => (
+                      <option key={yr} value={String(yr)}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--subtle)]"
+                  />
+                </div>
               </div>
             </div>
 
@@ -145,19 +195,64 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
                   aria-hidden="true"
                   className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--subtle)]"
                 />
-                <input
+                <select
                   id={collegeId}
-                  name="collegeName"
-                  type="text"
+                  name="collegeSelect"
                   required
-                  autoComplete="organization"
-                  placeholder="e.g. MIT / IIT Delhi"
-                  value={form.collegeName}
-                  onChange={(e) => form.setCollegeName(e.target.value)}
-                  className={INPUT_CLASS}
+                  value={form.selectedCollege}
+                  onChange={(e) => form.setSelectedCollege(e.target.value)}
+                  className={cn(
+                    INPUT_CLASS,
+                    "appearance-none pr-8",
+                    !form.selectedCollege && "text-[var(--subtle)]"
+                  )}
+                >
+                  <option value="">
+                    {form.collegesLoading
+                      ? "Loading colleges..."
+                      : "Select your college / university"}
+                  </option>
+                  {form.colleges.map((college) => (
+                    <option key={college} value={college}>
+                      {college}
+                    </option>
+                  ))}
+                  <option value={OTHER_COLLEGE_OPTION}>
+                    {OTHER_COLLEGE_OPTION}
+                  </option>
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--subtle)]"
                 />
               </div>
             </div>
+
+            {isOtherCollege && (
+              <div>
+                <label htmlFor={customCollegeId} className={LABEL_CLASS}>
+                  Enter College / University Name{" "}
+                  <span className="text-[var(--hard)]">*</span>
+                </label>
+                <div className="relative">
+                  <Building
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--subtle)]"
+                  />
+                  <input
+                    id={customCollegeId}
+                    name="collegeName"
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    placeholder="Enter your college / university name"
+                    value={form.customCollegeName}
+                    onChange={(e) => form.setCustomCollegeName(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -179,8 +274,8 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
               autoComplete={isSignup ? "email" : "username"}
               placeholder={
                 isSignup
-                  ? "student@college.edu"
-                  : "student@college.edu or 2024-CS-108"
+                  ? "student@college.edu or name@gmail.com"
+                  : "Enter your email or Student ID"
               }
               value={form.email}
               onChange={(e) => form.setEmail(e.target.value)}

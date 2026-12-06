@@ -22,6 +22,7 @@ def test_student_signup_and_login():
         "name": "Jane Doe",
         "studentId": "CS-2026-001",
         "collegeName": "Stanford University",
+        "passingYear": 2027,
         "email": "jane.doe@stanford.edu",
         "password": "secretpassword123",
     }
@@ -34,6 +35,7 @@ def test_student_signup_and_login():
     assert data["student"]["name"] == "Jane Doe"
     assert data["student"]["studentId"] == "CS-2026-001"
     assert data["student"]["collegeName"] == "Stanford University"
+    assert data["student"]["passingYear"] == 2027
     assert data["student"]["email"] == "jane.doe@stanford.edu"
 
     # 2. Duplicate email rejected
@@ -77,4 +79,34 @@ def test_student_signup_and_login():
     profile_res = client.get("/api/v1/auth/profile?student_id=CS-2026-001")
     assert profile_res.status_code == 200
     assert profile_res.json()["name"] == "Jane Doe"
+    assert profile_res.json()["passingYear"] == 2027
+
+
+def test_colleges_catalog_and_index():
+    from app.db.mongodb import ensure_indexes, get_database_for_env
+
+    # Empty when no catalog document exists
+    empty_res = client.get("/api/v1/auth/colleges")
+    assert empty_res.status_code == 200
+    assert empty_res.json() == {"colleges": []}
+
+    # Seed catalog document with key="colleges"
+    mock_client = mongomock.MongoClient()
+    mock_db = mock_client["test_zap_catalog"]
+    ensure_indexes(mock_db)
+    index_info = mock_db.catalog.index_information()
+    assert any(
+        idx.get("key") == [("key", 1)] and idx.get("unique") is True
+        for idx in index_info.values()
+    )
+
+    mock_db.catalog.insert_one({
+        "key": "colleges",
+        "colleges": ["IIT Delhi", "NIT Trichy", "Others", "IIT Delhi", " BITS Pilani "],
+    })
+    set_test_database(mock_db)
+
+    res = client.get("/api/v1/auth/colleges")
+    assert res.status_code == 200
+    assert res.json() == {"colleges": ["IIT Delhi", "NIT Trichy", "BITS Pilani"]}
 

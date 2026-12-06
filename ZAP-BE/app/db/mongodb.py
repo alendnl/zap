@@ -46,6 +46,9 @@ def ensure_indexes(db) -> None:
         if hasattr(db, "users"):
             db.users.create_index([("email", 1)], unique=True)
             db.users.create_index([("studentId", 1)])
+        # catalog indexes:
+        if hasattr(db, "catalog"):
+            db.catalog.create_index([("key", 1)], unique=True)
         # questions indexes:
         if hasattr(db, "questions"):
             db.questions.create_index([("slug", 1)], unique=True)

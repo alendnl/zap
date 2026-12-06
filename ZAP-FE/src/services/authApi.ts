@@ -115,4 +115,13 @@ export const authApi = {
   logout: () => {
     clearStoredSession();
   },
+
+  getColleges: async (): Promise<string[]> => {
+    try {
+      const res = await apiFetch<{ colleges?: string[] }>("/api/v1/auth/colleges");
+      return Array.isArray(res.colleges) ? res.colleges : [];
+    } catch {
+      return [];
+    }
+  },
 };

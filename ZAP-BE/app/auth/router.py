@@ -5,6 +5,7 @@ from app.auth.models import (
     StudentLoginRequest,
     StudentProfile,
     AuthResponse,
+    CollegesCatalogResponse,
 )
 from app.auth.service import AuthService
 
@@ -57,3 +58,8 @@ def get_profile(
             detail=f"Student '{student_id}' not found."
         )
     return profile
+
+
+@router.get("/colleges", response_model=CollegesCatalogResponse)
+def get_colleges(service: AuthService = Depends(get_auth_service)):
+    return CollegesCatalogResponse(colleges=service.get_colleges_catalog())

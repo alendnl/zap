@@ -4,6 +4,7 @@ export interface Student {
   name: string;
   studentId: string;
   collegeName: string;
+  passingYear?: number | null;
   email: string;
   role?: string;
   isAdmin?: boolean;
@@ -14,6 +15,7 @@ export interface SignUpData {
   name: string;
   studentId: string;
   collegeName: string;
+  passingYear?: number;
   email: string;
   password: string;
 }
