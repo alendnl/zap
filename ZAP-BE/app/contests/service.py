@@ -1302,15 +1302,35 @@ class ContestService:
                 by_difficulty.setdefault(diff, []).append(q)
 
             if config.randomRules:
+                by_id = {q.id: q for q in all_questions}
+                selected_ids = {x["id"] for x in selected_docs}
                 for rule in config.randomRules:
-                    diff = rule.difficulty.upper()
-                    pool = by_difficulty.get(diff, []) if diff != "ALL" else all_questions
+                    if rule.count <= 0:
+                        continue
+                    custom_ids = getattr(rule, "questionIds", None) or []
+                    if custom_ids:
+                        # Sample only from admin-selected pool for this difficulty rule.
+                        pool = []
+                        seen_pool_ids = set()
+                        for qid in custom_ids:
+                            if qid in seen_pool_ids or qid in selected_ids:
+                                continue
+                            seen_pool_ids.add(qid)
+                            q_obj = by_id.get(qid) or q_service.get_question(qid)
+                            if q_obj:
+                                pool.append(q_obj)
+                    else:
+                        diff = rule.difficulty.upper()
+                        raw_pool = by_difficulty.get(diff, []) if diff != "ALL" else all_questions
+                        pool = [q for q in raw_pool if q.id not in selected_ids]
+
                     sample_size = min(len(pool), rule.count)
                     if sample_size > 0:
                         sampled = random.sample(pool, sample_size)
                         for item in sampled:
-                            if item.id not in [x["id"] for x in selected_docs]:
+                            if item.id not in selected_ids:
                                 selected_docs.append(self._format_coding_question(item))
+                                selected_ids.add(item.id)
             else:
                 target_count = config.totalQuestions or 3
                 sample_size = min(len(all_questions), target_count)

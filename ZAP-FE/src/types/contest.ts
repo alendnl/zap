@@ -14,6 +14,7 @@ export interface CodingRandomRule {
   difficulty: string;
   tag: string;
   count: number;
+  questionIds?: string[];
 }
 
 export interface MCQSectionConfig {

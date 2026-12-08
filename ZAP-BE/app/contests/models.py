@@ -26,6 +26,7 @@ class CodingRandomRule(BaseModel):
     difficulty: str = "ALL"  # "EASY", "MEDIUM", "HARD", "ALL"
     tag: str = "ALL"  # e.g. "array", "string", "ALL"
     count: int = 1
+    questionIds: List[str] = Field(default_factory=list)
 
 
 class MCQSectionConfig(BaseModel):

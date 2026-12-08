@@ -1749,6 +1749,60 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps(monkeypatch)
         client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
 
 
+def test_random_coding_custom_pool_selection():
+    """When CodingRandomRule.questionIds is provided, random sampling draws only from that pool."""
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+    q_list = client.get("/api/v1/questions?summary=true", headers=admin_headers).json()
+    assert len(q_list) >= 2
+    pool_ids = [q_list[0]["id"], q_list[1]["id"]]
+
+    contest_id = "contest-random-pool-test"
+    client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
+
+    payload = {
+        "title": "Random Custom Pool Contest",
+        "slug": contest_id,
+        "description": "Tests random coding selection from an admin-curated DB problem pool.",
+        "durationMinutes": 45,
+        "status": "PUBLISHED",
+        "hasMcq": False,
+        "hasCoding": True,
+        "codingConfig": {
+            "enabled": True,
+            "mode": "RANDOM",
+            "questionIds": [],
+            "randomRules": [
+                {"difficulty": "EASY", "tag": "ALL", "count": 1, "questionIds": pool_ids},
+                {"difficulty": "MEDIUM", "tag": "ALL", "count": 0, "questionIds": []},
+                {"difficulty": "HARD", "tag": "ALL", "count": 0, "questionIds": []},
+            ],
+            "totalQuestions": 1,
+            "pointsPerQuestion": 100,
+        },
+    }
+
+    created_id = None
+    try:
+        create_res = client.post("/api/v1/contests", json=payload, headers=admin_headers)
+        assert create_res.status_code == 201, create_res.text
+        created = create_res.json()
+        created_id = created["id"]
+        assert created["codingConfig"]["randomRules"][0]["questionIds"] == pool_ids
+
+        enter_res = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=student-random-pool&student_name=Pool+Tester",
+        )
+        assert enter_res.status_code == 200, enter_res.text
+        session = enter_res.json()
+        resolved_coding = session.get("codingQuestions") or []
+        assert len(resolved_coding) == 1
+        assert resolved_coding[0]["id"] in pool_ids
+    finally:
+        if created_id:
+            client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
+
+
+
 
 
 

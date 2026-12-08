@@ -53,7 +53,11 @@ export function createInitialContestFormData(): ContestBuilderFormData {
       enabled: true,
       mode: "MANUAL",
       questionIds: [],
-      randomRules: [{ difficulty: "EASY", tag: "ALL", count: 1 }, { difficulty: "MEDIUM", tag: "ALL", count: 1 }, { difficulty: "HARD", tag: "ALL", count: 1 }],
+      randomRules: [
+        { difficulty: "EASY", tag: "ALL", count: 1, questionIds: [] },
+        { difficulty: "MEDIUM", tag: "ALL", count: 1, questionIds: [] },
+        { difficulty: "HARD", tag: "ALL", count: 1, questionIds: [] },
+      ],
       totalQuestions: 3,
       pointsPerQuestion: 10,
     },
@@ -86,7 +90,9 @@ export function contestToBuilderFormData(contest: Contest): ContestBuilderFormDa
       ...(contest.codingConfig ?? {}),
       enabled: contest.hasCoding,
       questionIds: contest.codingConfig?.questionIds ?? [],
-      randomRules: contest.codingConfig?.randomRules?.length ? contest.codingConfig.randomRules : defaults.codingConfig.randomRules,
+      randomRules: contest.codingConfig?.randomRules?.length
+        ? contest.codingConfig.randomRules.map((r) => ({ ...r, questionIds: r.questionIds ?? [] }))
+        : defaults.codingConfig.randomRules,
     },
     proctoringConfig: { ...defaults.proctoringConfig, ...(contest.proctoringConfig ?? {}) },
     status: contest.status,
@@ -115,6 +121,14 @@ function validateContestForm(formData: ContestBuilderFormData, mcqRandomTotal: n
   }
   if (formData.hasCoding && formData.codingConfig.mode === "RANDOM" && codingRandomTotal === 0) {
     return "Random Coding mode selected: assign question counts to at least one difficulty.";
+  }
+  if (formData.hasCoding && formData.codingConfig.mode === "RANDOM") {
+    for (const rule of formData.codingConfig.randomRules) {
+      const poolLen = rule.questionIds?.length ?? 0;
+      if (poolLen > 0 && rule.count > poolLen) {
+        return `${rule.difficulty} random count (${rule.count}) cannot exceed selected DB problems (${poolLen}).`;
+      }
+    }
   }
   return null;
 }
