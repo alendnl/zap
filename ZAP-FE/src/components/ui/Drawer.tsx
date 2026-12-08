@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -48,6 +49,11 @@ export const Drawer: React.FC<DrawerProps> = ({
   const titleId = useId();
   const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -75,15 +81,15 @@ export const Drawer: React.FC<DrawerProps> = ({
     }
   }, [open]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
       className={cn(
         "fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm",
         side === "right" ? "justify-end" : "justify-start"
       )}
-      onMouseDown={(event) => {
+      onClick={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
@@ -148,6 +154,7 @@ export const Drawer: React.FC<DrawerProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

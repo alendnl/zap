@@ -98,12 +98,13 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
   );
 
   return (
-    <header
-      className={cn(
-        "sticky top-0 z-40 h-[54px] w-full border-b border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur-md",
-        className
-      )}
-    >
+    <>
+      <header
+        className={cn(
+          "sticky top-0 z-40 h-[54px] w-full border-b border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur-md",
+          className
+        )}
+      >
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-3 sm:px-5">
         <div className="flex items-center gap-6 min-w-0">
           {onBrandClick ? (
@@ -257,6 +258,8 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         </div>
       </div>
 
+      </header>
+
       <AppTopNavMobileDrawer
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
@@ -277,6 +280,6 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         student={student}
         onSignInClick={onSignInClick}
       />
-    </header>
+    </>
   );
 };

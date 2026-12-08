@@ -379,11 +379,11 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       ) : (
         <div className="space-y-4">
           {/* Two clean tabs: Scan QR & Attendance History (NO student form!) */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="tablist"
               aria-label="Student attendance sections"
-              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--inset)] p-1"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--inset)] p-1 min-w-0"
             >
               <button
                 type="button"
@@ -439,32 +439,32 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                   </div>
 
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3.5 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted)]">Name</span>
-                      <span className="font-semibold text-[var(--ink)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted)] shrink-0">Name</span>
+                      <span className="font-semibold text-[var(--ink)] text-right truncate">
                         {scanResult.record.studentName}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted)]">Email ID</span>
-                      <span className="font-mono text-[var(--ink)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted)] shrink-0">Email ID</span>
+                      <span className="font-mono text-[var(--ink)] text-right break-all">
                         {scanResult.record.email}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted)]">College ID</span>
-                      <span className="font-mono text-[var(--ink)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted)] shrink-0">College ID</span>
+                      <span className="font-mono text-[var(--ink)] text-right">
                         {scanResult.record.studentId}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted)]">Batch · Subject</span>
-                      <span className="font-medium text-[var(--ink)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted)] shrink-0">Batch · Subject</span>
+                      <span className="font-medium text-[var(--ink)] text-right">
                         {scanResult.record.classBatch} · {scanResult.record.subject}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[var(--muted)]">FCFS Slot</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted)] shrink-0">FCFS Slot</span>
                       <Badge variant="accent" className="font-mono">
                         #{scanResult.record.fcfsRank} / {scanResult.maxCapacity}
                       </Badge>
@@ -480,21 +480,33 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                         setScanError(null);
                       }}
                     >
-                      Scan Another QR
+                      Scan Another
                     </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setActiveTab("history")}
-                    >
-                      View Attendance History
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setActiveTab("history")}
+                      >
+                        History
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          stopCamera();
+                          onClose();
+                        }}
+                      >
+                        Done
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ) : (
                 <>
                   {/* Camera Viewfinder */}
-                  <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video flex items-center justify-center">
+                  <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video max-h-[46dvh] w-full flex items-center justify-center">
                     <video
                       ref={videoRef}
                       playsInline
@@ -508,9 +520,9 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
 
                     {/* Targeting Frame */}
                     {cameraStatus === "scanning" && (
-                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                        <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-2xl border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
-                        <span className="mt-3 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white">
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
+                        <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-2xl border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                        <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
                           {submitting
                             ? "Marking attendance..."
                             : "Point camera at QR — marks automatically"}

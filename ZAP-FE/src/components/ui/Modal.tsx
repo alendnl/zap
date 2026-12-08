@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -44,6 +45,11 @@ export const Modal: React.FC<ModalProps> = ({
   const titleId = useId();
   const subtitleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -71,12 +77,12 @@ export const Modal: React.FC<ModalProps> = ({
     }
   }, [open]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
-      onMouseDown={(event) => {
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-sm"
+      onClick={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
@@ -90,14 +96,14 @@ export const Modal: React.FC<ModalProps> = ({
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-          "relative w-full max-h-[90dvh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--ink)] shadow-2xl focus:outline-none",
+          "relative flex flex-col w-full max-h-[92dvh] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--ink)] shadow-2xl focus:outline-none",
           SIZE_CLASSES[size],
           className
         )}
       >
         {(title || !hideCloseButton) && (
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur-sm px-5 py-4">
-            <div className="min-w-0">
+          <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 sm:px-5 sm:py-4">
+            <div className="min-w-0 flex-1">
               {title && (
                 <h2
                   id={titleId}
@@ -109,7 +115,7 @@ export const Modal: React.FC<ModalProps> = ({
               {subtitle && (
                 <p
                   id={subtitleId}
-                  className="mt-1 text-xs text-[var(--muted)] leading-relaxed"
+                  className="mt-1 text-xs text-[var(--muted)] leading-relaxed break-words"
                 >
                   {subtitle}
                 </p>
@@ -128,14 +134,15 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
 
-        <div className="p-5">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">{children}</div>
 
         {footer && (
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur-sm px-5 py-3.5">
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 sm:px-5 sm:py-3.5">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
