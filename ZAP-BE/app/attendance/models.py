@@ -46,8 +46,37 @@ class RollingQrPayload(BaseModel):
     status: SessionStatus
 
 
-class MarkAttendanceRequest(BaseModel):
+class VerifyQrRequest(BaseModel):
     qrToken: str = Field(..., min_length=8, max_length=512)
+    userId: Optional[str] = Field(default=None, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=150)
+
+
+class VerifyQrResponse(BaseModel):
+    valid: bool
+    alreadyMarked: bool = False
+    qrChallengeToken: Optional[str] = None
+    challengeId: Optional[str] = None
+    sessionId: str
+    classBatch: str
+    subject: str
+    sessionDate: str
+    epoch: int
+    markedCount: int
+    maxCapacity: int
+    message: str
+    record: Optional["AttendanceRecord"] = None
+
+
+class CancelChallengeRequest(BaseModel):
+    qrChallengeToken: str = Field(..., min_length=8, max_length=512)
+    userId: Optional[str] = Field(default=None, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=150)
+
+
+class MarkAttendanceRequest(BaseModel):
+    qrChallengeToken: str = Field(..., min_length=8, max_length=512)
+    faceSignature: list[float] = Field(..., min_length=64, max_length=512)
     userId: Optional[str] = Field(default=None, max_length=120)
     email: Optional[str] = Field(default=None, max_length=150)
 
@@ -64,6 +93,8 @@ class AttendanceRecord(BaseModel):
     fcfsRank: int
     epoch: int
     status: AttendanceStatus = "PRESENT"
+    verificationMethod: str = "QR+FACE"
+    faceMatchScore: Optional[float] = None
     markedAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 

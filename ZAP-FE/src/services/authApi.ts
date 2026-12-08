@@ -1,4 +1,4 @@
-import { Student, SignUpData, LoginData, AuthResponse } from "@/types/auth";
+import { Student, SignUpData, LoginData, AuthResponse, FaceStatusResponse } from "@/types/auth";
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 
 const API_BASE =
@@ -123,5 +123,28 @@ export const authApi = {
     } catch {
       return [];
     }
+  },
+
+  getFaceStatus: async (params: {
+    userId?: string;
+    email?: string;
+  }): Promise<FaceStatusResponse> => {
+    const qs = new URLSearchParams();
+    if (params.userId) qs.set("user_id", params.userId);
+    if (params.email) qs.set("email", params.email);
+    return apiFetch<FaceStatusResponse>(`/api/v1/auth/face/status?${qs.toString()}`);
+  },
+
+  enrollFace: async (payload: {
+    userId?: string;
+    email?: string;
+    faceSignature: number[];
+  }): Promise<Student> => {
+    const updated = await apiFetch<Student>("/api/v1/auth/face/enroll", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setStoredStudent(updated);
+    return updated;
   },
 };

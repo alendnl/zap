@@ -25,7 +25,21 @@ class StudentProfile(BaseModel):
     collegeName: str
     passingYear: Optional[int] = None
     email: str
+    faceEnrolled: bool = False
+    faceEnrolledAt: Optional[str] = None
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
+class FaceEnrollRequest(BaseModel):
+    userId: Optional[str] = Field(default=None, max_length=120)
+    email: Optional[str] = Field(default=None, max_length=150)
+    faceSignature: list[float] = Field(..., min_length=64, max_length=512)
+
+
+class FaceStatusResponse(BaseModel):
+    faceEnrolled: bool
+    faceEnrolledAt: Optional[str] = None
+    student: Optional[StudentProfile] = None
 
 
 class AuthResponse(BaseModel):

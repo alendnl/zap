@@ -47,11 +47,36 @@ export interface AttendanceRecord {
   fcfsRank: number;
   epoch: number;
   status: "PRESENT";
+  verificationMethod?: string;
+  faceMatchScore?: number | null;
   markedAt: string;
 }
 
-export interface MarkAttendancePayload {
+export interface VerifyQrPayload {
   qrToken: string;
+  userId?: string;
+  email?: string;
+}
+
+export interface VerifyQrResponse {
+  valid: boolean;
+  alreadyMarked: boolean;
+  qrChallengeToken?: string | null;
+  challengeId?: string | null;
+  sessionId: string;
+  classBatch: string;
+  subject: string;
+  sessionDate: string;
+  epoch: number;
+  markedCount: number;
+  maxCapacity: number;
+  message: string;
+  record?: AttendanceRecord | null;
+}
+
+export interface MarkAttendancePayload {
+  qrChallengeToken: string;
+  faceSignature: number[];
   userId?: string;
   email?: string;
 }

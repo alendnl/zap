@@ -5,11 +5,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
 from app.admin.router import get_admin_service, is_authorized_admin
 from app.admin.service import AdminService
+from app.auth.models import StudentProfile
+from app.auth.service import AuthService
 from app.attendance.models import (
     AttendanceAttemptLog,
     AttendanceDashboardOverview,
     AttendanceRecordsPage,
     AttendanceSessionSummary,
+    CancelChallengeRequest,
     CreateAttendanceSessionRequest,
     DeleteAttendanceRecordsResponse,
     MarkAttendanceRequest,
@@ -17,6 +20,8 @@ from app.attendance.models import (
     RollingQrPayload,
     StudentAttendanceHistoryResponse,
     StudentReportsResponse,
+    VerifyQrRequest,
+    VerifyQrResponse,
 )
 from app.attendance.service import AttendanceError, AttendanceService
 from app.db.mongodb import get_database
@@ -189,6 +194,29 @@ def list_attendance_attempt_logs(
     return service.list_attempt_logs(session_id=session_id, limit=limit)
 
 
+@router.post("/attendance/verify-qr", response_model=VerifyQrResponse)
+def verify_attendance_qr(
+    payload: VerifyQrRequest,
+    service: AttendanceService = Depends(get_attendance_service),
+):
+    try:
+        return service.verify_qr(payload)
+    except AttendanceError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message)
+
+
+@router.post("/attendance/cancel-challenge")
+def cancel_attendance_challenge(
+    payload: CancelChallengeRequest,
+    service: AttendanceService = Depends(get_attendance_service),
+):
+    try:
+        service.cancel_challenge(payload)
+    except AttendanceError:
+        pass
+    return {"cancelled": True}
+
+
 @router.post("/attendance/mark", response_model=MarkAttendanceResponse)
 def mark_student_attendance(
     payload: MarkAttendanceRequest,
@@ -198,6 +226,21 @@ def mark_student_attendance(
         return service.mark_attendance(payload)
     except AttendanceError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
+
+
+@router.post("/admin/attendance/users/{identifier}/reset-face", response_model=StudentProfile)
+def reset_student_face_signature(
+    identifier: str,
+    email: Optional[str] = Query(None),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    admin_service: AdminService = Depends(get_admin_service),
+    db=Depends(get_database),
+):
+    _require_admin(email, x_admin_email, admin_service)
+    try:
+        return AuthService(db).reset_face(identifier)
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err))
 
 
 @router.get("/attendance/my-history", response_model=StudentAttendanceHistoryResponse)

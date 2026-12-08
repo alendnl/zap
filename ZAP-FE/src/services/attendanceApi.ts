@@ -12,6 +12,8 @@ import type {
   RollingQrPayload,
   StudentAttendanceHistoryResponse,
   StudentReportsResponse,
+  VerifyQrPayload,
+  VerifyQrResponse,
 } from "@/types/attendance";
 
 const API_BASE =
@@ -213,6 +215,22 @@ export const attendanceApi = {
     );
   },
 
+  verifyQr: (payload: VerifyQrPayload): Promise<VerifyQrResponse> =>
+    attendanceFetch<VerifyQrResponse>("/api/v1/attendance/verify-qr", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cancelChallenge: (payload: {
+    qrChallengeToken: string;
+    userId?: string;
+    email?: string;
+  }): Promise<{ cancelled: boolean }> =>
+    attendanceFetch<{ cancelled: boolean }>("/api/v1/attendance/cancel-challenge", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   markAttendance: (payload: MarkAttendancePayload): Promise<MarkAttendanceResponse> =>
     attendanceFetch<MarkAttendanceResponse>("/api/v1/attendance/mark", {
       method: "POST",
@@ -261,4 +279,11 @@ export const attendanceApi = {
       adminEmail
     );
   },
+
+  resetStudentFace: (adminEmail: string, identifier: string): Promise<void> =>
+    attendanceFetch<unknown>(
+      `/api/v1/admin/attendance/users/${encodeURIComponent(identifier)}/reset-face?email=${encodeURIComponent(adminEmail)}`,
+      { method: "POST" },
+      adminEmail
+    ).then(() => undefined),
 };

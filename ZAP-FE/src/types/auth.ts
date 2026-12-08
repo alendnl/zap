@@ -8,7 +8,15 @@ export interface Student {
   email: string;
   role?: string;
   isAdmin?: boolean;
+  faceEnrolled?: boolean;
+  faceEnrolledAt?: string | null;
   createdAt: string;
+}
+
+export interface FaceStatusResponse {
+  faceEnrolled: boolean;
+  faceEnrolledAt?: string | null;
+  student?: Student | null;
 }
 
 export interface SignUpData {

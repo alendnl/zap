@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from app.db.mongodb import get_database
 from app.auth.models import (
@@ -6,6 +7,8 @@ from app.auth.models import (
     StudentProfile,
     AuthResponse,
     CollegesCatalogResponse,
+    FaceEnrollRequest,
+    FaceStatusResponse,
 )
 from app.auth.service import AuthService
 
@@ -63,3 +66,27 @@ def get_profile(
 @router.get("/colleges", response_model=CollegesCatalogResponse)
 def get_colleges(service: AuthService = Depends(get_auth_service)):
     return CollegesCatalogResponse(colleges=service.get_colleges_catalog())
+
+
+@router.get("/face/status", response_model=FaceStatusResponse)
+def get_face_status(
+    user_id: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
+    service: AuthService = Depends(get_auth_service),
+):
+    return service.get_face_status(user_id=user_id, email=email)
+
+
+@router.post("/face/enroll", response_model=StudentProfile)
+def enroll_face(
+    payload: FaceEnrollRequest,
+    service: AuthService = Depends(get_auth_service),
+):
+    try:
+        return service.enroll_face(
+            face_signature=payload.faceSignature,
+            user_id=payload.userId,
+            email=payload.email,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))

@@ -16,6 +16,7 @@ from app.attendance.models import (
     AttendanceRecord,
     AttendanceRecordsPage,
     AttendanceSessionSummary,
+    CancelChallengeRequest,
     CreateAttendanceSessionRequest,
     DeleteAttendanceRecordsResponse,
     MarkAttendanceRequest,
@@ -24,11 +25,16 @@ from app.attendance.models import (
     StudentAttendanceAggregate,
     StudentAttendanceHistoryResponse,
     StudentReportsResponse,
+    VerifyQrRequest,
+    VerifyQrResponse,
 )
 from app.attendance.qr_crypto import (
+    compare_face_signatures,
     current_epoch_info,
     generate_epoch_nonce,
+    parse_and_verify_challenge_token,
     parse_qr_token,
+    sign_challenge_token,
     sign_qr_token,
     verify_qr_token_timing_and_sig,
 )
@@ -66,6 +72,11 @@ class AttendanceService:
             return None
         return self.db.users
 
+    def _challenges_coll(self):
+        if self.db is None or not hasattr(self.db, "attendance_challenges"):
+            raise AttendanceError("Database unavailable for attendance verification.", 503, "DB_UNAVAILABLE")
+        return self.db.attendance_challenges
+
     @staticmethod
     def _to_session_summary(doc: dict[str, Any]) -> AttendanceSessionSummary:
         return AttendanceSessionSummary(
@@ -96,6 +107,8 @@ class AttendanceService:
             fcfsRank=int(doc.get("fcfsRank", 1)),
             epoch=int(doc.get("epoch", 0)),
             status=doc.get("status", "PRESENT"),
+            verificationMethod=doc.get("verificationMethod", "QR+FACE"),
+            faceMatchScore=doc.get("faceMatchScore"),
             markedAt=doc["markedAt"],
         )
 
@@ -227,17 +240,21 @@ class AttendanceService:
             raise AttendanceError("Attendance session not found.", 404, "SESSION_NOT_FOUND")
         return self._to_session_summary(updated)
 
-    def _resolve_student_profile(self, req: MarkAttendanceRequest) -> dict[str, str]:
+    def _resolve_student_profile(
+        self,
+        user_id: Optional[str] = None,
+        email: Optional[str] = None,
+    ) -> dict[str, Any]:
         users = self._users_coll()
         if users is None:
             raise AttendanceError("User directory unavailable.", 503, "DB_UNAVAILABLE")
 
         clauses: list[dict[str, str]] = []
-        if req.userId and req.userId.strip():
-            uid = req.userId.strip()
+        if user_id and user_id.strip():
+            uid = user_id.strip()
             clauses.extend([{"id": uid}, {"_id": uid}])
-        if req.email and req.email.strip():
-            clauses.append({"email": req.email.strip().lower()})
+        if email and email.strip():
+            clauses.append({"email": email.strip().lower()})
 
         if not clauses:
             raise AttendanceError("Sign in with your student account before scanning.", 401, "AUTH_REQUIRED")
@@ -250,18 +267,29 @@ class AttendanceService:
                 "PROFILE_NOT_FOUND",
             )
 
+        sig = user_doc.get("faceSignature")
+        has_sig = isinstance(sig, list) and len(sig) >= 64
         return {
             "name": str(user_doc.get("name") or "").strip(),
             "email": str(user_doc.get("email") or "").strip().lower(),
             "studentId": str(user_doc.get("studentId") or "").strip(),
+            "faceSignature": sig if has_sig else None,
         }
 
-    def mark_attendance(
+    def verify_qr(
         self,
-        req: MarkAttendanceRequest,
+        req: VerifyQrRequest,
         now_ts: Optional[float] = None,
-    ) -> MarkAttendanceResponse:
-        student = self._resolve_student_profile(req)
+    ) -> VerifyQrResponse:
+        """Step 1 of 2FA: validate rolling QR within TTL without marking attendance yet."""
+        student = self._resolve_student_profile(user_id=req.userId, email=req.email)
+        if not student["faceSignature"]:
+            raise AttendanceError(
+                "Face signature not registered. Complete face registration before marking attendance.",
+                412,
+                "FACE_NOT_ENROLLED",
+            )
+
         parsed = parse_qr_token(req.qrToken)
         if not parsed:
             raise AttendanceError("Invalid QR code format. Scan a valid ZAP attendance QR.", 400, "INVALID_QR")
@@ -269,6 +297,7 @@ class AttendanceService:
         session_id, epoch, nonce, sig = parsed
         sessions = self._sessions_coll()
         records = self._records_coll()
+        challenges = self._challenges_coll()
 
         session_doc = sessions.find_one({"id": session_id})
         if not session_doc:
@@ -299,7 +328,178 @@ class AttendanceService:
                 )
             raise AttendanceError("QR verification failed. Please scan the live classroom QR.", 403, reason)
 
-        # Duplicate check before consuming a capacity slot.
+        existing = records.find_one({"sessionId": session_id, "email": student["email"]}, {"_id": 0})
+        if existing:
+            return VerifyQrResponse(
+                valid=True,
+                alreadyMarked=True,
+                sessionId=session_id,
+                classBatch=session_doc["classBatch"],
+                subject=session_doc["subject"],
+                sessionDate=session_doc["sessionDate"],
+                epoch=epoch,
+                markedCount=int(session_doc.get("markedCount", 0)),
+                maxCapacity=int(session_doc["maxCapacity"]),
+                message=f"Already marked present (#{existing.get('fcfsRank', 1)}/{session_doc['maxCapacity']}).",
+                record=self._to_record(existing),
+            )
+
+        max_cap = int(session_doc["maxCapacity"])
+        current_count = int(session_doc.get("markedCount", 0))
+        if current_count >= max_cap:
+            self._log_attempt(session_id, student["email"], student["name"], student["studentId"], "CAPACITY_FULL", epoch)
+            raise AttendanceError(
+                f"Session capacity full ({max_cap}/{max_cap}). First-come, first-served limit reached.",
+                409,
+                "CAPACITY_FULL",
+            )
+
+        # Invalidate any older pending challenges for this student/session so only the latest scan is valid.
+        challenges.update_many(
+            {"sessionId": session_id, "email": student["email"], "status": "PENDING"},
+            {"$set": {"status": "SUPERSEDED"}},
+        )
+
+        challenge_id = str(uuid.uuid4())
+        now_iso = datetime.now(timezone.utc).isoformat()
+        challenges.insert_one(
+            {
+                "_id": challenge_id,
+                "id": challenge_id,
+                "sessionId": session_id,
+                "email": student["email"],
+                "qrEpoch": epoch,
+                "status": "PENDING",
+                "createdAt": now_iso,
+            }
+        )
+        challenge_token = sign_challenge_token(
+            challenge_id=challenge_id,
+            session_id=session_id,
+            email=student["email"],
+            qr_epoch=epoch,
+            secret=session_doc["secret"],
+        )
+
+        return VerifyQrResponse(
+            valid=True,
+            alreadyMarked=False,
+            qrChallengeToken=challenge_token,
+            challengeId=challenge_id,
+            sessionId=session_id,
+            classBatch=session_doc["classBatch"],
+            subject=session_doc["subject"],
+            sessionDate=session_doc["sessionDate"],
+            epoch=epoch,
+            markedCount=current_count,
+            maxCapacity=max_cap,
+            message="QR verified! Complete face recognition to mark attendance.",
+        )
+
+    def cancel_challenge(self, req: CancelChallengeRequest) -> None:
+        """Invalidate an in-progress Step 1 challenge when Step 2 is aborted or dismissed."""
+        student = self._resolve_student_profile(user_id=req.userId, email=req.email)
+        parts = req.qrChallengeToken.strip().split(":")
+        if len(parts) != 6:
+            return
+        challenge_id = parts[1]
+        challenges = self._challenges_coll()
+        challenges.update_one(
+            {"id": challenge_id, "email": student["email"], "status": "PENDING"},
+            {"$set": {"status": "CANCELLED"}},
+        )
+
+    def mark_attendance(
+        self,
+        req: MarkAttendanceRequest,
+    ) -> MarkAttendanceResponse:
+        """Step 2 of 2FA: verify Step-1 challenge + live faceSignature, then mark PRESENT."""
+        student = self._resolve_student_profile(user_id=req.userId, email=req.email)
+        stored_sig = student["faceSignature"]
+        if not stored_sig:
+            raise AttendanceError(
+                "Face signature not registered. Complete face registration first.",
+                412,
+                "FACE_NOT_ENROLLED",
+            )
+
+        parts = req.qrChallengeToken.strip().split(":")
+        if len(parts) != 6:
+            raise AttendanceError(
+                "Invalid or missing QR verification step. Please scan the QR code again.",
+                400,
+                "INVALID_CHALLENGE",
+            )
+        session_id = parts[2]
+        sessions = self._sessions_coll()
+        records = self._records_coll()
+        challenges = self._challenges_coll()
+
+        session_doc = sessions.find_one({"id": session_id})
+        if not session_doc:
+            raise AttendanceError("Attendance session not found.", 404, "SESSION_NOT_FOUND")
+
+        if session_doc.get("status") != "ACTIVE":
+            self._log_attempt(session_id, student["email"], student["name"], student["studentId"], "SESSION_CLOSED")
+            raise AttendanceError("This attendance session has already ended.", 410, "SESSION_CLOSED")
+
+        parsed = parse_and_verify_challenge_token(
+            token=req.qrChallengeToken,
+            expected_email=student["email"],
+            secret=session_doc["secret"],
+        )
+        if not parsed:
+            raise AttendanceError(
+                "QR verification token invalid. Please scan the QR code again from Step 1.",
+                403,
+                "INVALID_CHALLENGE",
+            )
+        challenge_id, _, epoch = parsed
+
+        # Ensure the Step 1 challenge is still PENDING (not cancelled, failed, or already consumed).
+        challenge_doc = challenges.find_one({"id": challenge_id, "email": student["email"]})
+        if not challenge_doc or challenge_doc.get("status") != "PENDING":
+            raise AttendanceError(
+                "Verification session interrupted. Please scan the QR code again from Step 1.",
+                409,
+                "CHALLENGE_NOT_PENDING",
+            )
+
+        # Step 2 Face Signature comparison (rolling QR expiry does not matter once Step 1 succeeded).
+        matched, _dist, confidence = compare_face_signatures(stored_sig, req.faceSignature)
+        if not matched:
+            challenges.update_one(
+                {"id": challenge_id, "status": "PENDING"},
+                {"$set": {"status": "FAILED"}},
+            )
+            self._log_attempt(
+                session_id,
+                student["email"],
+                student["name"],
+                student["studentId"],
+                "FACE_MISMATCH",
+                epoch,
+            )
+            raise AttendanceError(
+                "Face recognition failed. Please start again by scanning the QR code.",
+                403,
+                "FACE_MISMATCH",
+            )
+
+        # Atomically claim the pending challenge so Step 2 cannot be replayed.
+        claimed = challenges.find_one_and_update(
+            {"id": challenge_id, "email": student["email"], "status": "PENDING"},
+            {"$set": {"status": "COMPLETED", "completedAt": datetime.now(timezone.utc).isoformat()}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not claimed:
+            raise AttendanceError(
+                "Verification session already used or cancelled. Please scan the QR code again.",
+                409,
+                "CHALLENGE_CONSUMED",
+            )
+
+        # Duplicate check before consuming an FCFS capacity slot.
         existing = records.find_one({"sessionId": session_id, "email": student["email"]}, {"_id": 0})
         if existing:
             return MarkAttendanceResponse(
@@ -311,7 +511,6 @@ class AttendanceService:
                 maxCapacity=int(session_doc["maxCapacity"]),
             )
 
-        # Atomic first-come, first-served capacity reservation.
         max_cap = int(session_doc["maxCapacity"])
         updated_session = sessions.find_one_and_update(
             {
@@ -332,9 +531,10 @@ class AttendanceService:
 
         fcfs_rank = int(updated_session.get("markedCount", 1))
         now_iso = datetime.now(timezone.utc).isoformat()
+        rec_id = str(uuid.uuid4())
         rec_doc = {
-            "_id": str(uuid.uuid4()),
-            "id": str(uuid.uuid4()),
+            "_id": rec_id,
+            "id": rec_id,
             "sessionId": session_id,
             "classBatch": session_doc["classBatch"],
             "subject": session_doc["subject"],
@@ -345,14 +545,14 @@ class AttendanceService:
             "fcfsRank": fcfs_rank,
             "epoch": epoch,
             "status": "PRESENT",
+            "verificationMethod": "QR+FACE",
+            "faceMatchScore": confidence,
             "markedAt": now_iso,
         }
-        rec_doc["id"] = rec_doc["_id"]
 
         try:
             records.insert_one(rec_doc)
         except DuplicateKeyError:
-            # Concurrent double-scan from the same student: roll back capacity increment.
             sessions.update_one({"id": session_id, "markedCount": {"$gt": 0}}, {"$inc": {"markedCount": -1}})
             existing = records.find_one({"sessionId": session_id, "email": student["email"]}, {"_id": 0})
             latest_session = sessions.find_one({"id": session_id}) or updated_session
@@ -370,7 +570,7 @@ class AttendanceService:
         return MarkAttendanceResponse(
             marked=True,
             alreadyMarked=False,
-            message=f"Attendance marked present! Slot #{fcfs_rank} of {max_cap}.",
+            message=f"QR & Face verified! Attendance marked present (Slot #{fcfs_rank} of {max_cap}).",
             record=self._to_record(rec_doc),
             markedCount=fcfs_rank,
             maxCapacity=max_cap,

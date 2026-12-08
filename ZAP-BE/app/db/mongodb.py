@@ -83,6 +83,10 @@ def ensure_indexes(db) -> None:
         # attendance_attempt_logs indexes:
         if hasattr(db, "attendance_attempt_logs"):
             db.attendance_attempt_logs.create_index([("sessionId", 1), ("attemptedAt", -1)])
+        # attendance_challenges indexes:
+        if hasattr(db, "attendance_challenges"):
+            db.attendance_challenges.create_index([("id", 1)], unique=True)
+            db.attendance_challenges.create_index([("sessionId", 1), ("email", 1)])
     except Exception as exc:
         logger.warning(f"Index creation warning: {exc}")
 

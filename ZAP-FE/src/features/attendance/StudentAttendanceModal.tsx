@@ -12,6 +12,8 @@ import {
   LogIn,
   QrCode,
   RefreshCw,
+  RotateCcw,
+  ScanFace,
   Search,
   SwitchCamera,
   X,
@@ -23,14 +25,21 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn } from "@/lib/cn";
+import {
+  averageFaceDescriptors,
+  detectSingleFaceDescriptor,
+  loadFaceModels,
+} from "@/lib/faceRecognition";
 import { attendanceApi } from "@/services/attendanceApi";
 import type {
   AttendanceRecord,
   MarkAttendanceResponse,
+  VerifyQrResponse,
 } from "@/types/attendance";
 import type { Student } from "@/types/auth";
 
 export type StudentAttendanceTab = "scan" | "history";
+type TwoFactorStep = "qr" | "face" | "done";
 
 export interface StudentAttendanceModalProps {
   open: boolean;
@@ -54,15 +63,28 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
   const toast = useToast();
 
   const [activeTab, setActiveTab] = useState<StudentAttendanceTab>(initialTab);
+  const [step, setStep] = useState<TwoFactorStep>("qr");
+
+  // Step 1 QR state
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
   const [cameraStatus, setCameraStatus] = useState<
     "idle" | "starting" | "scanning" | "error"
   >("idle");
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [verifyingQr, setVerifyingQr] = useState(false);
+  const [qrChallenge, setQrChallenge] = useState<VerifyQrResponse | null>(null);
+  const [manualToken, setManualToken] = useState("");
+
+  // Step 2 Face Verification state
+  const [faceStatus, setFaceStatus] = useState<
+    "idle" | "loading" | "scanning" | "verifying" | "error"
+  >("idle");
+  const [faceStatusText, setFaceStatusText] = useState("Preparing face verification...");
+  const [faceError, setFaceError] = useState<string | null>(null);
+
+  // Result & Errors
   const [scanResult, setScanResult] = useState<MarkAttendanceResponse | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [manualToken, setManualToken] = useState("");
 
   // Attendance history state
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -74,36 +96,83 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearch = useDebouncedValue(searchQuery, 200);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const qrVideoRef = useRef<HTMLVideoElement | null>(null);
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const faceLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittingRef = useRef<boolean>(false);
   const lastScannedRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
   const detectorRef = useRef<BarcodeDetectorLike | null>(null);
+  const qrChallengeRef = useRef<VerifyQrResponse | null>(null);
+  qrChallengeRef.current = qrChallenge;
 
-  useEffect(() => {
-    if (open) {
-      setActiveTab(initialTab);
-      setScanResult(null);
-      setScanError(null);
-      setManualToken("");
-    }
-  }, [open, initialTab]);
-
-  const stopCamera = useCallback(() => {
+  const stopAllCameras = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
+    }
+    if (faceLoopRef.current) {
+      clearTimeout(faceLoopRef.current);
+      faceLoopRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
+    if (qrVideoRef.current) {
+      qrVideoRef.current.srcObject = null;
+    }
+    if (faceVideoRef.current) {
+      faceVideoRef.current.srcObject = null;
     }
   }, []);
+
+  const abortPendingChallengeIfAny = useCallback(() => {
+    const active = qrChallengeRef.current;
+    if (active?.qrChallengeToken && student) {
+      void attendanceApi
+        .cancelChallenge({
+          qrChallengeToken: active.qrChallengeToken,
+          userId: student.id,
+          email: student.email,
+        })
+        .catch(() => {});
+    }
+  }, [student]);
+
+  const resetToStep1 = useCallback(
+    (cancelExisting = true) => {
+      if (cancelExisting) {
+        abortPendingChallengeIfAny();
+      }
+      stopAllCameras();
+      submittingRef.current = false;
+      setQrChallenge(null);
+      setScanResult(null);
+      setFaceError(null);
+      setManualToken("");
+      setStep("qr");
+    },
+    [abortPendingChallengeIfAny, stopAllCameras]
+  );
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+      setStep("qr");
+      setQrChallenge(null);
+      setScanResult(null);
+      setScanError(null);
+      setFaceError(null);
+      setManualToken("");
+      submittingRef.current = false;
+    } else {
+      abortPendingChallengeIfAny();
+      stopAllCameras();
+    }
+  }, [open, initialTab, abortPendingChallengeIfAny, stopAllCameras]);
 
   const loadHistory = useCallback(async () => {
     if (!student) return;
@@ -132,7 +201,8 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
     }
   }, [open, student, activeTab, loadHistory]);
 
-  const submitScannedToken = useCallback(
+  // Step 1: Verify Rolling QR (does NOT mark attendance yet; proceeds to Step 2 Face Verification)
+  const submitStep1Qr = useCallback(
     async (rawValue: string) => {
       if (!student || submittingRef.current) return;
       const trimmed = rawValue.trim();
@@ -148,19 +218,37 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
 
       lastScannedRef.current = { token: trimmed, ts: now };
       submittingRef.current = true;
-      setSubmitting(true);
+      setVerifyingQr(true);
       setScanError(null);
 
       try {
-        const res = await attendanceApi.markAttendance({
+        const res = await attendanceApi.verifyQr({
           qrToken: trimmed,
           userId: student.id,
           email: student.email,
         });
-        setScanResult(res);
-        stopCamera();
-        toast.success(res.message);
-        void loadHistory();
+
+        stopAllCameras();
+
+        if (res.alreadyMarked && res.record) {
+          setScanResult({
+            marked: true,
+            alreadyMarked: true,
+            message: res.message,
+            record: res.record,
+            markedCount: res.markedCount,
+            maxCapacity: res.maxCapacity,
+          });
+          setStep("done");
+          toast.info(res.message);
+          return;
+        }
+
+        // Step 1 succeeded -> move to Step 2 Face Recognition (QR expiry no longer blocks Step 2)
+        setQrChallenge(res);
+        setFaceError(null);
+        setStep("face");
+        toast.success("QR Validated! Now verify your face to complete attendance.");
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : "Could not verify QR code.";
@@ -168,16 +256,60 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
         toast.error(message);
       } finally {
         submittingRef.current = false;
-        setSubmitting(false);
+        setVerifyingQr(false);
       }
     },
-    [loadHistory, stopCamera, student, toast]
+    [stopAllCameras, student, toast]
   );
 
-  const startCamera = useCallback(async () => {
-    if (!open || !student || activeTab !== "scan" || scanResult) return;
+  // Step 2: Verify Live Face Signature and commit attendance
+  const submitStep2Face = useCallback(
+    async (faceSignature: number[]) => {
+      const activeChallenge = qrChallengeRef.current;
+      if (!student || !activeChallenge?.qrChallengeToken || submittingRef.current) return;
 
-    stopCamera();
+      submittingRef.current = true;
+      setFaceStatus("verifying");
+      setFaceStatusText("Confirming your face signature...");
+      setFaceError(null);
+
+      try {
+        const res = await attendanceApi.markAttendance({
+          qrChallengeToken: activeChallenge.qrChallengeToken,
+          faceSignature,
+          userId: student.id,
+          email: student.email,
+        });
+        stopAllCameras();
+        setQrChallenge(null);
+        setScanResult(res);
+        setStep("done");
+        toast.success(res.message);
+        void loadHistory();
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Face verification failed. Please scan the QR code again.";
+        stopAllCameras();
+        setQrChallenge(null);
+        setScanError(msg);
+        setStep("qr");
+        toast.error(msg);
+      } finally {
+        submittingRef.current = false;
+      }
+    },
+    [loadHistory, stopAllCameras, student, toast]
+  );
+
+  // Camera Effect for Step 1 (Rear Camera QR Scan)
+  const startQrCamera = useCallback(async () => {
+    if (!open || !student || !student.faceEnrolled || activeTab !== "scan" || step !== "qr") {
+      return;
+    }
+
+    stopAllCameras();
     setCameraError(null);
     setCameraStatus("starting");
 
@@ -201,17 +333,13 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           audio: false,
         });
       } catch {
-        // Fallback for devices without a rear camera or strict constraint errors
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false,
-        });
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
 
       streamRef.current = stream;
-      const video = videoRef.current;
+      const video = qrVideoRef.current;
       if (!video) {
-        stopCamera();
+        stopAllCameras();
         return;
       }
 
@@ -220,7 +348,6 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       await video.play();
       setCameraStatus("scanning");
 
-      // Prepare BarcodeDetector when natively supported by Chrome/Android
       if (!detectorRef.current && typeof window !== "undefined" && "BarcodeDetector" in window) {
         try {
           const DetectorCtor = (
@@ -236,25 +363,25 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
 
       let lastDecodeAt = 0;
       const scanFrame = async (timestamp: number) => {
-        if (!streamRef.current || !videoRef.current) return;
+        if (!streamRef.current || !qrVideoRef.current) return;
 
         if (
           !submittingRef.current &&
-          videoRef.current.readyState >= 2 &&
+          qrVideoRef.current.readyState >= 2 &&
           timestamp - lastDecodeAt >= 150
         ) {
           lastDecodeAt = timestamp;
-          const v = videoRef.current;
+          const v = qrVideoRef.current;
 
           if (detectorRef.current) {
             try {
               const codes = await detectorRef.current.detect(v);
               const hit = codes.find((c) => c.rawValue?.trim().startsWith("ZAPQR1:"));
               if (hit?.rawValue) {
-                void submitScannedToken(hit.rawValue);
+                void submitStep1Qr(hit.rawValue);
               }
             } catch {
-              // Fall through to jsQR canvas decoding below
+              // Fall through to jsQR
             }
           }
 
@@ -273,7 +400,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 inversionAttempts: "dontInvert",
               });
               if (decoded?.data?.trim().startsWith("ZAPQR1:")) {
-                void submitScannedToken(decoded.data);
+                void submitStep1Qr(decoded.data);
               }
             }
           }
@@ -288,7 +415,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
         void scanFrame(ts);
       });
     } catch (err: unknown) {
-      stopCamera();
+      stopAllCameras();
       setCameraStatus("error");
       const msg =
         err instanceof Error && err.name === "NotAllowedError"
@@ -298,18 +425,134 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           : "Unable to access device camera.";
       setCameraError(msg);
     }
-  }, [activeTab, facingMode, open, scanResult, stopCamera, student, submitScannedToken]);
+  }, [activeTab, facingMode, open, step, stopAllCameras, student, submitStep1Qr]);
+
+  // Camera Effect for Step 2 (Front Camera Face Recognition)
+  const startFaceCamera = useCallback(async () => {
+    if (!open || !student || activeTab !== "scan" || step !== "face") return;
+
+    stopAllCameras();
+    setFaceError(null);
+    setFaceStatus("loading");
+    setFaceStatusText("Loading face verification...");
+    submittingRef.current = false;
+
+    try {
+      await loadFaceModels();
+    } catch (err: unknown) {
+      setFaceStatus("error");
+      setFaceError(
+        err instanceof Error
+          ? `Could not load face recognition models: ${err.message}`
+          : "Could not load face recognition models."
+      );
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setFaceStatus("error");
+      setFaceError("Front camera access requires HTTPS or localhost.");
+      return;
+    }
+
+    let stream: MediaStream | null = null;
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+
+      streamRef.current = stream;
+      const video = faceVideoRef.current;
+      if (!video) {
+        stopAllCameras();
+        return;
+      }
+
+      video.srcObject = stream;
+      video.setAttribute("playsinline", "true");
+      await video.play();
+
+      setFaceStatus("scanning");
+      setFaceStatusText("Validation Pending — Look at the front camera");
+
+      const collected: number[][] = [];
+      const tickFace = async () => {
+        if (!streamRef.current || !faceVideoRef.current || submittingRef.current) return;
+
+        try {
+          const sample = await detectSingleFaceDescriptor(faceVideoRef.current);
+          if (sample && sample.score >= 0.5 && sample.boxWidth >= 75) {
+            collected.push(sample.descriptor);
+            setFaceStatusText(`Face detected — verifying (${collected.length}/2)...`);
+            if (collected.length >= 2) {
+              const averaged = averageFaceDescriptors(collected);
+              await submitStep2Face(averaged);
+              return;
+            }
+          } else {
+            setFaceStatusText("Validation Pending — Center your face in the oval");
+          }
+        } catch {
+          // Continue polling next frame
+        }
+
+        if (streamRef.current && !submittingRef.current) {
+          faceLoopRef.current = setTimeout(() => {
+            void tickFace();
+          }, 420);
+        }
+      };
+
+      faceLoopRef.current = setTimeout(() => {
+        void tickFace();
+      }, 450);
+    } catch (err: unknown) {
+      stopAllCameras();
+      setFaceStatus("error");
+      setFaceError(
+        err instanceof Error && err.name === "NotAllowedError"
+          ? "Front camera permission denied. Allow camera access and restart from Step 1."
+          : err instanceof Error
+          ? err.message
+          : "Unable to open front camera."
+      );
+    }
+  }, [activeTab, open, step, stopAllCameras, student, submitStep2Face]);
 
   useEffect(() => {
-    if (open && student && activeTab === "scan" && !scanResult) {
-      void startCamera();
-    } else {
-      stopCamera();
+    if (!open || !student || activeTab !== "scan") {
+      stopAllCameras();
+      return;
     }
+
+    if (step === "qr" && student.faceEnrolled) {
+      void startQrCamera();
+    } else if (step === "face") {
+      void startFaceCamera();
+    } else {
+      stopAllCameras();
+    }
+
     return () => {
-      stopCamera();
+      stopAllCameras();
     };
-  }, [open, student, activeTab, scanResult, startCamera, stopCamera]);
+  }, [open, student, activeTab, step, startQrCamera, startFaceCamera, stopAllCameras]);
+
+  const handleManualFaceVerify = async () => {
+    if (!faceVideoRef.current || submittingRef.current) return;
+    setFaceError(null);
+    const sample = await detectSingleFaceDescriptor(faceVideoRef.current);
+    if (!sample) {
+      setFaceError("No clear face detected. Position your face inside the oval.");
+      return;
+    }
+    await submitStep2Face(sample.descriptor);
+  };
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -321,24 +564,37 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
     return Array.from(months).sort().reverse();
   }, [historyItems]);
 
+  const handleTabSwitch = (nextTab: StudentAttendanceTab) => {
+    if (nextTab === "history" && step === "face") {
+      // Aborting mid-face-verification cancels Step 1 challenge and resets to Step 1!
+      resetToStep1(true);
+    }
+    setActiveTab(nextTab);
+  };
+
+  const handleCloseModal = () => {
+    if (step === "face") {
+      abortPendingChallengeIfAny();
+    }
+    stopAllCameras();
+    onClose();
+  };
+
   return (
     <Modal
       open={open}
-      onClose={() => {
-        stopCamera();
-        onClose();
-      }}
+      onClose={handleCloseModal}
       size="lg"
       title={
         <span className="inline-flex items-center gap-2">
           <QrCode className="w-4 h-4 text-[var(--accent)]" />
-          <span>Attendance</span>
+          <span>Attendance (2-Step Auth)</span>
         </span>
       }
       subtitle={
         student
           ? `${student.name} · ${student.email} · ${student.studentId}`
-          : "Sign in to scan classroom QR codes and track your attendance"
+          : "Sign in to scan classroom QR codes and verify your face"
       }
     >
       {!student ? (
@@ -351,7 +607,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
               Sign in required to mark attendance
             </h3>
             <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
-              Your Name, Email ID, and College ID are automatically pulled from your signed-in profile when you scan the QR.
+              Your Name, Email ID, College ID, and Face Signature are pulled from your signed-in profile.
             </p>
           </div>
           <div className="flex justify-center gap-2">
@@ -361,14 +617,14 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 size="sm"
                 leftIcon={<LogIn className="w-3.5 h-3.5" />}
                 onClick={() => {
-                  onClose();
+                  handleCloseModal();
                   onSignInClick();
                 }}
               >
                 Sign In to Scan
               </Button>
             ) : (
-              <Link href="/login" onClick={onClose}>
+              <Link href="/login" onClick={handleCloseModal}>
                 <Button variant="primary" size="sm" leftIcon={<LogIn className="w-3.5 h-3.5" />}>
                   Sign In to Scan
                 </Button>
@@ -378,7 +634,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Two clean tabs: Scan QR & Attendance History (NO student form!) */}
+          {/* Two clean tabs: Scan QR & Attendance History */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="tablist"
@@ -389,7 +645,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "scan"}
-                onClick={() => setActiveTab("scan")}
+                onClick={() => handleTabSwitch("scan")}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                   activeTab === "scan"
@@ -398,13 +654,13 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 )}
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span>Scan QR</span>
+                <span>Mark Attendance</span>
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "history"}
-                onClick={() => setActiveTab("history")}
+                onClick={() => handleTabSwitch("history")}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
                   activeTab === "history"
@@ -423,206 +679,347 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           </div>
 
           {activeTab === "scan" ? (
-            <div className="space-y-3">
-              {scanResult ? (
-                <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--surface)] p-5 space-y-4">
-                  <div className="flex flex-col items-center text-center gap-2">
-                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </span>
-                    <h3 className="text-base font-bold text-[var(--accent)]">
-                      {scanResult.alreadyMarked
-                        ? "Already Marked Present"
-                        : "Attendance Marked Present!"}
-                    </h3>
-                    <p className="text-xs text-[var(--muted)]">{scanResult.message}</p>
+            !student.faceEnrolled ? (
+              <div className="rounded-2xl border border-[var(--med)]/35 bg-[var(--med-bg)] p-5 text-center space-y-3">
+                <ScanFace className="w-8 h-8 text-[var(--med)] mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-[var(--ink)]">
+                    Face Signature Required First
+                  </h3>
+                  <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
+                    Please complete one-time face registration before scanning attendance QR codes.
+                  </p>
+                </div>
+                <Link href="/" onClick={handleCloseModal}>
+                  <Button variant="primary" size="sm">
+                    Register Face Signature
+                  </Button>
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* 2-Step Verification Checklist Strip */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div
+                    className={cn(
+                      "rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2",
+                      step === "qr"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--easy)]/35 bg-[var(--easy-bg)] text-[var(--easy)]"
+                    )}
+                  >
+                    <span className="font-semibold truncate">1. Rolling QR</span>
+                    {step === "qr" ? (
+                      <Badge variant="accent">Scan</Badge>
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    )}
                   </div>
 
-                  <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3.5 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--muted)] shrink-0">Name</span>
-                      <span className="font-semibold text-[var(--ink)] text-right truncate">
-                        {scanResult.record.studentName}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--muted)] shrink-0">Email ID</span>
-                      <span className="font-mono text-[var(--ink)] text-right break-all">
-                        {scanResult.record.email}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--muted)] shrink-0">College ID</span>
-                      <span className="font-mono text-[var(--ink)] text-right">
-                        {scanResult.record.studentId}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--muted)] shrink-0">Batch · Subject</span>
-                      <span className="font-medium text-[var(--ink)] text-right">
-                        {scanResult.record.classBatch} · {scanResult.record.subject}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[var(--muted)] shrink-0">FCFS Slot</span>
-                      <Badge variant="accent" className="font-mono">
-                        #{scanResult.record.fcfsRank} / {scanResult.maxCapacity}
-                      </Badge>
-                    </div>
+                  <div
+                    className={cn(
+                      "rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-2",
+                      step === "qr"
+                        ? "border-[var(--border)] bg-[var(--inset)] text-[var(--muted)]"
+                        : step === "face"
+                        ? "border-[var(--med)]/40 bg-[var(--med-bg)] text-[var(--med)]"
+                        : "border-[var(--easy)]/35 bg-[var(--easy-bg)] text-[var(--easy)]"
+                    )}
+                  >
+                    <span className="font-semibold truncate">2. Face Verify</span>
+                    {step === "qr" ? (
+                      <span className="font-mono text-[10px]">Locked</span>
+                    ) : step === "face" ? (
+                      <span className="font-mono text-[10px] font-semibold">Pending</span>
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    )}
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setScanResult(null);
-                        setScanError(null);
-                      }}
-                    >
-                      Scan Another
-                    </Button>
-                    <div className="flex items-center gap-2">
+                {step === "done" && scanResult ? (
+                  <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--surface)] p-5 space-y-4">
+                    <div className="flex flex-col items-center text-center gap-2">
+                      <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                        <CheckCircle2 className="w-6 h-6" />
+                      </span>
+                      <h3 className="text-base font-bold text-[var(--accent)]">
+                        {scanResult.alreadyMarked
+                          ? "Already Marked Present"
+                          : "Attendance Marked Present!"}
+                      </h3>
+                      <p className="text-xs text-[var(--muted)]">{scanResult.message}</p>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">Name</span>
+                        <span className="font-semibold text-[var(--ink)] text-right truncate">
+                          {scanResult.record.studentName}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">Email ID</span>
+                        <span className="font-mono text-[var(--ink)] text-right break-all">
+                          {scanResult.record.email}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">College ID</span>
+                        <span className="font-mono text-[var(--ink)] text-right">
+                          {scanResult.record.studentId}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">Batch · Subject</span>
+                        <span className="font-medium text-[var(--ink)] text-right">
+                          {scanResult.record.classBatch} · {scanResult.record.subject}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">Verification</span>
+                        <Badge variant="accent" className="font-mono">
+                          {scanResult.record.verificationMethod || "QR+FACE"}
+                          {typeof scanResult.record.faceMatchScore === "number"
+                            ? ` (${scanResult.record.faceMatchScore}%)`
+                            : ""}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[var(--muted)] shrink-0">FCFS Slot</span>
+                        <Badge variant="accent" className="font-mono">
+                          #{scanResult.record.fcfsRank} / {scanResult.maxCapacity}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => setActiveTab("history")}
+                        onClick={() => resetToStep1(false)}
                       >
-                        History
+                        Scan Another
+                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveTab("history")}
+                        >
+                          History
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={handleCloseModal}
+                        >
+                          Done
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : step === "face" && qrChallenge ? (
+                  /* Step 2: Live Face Recognition View */
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-[var(--easy)]/30 bg-[var(--easy-bg)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--easy)] inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        QR Validated · {qrChallenge.classBatch} · {qrChallenge.subject}
+                      </span>
+                      <Badge variant="warning">Validation Pending</Badge>
+                    </div>
+
+                    <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video max-h-[46dvh] w-full flex items-center justify-center">
+                      <video
+                        ref={faceVideoRef}
+                        playsInline
+                        muted
+                        autoPlay
+                        className={cn(
+                          "w-full h-full object-cover scale-x-[-1]",
+                          faceStatus === "error" && "hidden"
+                        )}
+                      />
+
+                      {faceStatus === "scanning" && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
+                          <div className="w-32 h-40 sm:w-40 sm:h-48 rounded-full border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]" />
+                          <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
+                            {faceStatusText}
+                          </span>
+                        </div>
+                      )}
+
+                      {(faceStatus === "loading" || faceStatus === "verifying") && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white px-4 text-center">
+                          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+                          <span className="text-xs">{faceStatusText}</span>
+                        </div>
+                      )}
+
+                      {faceStatus === "error" && (
+                        <div className="p-5 text-center space-y-3 text-white max-w-sm">
+                          <AlertTriangle className="w-7 h-7 text-[var(--med)] mx-auto" />
+                          <p className="text-xs leading-relaxed text-neutral-300">
+                            {faceError}
+                          </p>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                            onClick={() => resetToStep1(true)}
+                          >
+                            Restart from Step 1 (Scan QR)
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    {faceError && faceStatus !== "error" && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-[var(--hard)]/30 bg-[var(--hard-bg)] px-3.5 py-2 text-xs text-[var(--hard)]"
+                      >
+                        {faceError}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                        onClick={() => resetToStep1(true)}
+                      >
+                        Restart from QR
                       </Button>
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() => {
-                          stopCamera();
-                          onClose();
-                        }}
+                        leftIcon={<ScanFace className="w-3.5 h-3.5" />}
+                        disabled={faceStatus !== "scanning"}
+                        onClick={() => void handleManualFaceVerify()}
                       >
-                        Done
+                        Verify Face Now
                       </Button>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <>
-                  {/* Camera Viewfinder */}
-                  <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video max-h-[46dvh] w-full flex items-center justify-center">
-                    <video
-                      ref={videoRef}
-                      playsInline
-                      muted
-                      autoPlay
-                      className={cn(
-                        "w-full h-full object-cover",
-                        cameraStatus === "error" && "hidden"
+                ) : (
+                  /* Step 1: Rear Camera Rolling QR Scan */
+                  <>
+                    <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video max-h-[46dvh] w-full flex items-center justify-center">
+                      <video
+                        ref={qrVideoRef}
+                        playsInline
+                        muted
+                        autoPlay
+                        className={cn(
+                          "w-full h-full object-cover",
+                          cameraStatus === "error" && "hidden"
+                        )}
+                      />
+
+                      {cameraStatus === "scanning" && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
+                          <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-2xl border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                          <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
+                            {verifyingQr
+                              ? "Validating QR..."
+                              : "Step 1: Scan classroom QR code"}
+                          </span>
+                        </div>
                       )}
-                    />
 
-                    {/* Targeting Frame */}
-                    {cameraStatus === "scanning" && (
-                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
-                        <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-2xl border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
-                        <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
-                          {submitting
-                            ? "Marking attendance..."
-                            : "Point camera at QR — marks automatically"}
-                        </span>
-                      </div>
-                    )}
+                      {cameraStatus === "starting" && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
+                          <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+                          <span className="text-xs">Opening camera...</span>
+                        </div>
+                      )}
 
-                    {cameraStatus === "starting" && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
-                        <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
-                        <span className="text-xs">Opening camera...</span>
+                      {cameraStatus === "error" && (
+                        <div className="p-6 text-center space-y-3 text-white max-w-sm">
+                          <AlertTriangle className="w-7 h-7 text-[var(--med)] mx-auto" />
+                          <p className="text-xs leading-relaxed text-neutral-300">
+                            {cameraError}
+                          </p>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                            onClick={() => void startQrCamera()}
+                          >
+                            Retry Camera
+                          </Button>
+                        </div>
+                      )}
+
+                      {cameraStatus === "scanning" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFacingMode((m) =>
+                              m === "environment" ? "user" : "environment"
+                            )
+                          }
+                          aria-label="Switch camera"
+                          title="Switch camera"
+                          className="absolute top-3 right-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
+                        >
+                          <SwitchCamera className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    {scanError && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-[var(--hard)]/30 bg-[var(--hard-bg)] px-3.5 py-2.5 text-xs text-[var(--hard)] flex items-center justify-between gap-2"
+                      >
+                        <span>{scanError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setScanError(null)}
+                          aria-label="Dismiss error"
+                          className="shrink-0 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     )}
 
                     {cameraStatus === "error" && (
-                      <div className="p-6 text-center space-y-3 text-white max-w-sm">
-                        <AlertTriangle className="w-7 h-7 text-[var(--med)] mx-auto" />
-                        <p className="text-xs leading-relaxed text-neutral-300">
-                          {cameraError}
-                        </p>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                          onClick={() => void startCamera()}
-                        >
-                          Retry Camera
-                        </Button>
+                      <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3 space-y-1.5">
+                        <span className="text-[11px] font-mono uppercase text-[var(--muted)]">
+                          Camera unavailable? Paste QR payload (auto-validates Step 1)
+                        </span>
+                        <input
+                          type="text"
+                          value={manualToken}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setManualToken(val);
+                            if (val.trim().startsWith("ZAPQR1:")) {
+                              void submitStep1Qr(val);
+                            }
+                          }}
+                          placeholder="ZAPQR1:..."
+                          className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                        />
                       </div>
                     )}
 
-                    {cameraStatus === "scanning" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFacingMode((m) =>
-                            m === "environment" ? "user" : "environment"
-                          )
-                        }
-                        aria-label="Switch camera"
-                        title="Switch camera"
-                        className="absolute top-3 right-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white border border-white/20 hover:bg-black/80 cursor-pointer"
-                      >
-                        <SwitchCamera className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  {scanError && (
-                    <div
-                      role="alert"
-                      className="rounded-xl border border-[var(--hard)]/30 bg-[var(--hard-bg)] px-3.5 py-2.5 text-xs text-[var(--hard)] flex items-center justify-between gap-2"
-                    >
-                      <span>{scanError}</span>
-                      <button
-                        type="button"
-                        onClick={() => setScanError(null)}
-                        aria-label="Dismiss error"
-                        className="shrink-0 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--inset)] px-3.5 py-2.5 text-[11px] text-[var(--muted)]">
+                      Step 1 validates the rolling QR. Step 2 confirms your face signature before marking present.
                     </div>
-                  )}
-
-                  {/* Fallback if device camera is blocked/unavailable (auto-submits when valid token pasted) */}
-                  {cameraStatus === "error" && (
-                    <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3 space-y-1.5">
-                      <span className="text-[11px] font-mono uppercase text-[var(--muted)]">
-                        Camera unavailable? Paste QR payload (auto-marks on paste)
-                      </span>
-                      <input
-                        type="text"
-                        value={manualToken}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setManualToken(val);
-                          if (val.trim().startsWith("ZAPQR1:")) {
-                            void submitScannedToken(val);
-                          }
-                        }}
-                        placeholder="ZAPQR1:..."
-                        className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                    </div>
-                  )}
-
-                  <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--inset)] px-3.5 py-2.5 text-[11px] text-[var(--muted)]">
-                    Auto-submitting as{" "}
-                    <span className="font-semibold text-[var(--ink)]">{student.name}</span>{" "}
-                    (<span className="font-mono">{student.email}</span> ·{" "}
-                    <span className="font-mono">{student.studentId}</span>)
-                  </div>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )
           ) : (
-            /* Tab 2: Student Attendance History with Option A Filter Design (Subject Chips + Month) */
+            /* Tab 2: Student Attendance History with Subject Chips + Month Filter */
             <div className="space-y-3">
-              {/* Mobile-first Subject Chips */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 <button
                   type="button"
@@ -653,7 +1050,6 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 ))}
               </div>
 
-              {/* Search + Month Filter */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div className="relative flex-1 min-w-0">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--subtle)]" />
@@ -692,7 +1088,6 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                 </select>
               </div>
 
-              {/* History List */}
               {historyLoading ? (
                 <div className="py-10 flex items-center justify-center">
                   <Loader2 className="w-5 h-5 animate-spin text-[var(--accent)]" />
@@ -700,7 +1095,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
               ) : historyItems.length === 0 ? (
                 <EmptyState
                   title="No attendance records yet"
-                  description="Scan a classroom rolling QR code to record your attendance."
+                  description="Scan a classroom rolling QR code and verify your face to record attendance."
                 />
               ) : (
                 <div className="max-h-72 overflow-y-auto space-y-2 pr-0.5">

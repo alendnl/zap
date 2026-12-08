@@ -10,6 +10,8 @@ from typing import Optional, Tuple
 
 
 TOKEN_PREFIX = "ZAPQR1"
+CHALLENGE_PREFIX = "ZAPCH1"
+DEFAULT_FACE_DISTANCE_THRESHOLD = 0.55
 
 
 def compute_grace_seconds(interval_seconds: int) -> int:
@@ -92,3 +94,68 @@ def verify_qr_token_timing_and_sig(
         if elapsed_since_rotation <= grace:
             return True, "OK"
     return False, "EXPIRED_QR"
+
+
+def _email_digest(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:12]
+
+
+def sign_challenge_token(
+    challenge_id: str,
+    session_id: str,
+    email: str,
+    qr_epoch: int,
+    secret: str,
+) -> str:
+    """Create a Step-1-verified challenge token for Step-2 Face Recognition."""
+    ed = _email_digest(email)
+    message = f"{challenge_id}:{session_id}:{ed}:{qr_epoch}".encode("utf-8")
+    sig = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()[:24]
+    return f"{CHALLENGE_PREFIX}:{challenge_id}:{session_id}:{ed}:{qr_epoch}:{sig}"
+
+
+def parse_and_verify_challenge_token(
+    token: str,
+    expected_email: str,
+    secret: str,
+) -> Optional[Tuple[str, str, int]]:
+    """Verify Step-1 challenge token signature & email binding. Returns (challenge_id, session_id, qr_epoch)."""
+    parts = token.strip().split(":")
+    if len(parts) != 6 or parts[0] != CHALLENGE_PREFIX:
+        return None
+    _, challenge_id, session_id, ed, epoch_str, sig = parts
+    if not challenge_id or not session_id or not sig:
+        return None
+    try:
+        qr_epoch = int(epoch_str)
+    except ValueError:
+        return None
+    if not hmac.compare_digest(ed, _email_digest(expected_email)):
+        return None
+    expected_token = sign_challenge_token(challenge_id, session_id, expected_email, qr_epoch, secret)
+    expected_sig = expected_token.rsplit(":", 1)[-1]
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+    return challenge_id, session_id, qr_epoch
+
+
+def compare_face_signatures(
+    stored: list[float],
+    live: list[float],
+    threshold: float = DEFAULT_FACE_DISTANCE_THRESHOLD,
+) -> Tuple[bool, float, float]:
+    """
+    Compare two 128-D face descriptors using Euclidean distance.
+    Returns (is_match, distance, confidence_percent).
+    """
+    if not stored or not live or len(stored) != len(live):
+        return False, 999.0, 0.0
+    if not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in live):
+        return False, 999.0, 0.0
+    live_norm = math.sqrt(sum(float(v) * float(v) for v in live))
+    if live_norm < 0.1:
+        return False, 999.0, 0.0
+
+    dist = math.sqrt(sum((float(a) - float(b)) ** 2 for a, b in zip(stored, live)))
+    confidence = round(max(0.0, min(100.0, (1.0 - (dist / 1.2)) * 100.0)), 1)
+    return dist <= threshold, round(dist, 4), confidence

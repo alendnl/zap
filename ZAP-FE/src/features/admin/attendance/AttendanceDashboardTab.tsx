@@ -450,7 +450,7 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                     <th className="py-2.5 px-3">College ID</th>
                     <th className="py-2.5 px-3">Batch · Subject</th>
                     <th className="py-2.5 px-3">Date &amp; Timestamp</th>
-                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Verification</th>
                     <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -473,7 +473,12 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                         {rec.sessionDate} · {new Date(rec.markedAt).toLocaleTimeString()}
                       </td>
                       <td className="py-2.5 px-3">
-                        <Badge variant="accent">Present</Badge>
+                        <Badge variant="accent" className="font-mono">
+                          {rec.verificationMethod || "QR+FACE"}
+                          {typeof rec.faceMatchScore === "number"
+                            ? ` · ${rec.faceMatchScore}%`
+                            : ""}
+                        </Badge>
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <Button
@@ -524,6 +529,7 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                     <th className="py-2.5 px-3">Attendance %</th>
                     <th className="py-2.5 px-3">Subjects</th>
                     <th className="py-2.5 px-3">Last Check-In</th>
+                    <th className="py-2.5 px-3 text-right">Face ID</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-muted)]">
@@ -561,6 +567,22 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[var(--muted)] whitespace-nowrap">
                         {new Date(row.lastMarkedAt).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={async () => {
+                            try {
+                              await attendanceApi.resetStudentFace(adminEmail, row.email);
+                              toast.success(`Reset Face ID for ${row.studentName}. They will re-enroll on next login.`);
+                            } catch (err: unknown) {
+                              toast.error(err instanceof Error ? err.message : "Failed to reset face signature.");
+                            }
+                          }}
+                        >
+                          Reset Face
+                        </Button>
                       </td>
                     </tr>
                   ))}

@@ -1,10 +1,16 @@
 import hashlib
+import math
 import secrets
 from typing import Optional, Tuple
 from datetime import datetime, timezone
 import uuid
 
-from app.auth.models import StudentSignUpRequest, StudentLoginRequest, StudentProfile
+from app.auth.models import (
+    FaceStatusResponse,
+    StudentLoginRequest,
+    StudentProfile,
+    StudentSignUpRequest,
+)
 
 
 def hash_password(password: str) -> str:
@@ -72,6 +78,9 @@ class AuthService:
             "passingYear": req.passingYear,
             "email": email_clean,
             "passwordHash": pwd_hash,
+            "faceEnrolled": False,
+            "faceSignature": None,
+            "faceEnrolledAt": None,
             "createdAt": now,
         }
 
@@ -81,15 +90,7 @@ class AuthService:
             self._memory_users[user_id] = doc
 
         token = f"tok-{secrets.token_urlsafe(32)}"
-        profile = StudentProfile(
-            id=user_id,
-            name=doc["name"],
-            studentId=doc["studentId"],
-            collegeName=doc["collegeName"],
-            passingYear=doc["passingYear"],
-            email=doc["email"],
-            createdAt=doc["createdAt"],
-        )
+        profile = self._doc_to_profile(doc)
         return profile, token
 
     def login(self, req: StudentLoginRequest) -> Tuple[StudentProfile, str]:
@@ -118,34 +119,13 @@ class AuthService:
             raise ValueError("Invalid email/ID or password.")
 
         token = f"tok-{secrets.token_urlsafe(32)}"
-        profile = StudentProfile(
-            id=user_doc.get("id", user_doc.get("_id")),
-            name=user_doc["name"],
-            studentId=user_doc["studentId"],
-            collegeName=user_doc["collegeName"],
-            passingYear=user_doc.get("passingYear"),
-            email=user_doc["email"],
-            createdAt=user_doc.get("createdAt", datetime.now(timezone.utc).isoformat()),
-        )
+        profile = self._doc_to_profile(user_doc)
         return profile, token
 
-    def get_profile(self, identifier: str) -> Optional[StudentProfile]:
-        coll = self._get_collection()
-        user_doc = None
-
-        if coll is not None:
-            user_doc = coll.find_one({
-                "$or": [{"id": identifier}, {"_id": identifier}, {"email": identifier.lower()}, {"studentId": identifier}]
-            })
-        else:
-            for u in self._memory_users.values():
-                if u.get("id") == identifier or u.get("email") == identifier.lower() or u.get("studentId") == identifier:
-                    user_doc = u
-                    break
-
-        if not user_doc:
-            return None
-
+    @staticmethod
+    def _doc_to_profile(user_doc: dict) -> StudentProfile:
+        sig = user_doc.get("faceSignature")
+        has_sig = isinstance(sig, list) and len(sig) >= 64
         return StudentProfile(
             id=user_doc.get("id", user_doc.get("_id")),
             name=user_doc["name"],
@@ -153,8 +133,124 @@ class AuthService:
             collegeName=user_doc["collegeName"],
             passingYear=user_doc.get("passingYear"),
             email=user_doc["email"],
+            faceEnrolled=bool(user_doc.get("faceEnrolled") or has_sig),
+            faceEnrolledAt=user_doc.get("faceEnrolledAt"),
             createdAt=user_doc.get("createdAt", datetime.now(timezone.utc).isoformat()),
         )
+
+    def _find_user_doc(
+        self,
+        identifier: Optional[str] = None,
+        email: Optional[str] = None,
+    ) -> Optional[dict]:
+        coll = self._get_collection()
+        clauses: list[dict[str, str]] = []
+        if identifier and identifier.strip():
+            ident = identifier.strip()
+            clauses.extend(
+                [
+                    {"id": ident},
+                    {"_id": ident},
+                    {"email": ident.lower()},
+                    {"studentId": ident},
+                ]
+            )
+        if email and email.strip():
+            clauses.append({"email": email.strip().lower()})
+        if not clauses:
+            return None
+
+        if coll is not None:
+            return coll.find_one({"$or": clauses})
+
+        ident_lower = identifier.strip().lower() if identifier else ""
+        email_lower = email.strip().lower() if email else ""
+        for u in self._memory_users.values():
+            if (
+                (identifier and (u.get("id") == identifier.strip() or u.get("email") == ident_lower or u.get("studentId") == identifier.strip()))
+                or (email_lower and u.get("email") == email_lower)
+            ):
+                return u
+        return None
+
+    def get_profile(self, identifier: str) -> Optional[StudentProfile]:
+        user_doc = self._find_user_doc(identifier=identifier)
+        if not user_doc:
+            return None
+        return self._doc_to_profile(user_doc)
+
+    def get_face_status(
+        self,
+        user_id: Optional[str] = None,
+        email: Optional[str] = None,
+    ) -> FaceStatusResponse:
+        user_doc = self._find_user_doc(identifier=user_id, email=email)
+        if not user_doc:
+            return FaceStatusResponse(faceEnrolled=False, faceEnrolledAt=None, student=None)
+        profile = self._doc_to_profile(user_doc)
+        return FaceStatusResponse(
+            faceEnrolled=profile.faceEnrolled,
+            faceEnrolledAt=profile.faceEnrolledAt,
+            student=profile,
+        )
+
+    def enroll_face(
+        self,
+        face_signature: list[float],
+        user_id: Optional[str] = None,
+        email: Optional[str] = None,
+    ) -> StudentProfile:
+        if not face_signature or len(face_signature) < 64:
+            raise ValueError("Invalid face signature vector.")
+        if not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in face_signature):
+            raise ValueError("Face signature contains non-finite values.")
+        norm = math.sqrt(sum(float(v) * float(v) for v in face_signature))
+        if norm < 0.1:
+            raise ValueError("Face signature vector is empty or invalid.")
+
+        user_doc = self._find_user_doc(identifier=user_id, email=email)
+        if not user_doc:
+            raise ValueError("Student account not found.")
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        clean_sig = [round(float(v), 6) for v in face_signature]
+        coll = self._get_collection()
+        if coll is not None:
+            coll.update_one(
+                {"_id": user_doc["_id"]},
+                {
+                    "$set": {
+                        "faceSignature": clean_sig,
+                        "faceEnrolled": True,
+                        "faceEnrolledAt": now_iso,
+                    }
+                },
+            )
+            updated = coll.find_one({"_id": user_doc["_id"]}) or user_doc
+        else:
+            user_doc["faceSignature"] = clean_sig
+            user_doc["faceEnrolled"] = True
+            user_doc["faceEnrolledAt"] = now_iso
+            updated = user_doc
+        return self._doc_to_profile(updated)
+
+    def reset_face(self, identifier: str) -> StudentProfile:
+        user_doc = self._find_user_doc(identifier=identifier)
+        if not user_doc:
+            raise ValueError("Student account not found.")
+        coll = self._get_collection()
+        if coll is not None:
+            coll.update_one(
+                {"_id": user_doc["_id"]},
+                {"$set": {"faceSignature": None, "faceEnrolled": False, "faceEnrolledAt": None}},
+            )
+            updated = coll.find_one({"_id": user_doc["_id"]}) or user_doc
+        else:
+            user_doc["faceSignature"] = None
+            user_doc["faceEnrolled"] = False
+            user_doc["faceEnrolledAt"] = None
+            updated = user_doc
+        return self._doc_to_profile(updated)
 
     def get_colleges_catalog(self) -> list[str]:
         """Fetch the colleges list from the `catalog` collection (key='colleges')."""

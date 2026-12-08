@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminApi } from "@/services/adminApi";
-import { AUTH_CHANGE_EVENT, authApi, getStoredStudent } from "@/services/authApi";
+import { AUTH_CHANGE_EVENT, authApi, getStoredStudent, setStoredStudent } from "@/services/authApi";
 import type { Student } from "@/types/auth";
 
 export interface UseAuthSessionOptions {
@@ -14,6 +14,8 @@ export interface UseAuthSessionResult {
   student: Student | null;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  faceEnrolled: boolean;
+  faceChecking: boolean;
   authInitializing: boolean;
   adminChecking: boolean;
   refreshAdminStatus: () => Promise<boolean>;
@@ -33,7 +35,9 @@ export function useAuthSession(
   const [authInitializing, setAuthInitializing] = useState<boolean>(true);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [adminChecking, setAdminChecking] = useState<boolean>(false);
+  const [faceChecking, setFaceChecking] = useState<boolean>(false);
   const latestEmailRef = useRef<string>("");
+  const syncedFaceKeyRef = useRef<string>("");
 
   const verifyAdmin = useCallback(async (email?: string | null): Promise<boolean> => {
     const cleanEmail = email?.trim() ?? "";
@@ -99,6 +103,45 @@ export function useAuthSession(
     void verifyAdmin(student?.email);
   }, [authInitializing, skipAdminCheck, student?.email, verifyAdmin]);
 
+  useEffect(() => {
+    if (authInitializing || !student?.email) {
+      syncedFaceKeyRef.current = "";
+      setFaceChecking(false);
+      return;
+    }
+    const key = `${student.id}:${student.email}`;
+    if (syncedFaceKeyRef.current === key) return;
+    syncedFaceKeyRef.current = key;
+
+    let active = true;
+    setFaceChecking(true);
+    authApi
+      .getFaceStatus({ userId: student.id, email: student.email })
+      .then((res) => {
+        if (!active || !res.student) return;
+        if (
+          student.faceEnrolled !== res.faceEnrolled ||
+          student.faceEnrolledAt !== res.faceEnrolledAt
+        ) {
+          setStoredStudent({
+            ...student,
+            faceEnrolled: res.faceEnrolled,
+            faceEnrolledAt: res.faceEnrolledAt ?? null,
+          });
+        }
+      })
+      .catch(() => {
+        // Keep cached student state if status check fails transiently
+      })
+      .finally(() => {
+        if (active) setFaceChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authInitializing, student]);
+
   const refreshAdminStatus = useCallback(async (): Promise<boolean> => {
     if (!student?.email) {
       setIsAdmin(false);
@@ -115,6 +158,8 @@ export function useAuthSession(
     student,
     isAuthenticated: Boolean(student),
     isAdmin,
+    faceEnrolled: Boolean(student?.faceEnrolled),
+    faceChecking,
     authInitializing,
     adminChecking,
     refreshAdminStatus,
