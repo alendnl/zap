@@ -354,14 +354,11 @@ jobs:
             gcloud run services add-iam-policy-binding "$EXECUTOR_SERVICE" \
               --project="$PROJECT_ID" --region="$REGION" \
               --member="serviceAccount:${invoker_sa}" \
-              --role=roles/run.invoker --quiet &
+              --role=roles/run.invoker --quiet
           done
-          PID_BIND=$!
 
           wait "$PID_API"
           echo "API deployed successfully."
-
-          wait "$PID_BIND"
           echo "Task caller invoker binding confirmed."
 
       - name: Verify deployment
