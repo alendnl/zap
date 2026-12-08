@@ -6,7 +6,6 @@ import { AppTopNav } from "@/components/layout/AppTopNav";
 import { useToast } from "@/components/ui/ToastProvider";
 import { DEFAULT_TAB, isTabEnabled, type NavigationTopic } from "@/config/tabs";
 import { StudentAuthView } from "@/features/auth/StudentAuthView";
-import { FaceEnrollmentGate } from "@/features/auth/FaceEnrollmentGate";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { ProblemCatalog } from "@/features/catalog/ProblemCatalog";
@@ -62,8 +61,7 @@ function WorkspaceLoadingScreen({ message }: { message: string }) {
 }
 
 export default function Home() {
-  const { student, isAdmin, faceEnrolled, faceChecking, authInitializing, adminChecking, logout } = useAuthSession();
-  const [adminSkippedGate, setAdminSkippedGate] = useState(false);
+  const { student, isAdmin, logout, authInitializing } = useAuthSession();
   const toast = useToast();
 
   const [activeTab, setActiveTab] = useState<NavigationTopic>(DEFAULT_TAB);
@@ -225,22 +223,11 @@ export default function Home() {
     return questions.filter((q) => q.slug !== "vanilla-compiler" && Boolean(q.tags?.includes("basic-programming")) === isBasic);
   }, [activeTab, questions]);
 
-  if (authInitializing || (student && !faceEnrolled && (faceChecking || adminChecking))) {
+  if (authInitializing) {
     return <WorkspaceLoadingScreen message="Loading workspace..." />;
   }
 
   if (!student) return <StudentAuthView intendedProblemSlug={intendedProblem} onSuccess={() => { if (intendedProblem) void openQuestion(intendedProblem, false); }} />;
-  if (!faceEnrolled && !(isAdmin && adminSkippedGate)) {
-    return (
-      <FaceEnrollmentGate
-        student={student}
-        isAdmin={isAdmin}
-        onEnrolled={() => setAdminSkippedGate(false)}
-        onLogout={logout}
-        onSkipAsAdmin={() => setAdminSkippedGate(true)}
-      />
-    );
-  }
   if (selectedQuestion) return <StudentWorkspace question={selectedQuestion} onBackToCatalog={handleBackToCatalog} />;
   if (intendedProblem) return <WorkspaceLoadingScreen message="Loading problem..." />;
   if (activeContestSession) {

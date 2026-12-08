@@ -74,9 +74,14 @@ class CancelChallengeRequest(BaseModel):
     email: Optional[str] = Field(default=None, max_length=150)
 
 
+class AttendanceConfigResponse(BaseModel):
+    faceAuthEnabled: bool = True
+
+
 class MarkAttendanceRequest(BaseModel):
-    qrChallengeToken: str = Field(..., min_length=8, max_length=512)
-    faceSignature: list[float] = Field(..., min_length=64, max_length=512)
+    qrChallengeToken: Optional[str] = Field(default=None, min_length=8, max_length=512)
+    faceSignature: Optional[list[float]] = Field(default=None, min_length=64, max_length=512)
+    qrToken: Optional[str] = Field(default=None, min_length=8, max_length=512)
     userId: Optional[str] = Field(default=None, max_length=120)
     email: Optional[str] = Field(default=None, max_length=150)
 

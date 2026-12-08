@@ -1,6 +1,8 @@
+import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 import type {
   AttendanceAttemptLog,
+  AttendanceConfigResponse,
   AttendanceDashboardOverview,
   AttendanceRecord,
   AttendanceRecordsPage,
@@ -213,6 +215,17 @@ export const attendanceApi = {
       undefined,
       adminEmail
     );
+  },
+
+  getConfig: async (): Promise<AttendanceConfigResponse> => {
+    if (!DEFAULT_FACE_AUTH_ENABLED) {
+      return { faceAuthEnabled: false };
+    }
+    try {
+      return await attendanceFetch<AttendanceConfigResponse>("/api/v1/attendance/config");
+    } catch {
+      return { faceAuthEnabled: DEFAULT_FACE_AUTH_ENABLED };
+    }
   },
 
   verifyQr: (payload: VerifyQrPayload): Promise<VerifyQrResponse> =>

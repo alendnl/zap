@@ -11,7 +11,8 @@ from typing import Optional, Tuple
 
 TOKEN_PREFIX = "ZAPQR1"
 CHALLENGE_PREFIX = "ZAPCH1"
-DEFAULT_FACE_DISTANCE_THRESHOLD = 0.55
+DEFAULT_FACE_DISTANCE_THRESHOLD = 0.42
+DEFAULT_FACE_COSINE_THRESHOLD = 0.90
 
 
 def compute_grace_seconds(interval_seconds: int) -> int:
@@ -143,19 +144,24 @@ def compare_face_signatures(
     stored: list[float],
     live: list[float],
     threshold: float = DEFAULT_FACE_DISTANCE_THRESHOLD,
+    cosine_threshold: float = DEFAULT_FACE_COSINE_THRESHOLD,
 ) -> Tuple[bool, float, float]:
     """
-    Compare two 128-D face descriptors using Euclidean distance.
+    Compare two 128-D face descriptors using both Euclidean distance and cosine similarity.
     Returns (is_match, distance, confidence_percent).
     """
     if not stored or not live or len(stored) != len(live):
         return False, 999.0, 0.0
     if not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in live):
         return False, 999.0, 0.0
+    stored_norm = math.sqrt(sum(float(v) * float(v) for v in stored))
     live_norm = math.sqrt(sum(float(v) * float(v) for v in live))
-    if live_norm < 0.1:
+    if stored_norm < 0.1 or live_norm < 0.1:
         return False, 999.0, 0.0
 
     dist = math.sqrt(sum((float(a) - float(b)) ** 2 for a, b in zip(stored, live)))
-    confidence = round(max(0.0, min(100.0, (1.0 - (dist / 1.2)) * 100.0)), 1)
-    return dist <= threshold, round(dist, 4), confidence
+    dot = sum(float(a) * float(b) for a, b in zip(stored, live))
+    cosine_sim = dot / (stored_norm * live_norm)
+    confidence = round(max(0.0, min(100.0, (1.0 - (dist / 1.0)) * 100.0)), 1)
+    is_match = dist <= threshold and cosine_sim >= cosine_threshold
+    return is_match, round(dist, 4), confidence

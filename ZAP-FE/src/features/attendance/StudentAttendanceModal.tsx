@@ -27,8 +27,11 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cn } from "@/lib/cn";
 import {
   averageFaceDescriptors,
-  detectSingleFaceDescriptor,
+  captureMirroredSnapshot,
+  detectFaceInOval,
+  euclideanDistance,
   loadFaceModels,
+  type OvalFaceStatus,
 } from "@/lib/faceRecognition";
 import { attendanceApi } from "@/services/attendanceApi";
 import type {
@@ -47,6 +50,8 @@ export interface StudentAttendanceModalProps {
   onClose: () => void;
   student: Student | null;
   onSignInClick?: () => void;
+  faceAuthEnabled?: boolean;
+  onOpenAddFace?: () => void;
 }
 
 interface BarcodeDetectorLike {
@@ -59,6 +64,8 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
   onClose,
   student,
   onSignInClick,
+  faceAuthEnabled = true,
+  onOpenAddFace,
 }) => {
   const toast = useToast();
 
@@ -77,8 +84,12 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
 
   // Step 2 Face Verification state
   const [faceStatus, setFaceStatus] = useState<
-    "idle" | "loading" | "scanning" | "verifying" | "error"
+    "idle" | "loading" | "scanning" | "preview" | "verifying" | "error"
   >("idle");
+  const [ovalStatus, setOvalStatus] = useState<OvalFaceStatus>("no_face");
+  const [faceSampleCount, setFaceSampleCount] = useState(0);
+  const [faceSnapshotUrl, setFaceSnapshotUrl] = useState<string | null>(null);
+  const [capturedFaceSignature, setCapturedFaceSignature] = useState<number[] | null>(null);
   const [faceStatusText, setFaceStatusText] = useState("Preparing face verification...");
   const [faceError, setFaceError] = useState<string | null>(null);
 
@@ -102,6 +113,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const faceLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const faceSamplesRef = useRef<number[][]>([]);
   const submittingRef = useRef<boolean>(false);
   const lastScannedRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
   const detectorRef = useRef<BarcodeDetectorLike | null>(null);
@@ -149,6 +161,11 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       }
       stopAllCameras();
       submittingRef.current = false;
+      faceSamplesRef.current = [];
+      setFaceSampleCount(0);
+      setFaceSnapshotUrl(null);
+      setCapturedFaceSignature(null);
+      setOvalStatus("no_face");
       setQrChallenge(null);
       setScanResult(null);
       setFaceError(null);
@@ -162,6 +179,11 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
     if (open) {
       setActiveTab(initialTab);
       setStep("qr");
+      faceSamplesRef.current = [];
+      setFaceSampleCount(0);
+      setFaceSnapshotUrl(null);
+      setCapturedFaceSignature(null);
+      setOvalStatus("no_face");
       setQrChallenge(null);
       setScanResult(null);
       setScanError(null);
@@ -222,6 +244,24 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       setScanError(null);
 
       try {
+        if (!faceAuthEnabled) {
+          const res = await attendanceApi.markAttendance({
+            qrToken: trimmed,
+            userId: student.id,
+            email: student.email,
+          });
+          stopAllCameras();
+          setScanResult(res);
+          setStep("done");
+          if (res.alreadyMarked) {
+            toast.info(res.message);
+          } else {
+            toast.success(res.message);
+            void loadHistory();
+          }
+          return;
+        }
+
         const res = await attendanceApi.verifyQr({
           qrToken: trimmed,
           userId: student.id,
@@ -259,7 +299,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
         setVerifyingQr(false);
       }
     },
-    [stopAllCameras, student, toast]
+    [faceAuthEnabled, loadHistory, stopAllCameras, student, toast]
   );
 
   // Step 2: Verify Live Face Signature and commit attendance
@@ -305,7 +345,13 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
 
   // Camera Effect for Step 1 (Rear Camera QR Scan)
   const startQrCamera = useCallback(async () => {
-    if (!open || !student || !student.faceEnrolled || activeTab !== "scan" || step !== "qr") {
+    if (
+      !open ||
+      !student ||
+      (faceAuthEnabled && !student.faceEnrolled) ||
+      activeTab !== "scan" ||
+      step !== "qr"
+    ) {
       return;
     }
 
@@ -425,13 +471,18 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           : "Unable to access device camera.";
       setCameraError(msg);
     }
-  }, [activeTab, facingMode, open, step, stopAllCameras, student, submitStep1Qr]);
+  }, [activeTab, faceAuthEnabled, facingMode, open, step, stopAllCameras, student, submitStep1Qr]);
 
   // Camera Effect for Step 2 (Front Camera Face Recognition)
   const startFaceCamera = useCallback(async () => {
     if (!open || !student || activeTab !== "scan" || step !== "face") return;
 
     stopAllCameras();
+    faceSamplesRef.current = [];
+    setFaceSampleCount(0);
+    setFaceSnapshotUrl(null);
+    setCapturedFaceSignature(null);
+    setOvalStatus("no_face");
     setFaceError(null);
     setFaceStatus("loading");
     setFaceStatusText("Loading face verification...");
@@ -478,24 +529,59 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       await video.play();
 
       setFaceStatus("scanning");
-      setFaceStatusText("Validation Pending — Look at the front camera");
+      setFaceStatusText("Move your face inside the circle");
 
-      const collected: number[][] = [];
+      const REQUIRED_FACE_SAMPLES = 4;
+      const OVAL_PROMPT: Record<OvalFaceStatus, string> = {
+        no_face: "Look directly at the front camera",
+        outside_oval: "Move your face inside the circle",
+        too_far: "Move closer to the camera",
+        too_close: "Move back slightly",
+        ok: "Hold still — capturing face signature...",
+      };
+
       const tickFace = async () => {
         if (!streamRef.current || !faceVideoRef.current || submittingRef.current) return;
 
         try {
-          const sample = await detectSingleFaceDescriptor(faceVideoRef.current);
-          if (sample && sample.score >= 0.5 && sample.boxWidth >= 75) {
-            collected.push(sample.descriptor);
-            setFaceStatusText(`Face detected — verifying (${collected.length}/2)...`);
-            if (collected.length >= 2) {
-              const averaged = averageFaceDescriptors(collected);
-              await submitStep2Face(averaged);
-              return;
+          const result = await detectFaceInOval(faceVideoRef.current);
+          setOvalStatus(result.status);
+
+          if (result.status === "ok" && result.sample) {
+            const prev = faceSamplesRef.current;
+            const last = prev[prev.length - 1];
+            const isStable =
+              !last || euclideanDistance(last, result.sample.descriptor) < 0.35;
+
+            if (isStable) {
+              const next = [...prev, result.sample.descriptor];
+              faceSamplesRef.current = next;
+              setFaceSampleCount(next.length);
+              setFaceStatusText(
+                `Hold still — capturing (${next.length}/${REQUIRED_FACE_SAMPLES})...`
+              );
+
+              if (next.length >= REQUIRED_FACE_SAMPLES) {
+                const averaged = averageFaceDescriptors(next);
+                const snapshot = captureMirroredSnapshot(faceVideoRef.current);
+                stopAllCameras();
+                setCapturedFaceSignature(averaged);
+                setFaceSnapshotUrl(snapshot);
+                setFaceStatus("preview");
+                setFaceStatusText("Face signature captured — click Accept Face to verify");
+                return;
+              }
+            } else {
+              faceSamplesRef.current = [result.sample.descriptor];
+              setFaceSampleCount(1);
+              setFaceStatusText("Hold still — recapturing steady pose (1/4)...");
             }
           } else {
-            setFaceStatusText("Validation Pending — Center your face in the oval");
+            if (result.status === "no_face") {
+              faceSamplesRef.current = [];
+              setFaceSampleCount(0);
+            }
+            setFaceStatusText(OVAL_PROMPT[result.status]);
           }
         } catch {
           // Continue polling next frame
@@ -504,7 +590,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
         if (streamRef.current && !submittingRef.current) {
           faceLoopRef.current = setTimeout(() => {
             void tickFace();
-          }, 420);
+          }, 550);
         }
       };
 
@@ -522,7 +608,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           : "Unable to open front camera."
       );
     }
-  }, [activeTab, open, step, stopAllCameras, student, submitStep2Face]);
+  }, [activeTab, open, step, stopAllCameras, student]);
 
   useEffect(() => {
     if (!open || !student || activeTab !== "scan") {
@@ -530,7 +616,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       return;
     }
 
-    if (step === "qr" && student.faceEnrolled) {
+    if (step === "qr" && (!faceAuthEnabled || student.faceEnrolled)) {
       void startQrCamera();
     } else if (step === "face") {
       void startFaceCamera();
@@ -541,17 +627,12 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
     return () => {
       stopAllCameras();
     };
-  }, [open, student, activeTab, step, startQrCamera, startFaceCamera, stopAllCameras]);
+  }, [open, student, faceAuthEnabled, activeTab, step, startQrCamera, startFaceCamera, stopAllCameras]);
 
-  const handleManualFaceVerify = async () => {
-    if (!faceVideoRef.current || submittingRef.current) return;
+  const handleAcceptCapturedFace = async () => {
+    if (!capturedFaceSignature || submittingRef.current) return;
     setFaceError(null);
-    const sample = await detectSingleFaceDescriptor(faceVideoRef.current);
-    if (!sample) {
-      setFaceError("No clear face detected. Position your face inside the oval.");
-      return;
-    }
-    await submitStep2Face(sample.descriptor);
+    await submitStep2Face(capturedFaceSignature);
   };
 
   const availableMonths = useMemo(() => {
@@ -679,26 +760,40 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
           </div>
 
           {activeTab === "scan" ? (
-            !student.faceEnrolled ? (
+            faceAuthEnabled && !student.faceEnrolled ? (
               <div className="rounded-2xl border border-[var(--med)]/35 bg-[var(--med-bg)] p-5 text-center space-y-3">
                 <ScanFace className="w-8 h-8 text-[var(--med)] mx-auto" />
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold text-[var(--ink)]">
-                    Face Signature Required First
+                    Add Face ID First
                   </h3>
                   <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
-                    Please complete one-time face registration before scanning attendance QR codes.
+                    Two-step attendance is enabled. Please add your Face ID before scanning classroom QR codes.
                   </p>
                 </div>
-                <Link href="/" onClick={handleCloseModal}>
-                  <Button variant="primary" size="sm">
-                    Register Face Signature
+                {onOpenAddFace ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      handleCloseModal();
+                      onOpenAddFace();
+                    }}
+                  >
+                    Add Face Now
                   </Button>
-                </Link>
+                ) : (
+                  <Link href="/" onClick={handleCloseModal}>
+                    <Button variant="primary" size="sm">
+                      Add Face Now
+                    </Button>
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
                 {/* 2-Step Verification Checklist Strip */}
+                {faceAuthEnabled && (
                 <div className="grid grid-cols-2 gap-2">
                   <div
                     className={cn(
@@ -736,6 +831,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                     )}
                   </div>
                 </div>
+                )}
 
                 {step === "done" && scanResult ? (
                   <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--surface)] p-5 space-y-4">
@@ -831,20 +927,45 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                     </div>
 
                     <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-black aspect-[4/3] sm:aspect-video max-h-[46dvh] w-full flex items-center justify-center">
-                      <video
-                        ref={faceVideoRef}
-                        playsInline
-                        muted
-                        autoPlay
-                        className={cn(
-                          "w-full h-full object-cover scale-x-[-1]",
-                          faceStatus === "error" && "hidden"
-                        )}
-                      />
+                      {faceStatus === "preview" && faceSnapshotUrl ? (
+                        <div className="relative h-full w-full">
+                          <img
+                            src={faceSnapshotUrl}
+                            alt="Captured face preview"
+                            className="h-full w-full object-cover"
+                          />
+                          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
+                            <div className="w-32 h-40 sm:w-40 sm:h-48 rounded-full border-2 border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.45)]" />
+                            <span className="mt-2.5 px-3 py-1 rounded-full bg-emerald-500/90 text-[11px] font-semibold text-zinc-950 text-center">
+                              Face captured (4/4) — ready to verify
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <video
+                          ref={faceVideoRef}
+                          playsInline
+                          muted
+                          autoPlay
+                          className={cn(
+                            "w-full h-full object-cover scale-x-[-1]",
+                            faceStatus === "error" && "hidden"
+                          )}
+                        />
+                      )}
 
                       {faceStatus === "scanning" && (
                         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-3">
-                          <div className="w-32 h-40 sm:w-40 sm:h-48 rounded-full border-2 border-dashed border-[var(--accent)] shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]" />
+                          <div
+                            className={cn(
+                              "w-32 h-40 sm:w-40 sm:h-48 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(0,0,0,0.38)] transition-colors duration-200",
+                              ovalStatus === "ok"
+                                ? "border-emerald-400"
+                                : ovalStatus === "no_face"
+                                ? "border-white/50"
+                                : "border-amber-400"
+                            )}
+                          />
                           <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
                             {faceStatusText}
                           </span>
@@ -885,6 +1006,21 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                       </div>
                     )}
 
+                    {faceStatus === "scanning" && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                          <span>Position face inside circle</span>
+                          <span className="tabular-nums font-mono">{faceSampleCount}/4</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--inset)]">
+                          <div
+                            className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                            style={{ width: `${Math.min(100, faceSampleCount * 25)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Button
                         variant="ghost"
@@ -894,15 +1030,27 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                       >
                         Restart from QR
                       </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        leftIcon={<ScanFace className="w-3.5 h-3.5" />}
-                        disabled={faceStatus !== "scanning"}
-                        onClick={() => void handleManualFaceVerify()}
-                      >
-                        Verify Face Now
-                      </Button>
+                      {(faceStatus === "preview" || faceStatus === "verifying") && (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={faceStatus === "verifying"}
+                            onClick={() => void startFaceCamera()}
+                          >
+                            Retake
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            leftIcon={<ScanFace className="w-3.5 h-3.5" />}
+                            disabled={faceStatus === "verifying" || !capturedFaceSignature}
+                            onClick={() => void handleAcceptCapturedFace()}
+                          >
+                            {faceStatus === "verifying" ? "Verifying..." : "Accept Face"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (

@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { History, LogIn, LogOut, QrCode, ShieldCheck, Zap } from "lucide-react";
+import { History, LogIn, LogOut, QrCode, ScanFace, ShieldCheck, Zap } from "lucide-react";
 import {
   DEFAULT_TAB,
   ENABLED_TABS,
@@ -25,6 +25,8 @@ interface AppTopNavUserPopoverProps {
   onClose: () => void;
   onLogout: () => void;
   onOpenAttendance: (tab: "scan" | "history") => void;
+  faceAuthEnabled?: boolean;
+  onOpenAddFace?: () => void;
 }
 
 export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
@@ -33,6 +35,8 @@ export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
   onClose,
   onLogout,
   onOpenAttendance,
+  faceAuthEnabled = true,
+  onOpenAddFace,
 }) => (
   <div
     role="menu"
@@ -75,6 +79,31 @@ export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
         <History className="w-3.5 h-3.5 text-[var(--muted)]" />
         <span>My Attendance History</span>
       </button>
+      {faceAuthEnabled && onOpenAddFace && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenAddFace();
+          }}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <ScanFace className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>{student.faceEnrolled ? "Face ID" : "Add Face"}</span>
+          </span>
+          <span
+            className={cn(
+              "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+              student.faceEnrolled
+                ? "bg-emerald-500/15 text-emerald-400"
+                : "bg-amber-500/15 text-amber-300"
+            )}
+          >
+            {student.faceEnrolled ? "Added ✓" : "Required"}
+          </span>
+        </button>
+      )}
       {isAdmin && (
         <Link
           href="/admin"
@@ -111,6 +140,8 @@ interface AppTopNavMobileDrawerProps {
   onLogout: () => void;
   onSignInClick?: () => void;
   onOpenAttendance: (tab: "scan" | "history") => void;
+  faceAuthEnabled?: boolean;
+  onOpenAddFace?: () => void;
 }
 
 export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
@@ -124,6 +155,8 @@ export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
   onLogout,
   onSignInClick,
   onOpenAttendance,
+  faceAuthEnabled = true,
+  onOpenAddFace,
 }) => (
   <Drawer
     open={open}
@@ -263,6 +296,31 @@ export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
           >
             <History className="w-4 h-4 text-[var(--muted)]" />
             <span>My Attendance History</span>
+          </button>
+        )}
+        {student && faceAuthEnabled && onOpenAddFace && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAddFace();
+            }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-xs font-medium cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <ScanFace className="w-4 h-4 text-[var(--accent)]" />
+              <span>{student.faceEnrolled ? "Face ID" : "Add Face"}</span>
+            </span>
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                student.faceEnrolled
+                  ? "bg-emerald-500/15 text-emerald-400"
+                  : "bg-amber-500/15 text-amber-300"
+              )}
+            >
+              {student.faceEnrolled ? "Added ✓" : "Required"}
+            </span>
           </button>
         )}
       </div>

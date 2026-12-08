@@ -7,6 +7,9 @@ import {
   StudentAttendanceModal,
   type StudentAttendanceTab,
 } from "@/features/attendance/StudentAttendanceModal";
+import { AddFaceModal } from "@/features/auth/AddFaceModal";
+import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
+import { attendanceApi } from "@/services/attendanceApi";
 import {
   ENABLED_TABS,
   TAB_CONFIG,
@@ -55,7 +58,22 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
   const [attendanceTab, setAttendanceTab] = useState<StudentAttendanceTab>("scan");
+  const [addFaceModalOpen, setAddFaceModalOpen] = useState(false);
+  const [faceAuthEnabled, setFaceAuthEnabled] = useState(DEFAULT_FACE_AUTH_ENABLED);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    attendanceApi
+      .getConfig()
+      .then((cfg) => {
+        if (active) setFaceAuthEnabled(cfg.faceAuthEnabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openAttendance = (tab: StudentAttendanceTab = "scan") => {
     setAttendanceTab(tab);
@@ -225,6 +243,8 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
                   onClose={() => setProfileMenuOpen(false)}
                   onLogout={handleLogout}
                   onOpenAttendance={openAttendance}
+                  faceAuthEnabled={faceAuthEnabled}
+                  onOpenAddFace={() => setAddFaceModalOpen(true)}
                 />
               )}
             </div>
@@ -271,6 +291,8 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         onLogout={handleLogout}
         onSignInClick={onSignInClick}
         onOpenAttendance={openAttendance}
+        faceAuthEnabled={faceAuthEnabled}
+        onOpenAddFace={() => setAddFaceModalOpen(true)}
       />
 
       <StudentAttendanceModal
@@ -279,6 +301,14 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         onClose={() => setAttendanceModalOpen(false)}
         student={student}
         onSignInClick={onSignInClick}
+        faceAuthEnabled={faceAuthEnabled}
+        onOpenAddFace={() => setAddFaceModalOpen(true)}
+      />
+
+      <AddFaceModal
+        open={addFaceModalOpen}
+        onClose={() => setAddFaceModalOpen(false)}
+        student={student ?? null}
       />
     </>
   );

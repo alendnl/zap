@@ -7,7 +7,6 @@ import { ContestArena } from "@/components/ContestArena";
 import { AppTopNav } from "@/components/layout/AppTopNav";
 import { useToast } from "@/components/ui/ToastProvider";
 import { AuthModal } from "@/features/auth/AuthModal";
-import { FaceEnrollmentGate } from "@/features/auth/FaceEnrollmentGate";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { useAuthSession } from "@/hooks/useAuthSession";
@@ -19,8 +18,7 @@ import type { ContestStartResponse, ContestSummary } from "@/types/contest";
 function ContestsPageContent() {
   const searchParams = useSearchParams();
   const contestSlugParam = searchParams.get("contest");
-  const { student, isAdmin, faceEnrolled, faceChecking, adminChecking, logout } = useAuthSession();
-  const [adminSkippedGate, setAdminSkippedGate] = useState(false);
+  const { student, logout } = useAuthSession();
   const toast = useToast();
 
   const [contests, setContests] = useState<ContestSummary[]>([]);
@@ -139,17 +137,7 @@ function ContestsPageContent() {
     [student, startContestForStudent]
   );
 
-  if (student && !faceEnrolled && !faceChecking && !adminChecking && !(isAdmin && adminSkippedGate)) {
-    return (
-      <FaceEnrollmentGate
-        student={student}
-        isAdmin={isAdmin}
-        onEnrolled={() => setAdminSkippedGate(false)}
-        onLogout={logout}
-        onSkipAsAdmin={() => setAdminSkippedGate(true)}
-      />
-    );
-  }
+
 
   if (activeSession) {
     const activeSid =

@@ -7,8 +7,10 @@ from app.admin.router import get_admin_service, is_authorized_admin
 from app.admin.service import AdminService
 from app.auth.models import StudentProfile
 from app.auth.service import AuthService
+from app.config import get_settings
 from app.attendance.models import (
     AttendanceAttemptLog,
+    AttendanceConfigResponse,
     AttendanceDashboardOverview,
     AttendanceRecordsPage,
     AttendanceSessionSummary,
@@ -192,6 +194,11 @@ def list_attendance_attempt_logs(
 ):
     _require_admin(email, x_admin_email, admin_service)
     return service.list_attempt_logs(session_id=session_id, limit=limit)
+
+
+@router.get("/attendance/config", response_model=AttendanceConfigResponse)
+def get_attendance_config():
+    return AttendanceConfigResponse(faceAuthEnabled=get_settings().ENABLE_FACE_AUTH)
 
 
 @router.post("/attendance/verify-qr", response_model=VerifyQrResponse)

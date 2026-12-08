@@ -10,6 +10,8 @@ import uuid
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.config import get_settings
+
 from app.attendance.models import (
     AttendanceAttemptLog,
     AttendanceDashboardOverview,
@@ -283,7 +285,7 @@ class AttendanceService:
     ) -> VerifyQrResponse:
         """Step 1 of 2FA: validate rolling QR within TTL without marking attendance yet."""
         student = self._resolve_student_profile(user_id=req.userId, email=req.email)
-        if not student["faceSignature"]:
+        if get_settings().ENABLE_FACE_AUTH and not student["faceSignature"]:
             raise AttendanceError(
                 "Face signature not registered. Complete face registration before marking attendance.",
                 412,
@@ -412,92 +414,134 @@ class AttendanceService:
     def mark_attendance(
         self,
         req: MarkAttendanceRequest,
+        now_ts: Optional[float] = None,
     ) -> MarkAttendanceResponse:
-        """Step 2 of 2FA: verify Step-1 challenge + live faceSignature, then mark PRESENT."""
+        """
+        When ENABLE_FACE_AUTH is True: Step 2 of 2FA (verify Step-1 challenge + live faceSignature).
+        When ENABLE_FACE_AUTH is False: Single-step rolling QR mark via req.qrToken.
+        """
+        face_auth_enabled = get_settings().ENABLE_FACE_AUTH
         student = self._resolve_student_profile(user_id=req.userId, email=req.email)
-        stored_sig = student["faceSignature"]
-        if not stored_sig:
-            raise AttendanceError(
-                "Face signature not registered. Complete face registration first.",
-                412,
-                "FACE_NOT_ENROLLED",
-            )
-
-        parts = req.qrChallengeToken.strip().split(":")
-        if len(parts) != 6:
-            raise AttendanceError(
-                "Invalid or missing QR verification step. Please scan the QR code again.",
-                400,
-                "INVALID_CHALLENGE",
-            )
-        session_id = parts[2]
         sessions = self._sessions_coll()
         records = self._records_coll()
-        challenges = self._challenges_coll()
 
-        session_doc = sessions.find_one({"id": session_id})
-        if not session_doc:
-            raise AttendanceError("Attendance session not found.", 404, "SESSION_NOT_FOUND")
+        if not face_auth_enabled:
+            if not req.qrToken:
+                raise AttendanceError("QR token is required.", 400, "INVALID_QR")
+            parsed_qr = parse_qr_token(req.qrToken)
+            if not parsed_qr:
+                raise AttendanceError("Invalid QR code format. Scan a valid ZAP attendance QR.", 400, "INVALID_QR")
+            session_id, epoch, nonce, sig = parsed_qr
+            session_doc = sessions.find_one({"id": session_id})
+            if not session_doc:
+                raise AttendanceError("Attendance session not found.", 404, "SESSION_NOT_FOUND")
+            if session_doc.get("status") != "ACTIVE":
+                raise AttendanceError("This attendance session has already ended.", 410, "SESSION_CLOSED")
 
-        if session_doc.get("status") != "ACTIVE":
-            self._log_attempt(session_id, student["email"], student["name"], student["studentId"], "SESSION_CLOSED")
-            raise AttendanceError("This attendance session has already ended.", 410, "SESSION_CLOSED")
+            ok, reason = verify_qr_token_timing_and_sig(
+                session_id=session_id,
+                epoch=epoch,
+                nonce=nonce,
+                sig=sig,
+                secret=session_doc["secret"],
+                interval_seconds=int(session_doc["rollingIntervalSeconds"]),
+                stored_epochs=session_doc.get("epochs") or {},
+                now_ts=now_ts,
+            )
+            if not ok:
+                self._log_attempt(session_id, student["email"], student["name"], student["studentId"], reason, epoch)
+                if reason == "EXPIRED_QR":
+                    raise AttendanceError("QR code expired. Scan the latest QR code shown on screen.", 410, "EXPIRED_QR")
+                raise AttendanceError("QR verification failed. Please scan the live classroom QR.", 403, reason)
 
-        parsed = parse_and_verify_challenge_token(
-            token=req.qrChallengeToken,
-            expected_email=student["email"],
-            secret=session_doc["secret"],
-        )
-        if not parsed:
-            raise AttendanceError(
-                "QR verification token invalid. Please scan the QR code again from Step 1.",
-                403,
-                "INVALID_CHALLENGE",
-            )
-        challenge_id, _, epoch = parsed
+            verification_method = "QR_ONLY"
+            confidence = None
+        else:
+            stored_sig = student["faceSignature"]
+            if not stored_sig:
+                raise AttendanceError(
+                    "Face signature not registered. Please add your face from the Profile menu first.",
+                    412,
+                    "FACE_NOT_ENROLLED",
+                )
+            if not req.qrChallengeToken or not req.faceSignature:
+                raise AttendanceError(
+                    "Two-step verification requires both QR verification and Face Recognition.",
+                    400,
+                    "TWO_STEP_REQUIRED",
+                )
 
-        # Ensure the Step 1 challenge is still PENDING (not cancelled, failed, or already consumed).
-        challenge_doc = challenges.find_one({"id": challenge_id, "email": student["email"]})
-        if not challenge_doc or challenge_doc.get("status") != "PENDING":
-            raise AttendanceError(
-                "Verification session interrupted. Please scan the QR code again from Step 1.",
-                409,
-                "CHALLENGE_NOT_PENDING",
-            )
+            parts = req.qrChallengeToken.strip().split(":")
+            if len(parts) != 6:
+                raise AttendanceError(
+                    "Invalid or missing QR verification step. Please scan the QR code again.",
+                    400,
+                    "INVALID_CHALLENGE",
+                )
+            session_id = parts[2]
+            challenges = self._challenges_coll()
 
-        # Step 2 Face Signature comparison (rolling QR expiry does not matter once Step 1 succeeded).
-        matched, _dist, confidence = compare_face_signatures(stored_sig, req.faceSignature)
-        if not matched:
-            challenges.update_one(
-                {"id": challenge_id, "status": "PENDING"},
-                {"$set": {"status": "FAILED"}},
-            )
-            self._log_attempt(
-                session_id,
-                student["email"],
-                student["name"],
-                student["studentId"],
-                "FACE_MISMATCH",
-                epoch,
-            )
-            raise AttendanceError(
-                "Face recognition failed. Please start again by scanning the QR code.",
-                403,
-                "FACE_MISMATCH",
-            )
+            session_doc = sessions.find_one({"id": session_id})
+            if not session_doc:
+                raise AttendanceError("Attendance session not found.", 404, "SESSION_NOT_FOUND")
 
-        # Atomically claim the pending challenge so Step 2 cannot be replayed.
-        claimed = challenges.find_one_and_update(
-            {"id": challenge_id, "email": student["email"], "status": "PENDING"},
-            {"$set": {"status": "COMPLETED", "completedAt": datetime.now(timezone.utc).isoformat()}},
-            return_document=ReturnDocument.AFTER,
-        )
-        if not claimed:
-            raise AttendanceError(
-                "Verification session already used or cancelled. Please scan the QR code again.",
-                409,
-                "CHALLENGE_CONSUMED",
+            if session_doc.get("status") != "ACTIVE":
+                self._log_attempt(session_id, student["email"], student["name"], student["studentId"], "SESSION_CLOSED")
+                raise AttendanceError("This attendance session has already ended.", 410, "SESSION_CLOSED")
+
+            parsed = parse_and_verify_challenge_token(
+                token=req.qrChallengeToken,
+                expected_email=student["email"],
+                secret=session_doc["secret"],
             )
+            if not parsed:
+                raise AttendanceError(
+                    "QR verification token invalid. Please scan the QR code again from Step 1.",
+                    403,
+                    "INVALID_CHALLENGE",
+                )
+            challenge_id, _, epoch = parsed
+
+            challenge_doc = challenges.find_one({"id": challenge_id, "email": student["email"]})
+            if not challenge_doc or challenge_doc.get("status") != "PENDING":
+                raise AttendanceError(
+                    "Verification session interrupted. Please scan the QR code again from Step 1.",
+                    409,
+                    "CHALLENGE_NOT_PENDING",
+                )
+
+            matched, _dist, confidence = compare_face_signatures(stored_sig, req.faceSignature)
+            if not matched:
+                challenges.update_one(
+                    {"id": challenge_id, "status": "PENDING"},
+                    {"$set": {"status": "FAILED"}},
+                )
+                self._log_attempt(
+                    session_id,
+                    student["email"],
+                    student["name"],
+                    student["studentId"],
+                    "FACE_MISMATCH",
+                    epoch,
+                )
+                raise AttendanceError(
+                    "Face recognition failed. Please start again by scanning the QR code.",
+                    403,
+                    "FACE_MISMATCH",
+                )
+
+            claimed = challenges.find_one_and_update(
+                {"id": challenge_id, "email": student["email"], "status": "PENDING"},
+                {"$set": {"status": "COMPLETED", "completedAt": datetime.now(timezone.utc).isoformat()}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if not claimed:
+                raise AttendanceError(
+                    "Verification session already used or cancelled. Please scan the QR code again.",
+                    409,
+                    "CHALLENGE_CONSUMED",
+                )
+            verification_method = "QR+FACE"
 
         # Duplicate check before consuming an FCFS capacity slot.
         existing = records.find_one({"sessionId": session_id, "email": student["email"]}, {"_id": 0})
@@ -545,7 +589,7 @@ class AttendanceService:
             "fcfsRank": fcfs_rank,
             "epoch": epoch,
             "status": "PRESENT",
-            "verificationMethod": "QR+FACE",
+            "verificationMethod": verification_method,
             "faceMatchScore": confidence,
             "markedAt": now_iso,
         }

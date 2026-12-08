@@ -74,9 +74,14 @@ export interface VerifyQrResponse {
   record?: AttendanceRecord | null;
 }
 
+export interface AttendanceConfigResponse {
+  faceAuthEnabled: boolean;
+}
+
 export interface MarkAttendancePayload {
-  qrChallengeToken: string;
-  faceSignature: number[];
+  qrChallengeToken?: string;
+  faceSignature?: number[];
+  qrToken?: string;
   userId?: string;
   email?: string;
 }

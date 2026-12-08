@@ -4,8 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.attendance.models import VerifyQrRequest
-from app.attendance.qr_crypto import sign_qr_token
+from app.attendance.qr_crypto import compare_face_signatures, sign_qr_token
 from app.attendance.service import AttendanceError, AttendanceService
+from app.config import get_settings
 from app.db.mongodb import clear_database_cache, ensure_indexes, set_test_database
 from app.main import app
 
@@ -449,3 +450,70 @@ def test_delete_single_and_delete_all_attendance_records():
     assert records_after["total"] == 0
     sessions_after = client.get("/api/v1/admin/attendance/sessions?email=faculty@codezap.in").json()
     assert sessions_after[0]["markedCount"] == 0
+
+
+def test_attendance_config_and_qr_only_mode(monkeypatch, setup_attendance_db):
+    client = TestClient(app)
+
+    default_cfg = client.get("/api/v1/attendance/config")
+    assert default_cfg.status_code == 200
+    assert default_cfg.json()["faceAuthEnabled"] is True
+
+    monkeypatch.setattr(get_settings(), "ENABLE_FACE_AUTH", False)
+    off_cfg = client.get("/api/v1/attendance/config")
+    assert off_cfg.status_code == 200
+    assert off_cfg.json()["faceAuthEnabled"] is False
+
+    setup_attendance_db.users.insert_one(
+        {
+            "_id": "u_no_face",
+            "name": "No Face Student",
+            "email": "noface@college.edu",
+            "rollNo": "22CS099",
+            "faceEnrolled": False,
+        }
+    )
+
+    created = client.post(
+        "/api/v1/admin/attendance/sessions?email=faculty@codezap.in",
+        json={
+            "classBatch": "CSE-A",
+            "subject": "OS",
+            "sessionDate": "2026-12-08",
+            "rollingIntervalSeconds": 20,
+            "maxCapacity": 50,
+        },
+    ).json()
+    qr_token = client.get(
+        f"/api/v1/admin/attendance/sessions/{created['id']}/qr?email=faculty@codezap.in"
+    ).json()["qrToken"]
+
+    marked = client.post(
+        "/api/v1/attendance/mark",
+        json={"qrToken": qr_token, "userId": "u_no_face"},
+    )
+    assert marked.status_code == 200
+    body = marked.json()
+    assert body["marked"] is True
+    assert body["record"]["verificationMethod"] == "QR_ONLY"
+
+
+def test_strict_face_distance_and_cosine_rejection():
+    base = [0.0] * 128
+    base[0] = 1.0
+
+    # Euclidean distance = 0.50 (previously passed 0.55, must fail <= 0.42)
+    other = list(base)
+    other[1] = 0.5
+    matched, dist, cos = compare_face_signatures(base, other)
+    assert matched is False
+    assert dist > 0.42
+
+    # Very close vector should pass both Euclidean <= 0.42 and cosine >= 0.90
+    close = list(base)
+    close[1] = 0.15
+    matched_ok, dist_ok, cos_ok = compare_face_signatures(base, close)
+    assert matched_ok is True
+    assert dist_ok <= 0.42
+    assert cos_ok >= 0.90
+
