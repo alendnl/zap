@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, QrCode, RefreshCw, ShieldAlert } from "lucide-react";
+import { Download, QrCode, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   attendanceApi,
   downloadAttendanceCsv,
@@ -62,6 +63,9 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
   const [reportsTotalPages, setReportsTotalPages] = useState(1);
   const [sessions, setSessions] = useState<AttendanceSessionSummary[]>([]);
   const [attempts, setAttempts] = useState<AttendanceAttemptLog[]>([]);
+  const [deletingTarget, setDeletingTarget] = useState<AttendanceRecord | null>(null);
+  const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -177,6 +181,36 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
     }
   };
 
+  const handleConfirmDeleteSingle = async () => {
+    if (!deletingTarget) return;
+    setDeleting(true);
+    try {
+      await attendanceApi.deleteRecord(adminEmail, deletingTarget.id);
+      toast.success(`Deleted attendance entry for ${deletingTarget.studentName}.`);
+      setDeletingTarget(null);
+      void loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete attendance entry.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleConfirmDeleteAll = async () => {
+    setDeleting(true);
+    try {
+      const res = await attendanceApi.deleteAllRecords(adminEmail);
+      toast.success(res.message);
+      setConfirmDeleteAllOpen(false);
+      setPage(1);
+      void loadData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete all attendance entries.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const kpiItems: KpiMetricItem[] = useMemo(
     () => [
       {
@@ -250,7 +284,7 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -268,6 +302,15 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
             loading={exporting}
           >
             Export CSV
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+            disabled={(overview?.totalRecords ?? 0) === 0}
+            onClick={() => setConfirmDeleteAllOpen(true)}
+          >
+            Delete All
           </Button>
         </div>
       </div>
@@ -408,6 +451,7 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                     <th className="py-2.5 px-3">Batch · Subject</th>
                     <th className="py-2.5 px-3">Date &amp; Timestamp</th>
                     <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-muted)]">
@@ -430,6 +474,18 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3">
                         <Badge variant="accent">Present</Badge>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          leftIcon={<Trash2 className="w-3.5 h-3.5 text-[var(--hard)]" />}
+                          aria-label={`Delete attendance entry for ${rec.studentName}`}
+                          onClick={() => setDeletingTarget(rec)}
+                          className="text-[var(--hard)] hover:bg-[var(--hard-bg)]"
+                        >
+                          Delete
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -647,6 +703,32 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingTarget)}
+        onClose={() => setDeletingTarget(null)}
+        onConfirm={handleConfirmDeleteSingle}
+        loading={deleting}
+        variant="danger"
+        title="Delete Attendance Entry?"
+        description={
+          deletingTarget
+            ? `Remove ${deletingTarget.studentName} (${deletingTarget.email}) from ${deletingTarget.classBatch} · ${deletingTarget.subject}? This also frees their FCFS slot.`
+            : undefined
+        }
+        confirmLabel="Delete Entry"
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteAllOpen}
+        onClose={() => setConfirmDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        loading={deleting}
+        variant="danger"
+        title="Delete All Attendance Entries?"
+        description={`This permanently removes all ${overview?.totalRecords ?? 0} attendance record(s) from the database and resets all session check-in counts to 0.`}
+        confirmLabel="Delete All Entries"
+      />
     </div>
   );
 };

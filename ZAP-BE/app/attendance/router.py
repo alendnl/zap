@@ -11,6 +11,7 @@ from app.attendance.models import (
     AttendanceRecordsPage,
     AttendanceSessionSummary,
     CreateAttendanceSessionRequest,
+    DeleteAttendanceRecordsResponse,
     MarkAttendanceRequest,
     MarkAttendanceResponse,
     RollingQrPayload,
@@ -214,4 +215,43 @@ def get_my_attendance_history(
         subject=subject,
         month=month,
         search=search,
+    )
+
+
+@router.delete(
+    "/admin/attendance/records/{record_id}",
+    response_model=DeleteAttendanceRecordsResponse,
+)
+def delete_attendance_record(
+    record_id: str,
+    email: Optional[str] = Query(None),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    service: AttendanceService = Depends(get_attendance_service),
+    admin_service: AdminService = Depends(get_admin_service),
+):
+    _require_admin(email, x_admin_email, admin_service)
+    try:
+        return service.delete_record(record_id)
+    except AttendanceError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message)
+
+
+@router.delete(
+    "/admin/attendance/records",
+    response_model=DeleteAttendanceRecordsResponse,
+)
+def delete_all_attendance_records(
+    email: Optional[str] = Query(None),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    class_batch: Optional[str] = Query(None),
+    subject: Optional[str] = Query(None),
+    session_id: Optional[str] = Query(None),
+    service: AttendanceService = Depends(get_attendance_service),
+    admin_service: AdminService = Depends(get_admin_service),
+):
+    _require_admin(email, x_admin_email, admin_service)
+    return service.delete_all_records(
+        class_batch=class_batch,
+        subject=subject,
+        session_id=session_id,
     )

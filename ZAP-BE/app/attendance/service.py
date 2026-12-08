@@ -17,6 +17,7 @@ from app.attendance.models import (
     AttendanceRecordsPage,
     AttendanceSessionSummary,
     CreateAttendanceSessionRequest,
+    DeleteAttendanceRecordsResponse,
     MarkAttendanceRequest,
     MarkAttendanceResponse,
     RollingQrPayload,
@@ -621,4 +622,54 @@ class AttendanceService:
             items=filtered,
             subjects=subjects,
             totalPresent=len(base_docs),
+        )
+
+    def delete_record(self, record_id: str) -> DeleteAttendanceRecordsResponse:
+        records = self._records_coll()
+        sessions = self._sessions_coll()
+
+        existing = records.find_one({"id": record_id})
+        if not existing:
+            raise AttendanceError("Attendance record not found.", 404, "RECORD_NOT_FOUND")
+
+        records.delete_one({"id": record_id})
+        session_id = existing.get("sessionId")
+        if session_id:
+            remaining = records.count_documents({"sessionId": session_id})
+            sessions.update_one({"id": session_id}, {"$set": {"markedCount": remaining}})
+
+        return DeleteAttendanceRecordsResponse(
+            deletedCount=1,
+            message="Attendance record deleted.",
+        )
+
+    def delete_all_records(
+        self,
+        class_batch: Optional[str] = None,
+        subject: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> DeleteAttendanceRecordsResponse:
+        records = self._records_coll()
+        sessions = self._sessions_coll()
+
+        query = self._build_records_query(
+            class_batch=class_batch,
+            subject=subject,
+            session_id=session_id,
+        )
+
+        if not query:
+            res = records.delete_many({})
+            sessions.update_many({}, {"$set": {"markedCount": 0}})
+        else:
+            affected_sessions = records.distinct("sessionId", query)
+            res = records.delete_many(query)
+            for sid in affected_sessions:
+                if sid:
+                    remaining = records.count_documents({"sessionId": sid})
+                    sessions.update_one({"id": sid}, {"$set": {"markedCount": remaining}})
+
+        return DeleteAttendanceRecordsResponse(
+            deletedCount=int(res.deleted_count),
+            message=f"Deleted {res.deleted_count} attendance record(s).",
         )

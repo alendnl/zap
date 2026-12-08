@@ -128,3 +128,8 @@ class StudentAttendanceHistoryResponse(BaseModel):
     items: list[AttendanceRecord]
     subjects: list[str]
     totalPresent: int
+
+
+class DeleteAttendanceRecordsResponse(BaseModel):
+    deletedCount: int
+    message: str

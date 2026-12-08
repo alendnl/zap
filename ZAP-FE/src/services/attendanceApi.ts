@@ -6,6 +6,7 @@ import type {
   AttendanceRecordsPage,
   AttendanceSessionSummary,
   CreateAttendanceSessionPayload,
+  DeleteAttendanceRecordsResponse,
   MarkAttendancePayload,
   MarkAttendanceResponse,
   RollingQrPayload,
@@ -233,6 +234,31 @@ export const attendanceApi = {
     if (params.search?.trim()) qs.set("search", params.search.trim());
     return attendanceFetch<StudentAttendanceHistoryResponse>(
       `/api/v1/attendance/my-history?${qs.toString()}`
+    );
+  },
+
+  deleteRecord: (
+    adminEmail: string,
+    recordId: string
+  ): Promise<DeleteAttendanceRecordsResponse> =>
+    attendanceFetch<DeleteAttendanceRecordsResponse>(
+      `/api/v1/admin/attendance/records/${encodeURIComponent(recordId)}?email=${encodeURIComponent(adminEmail)}`,
+      { method: "DELETE" },
+      adminEmail
+    ),
+
+  deleteAllRecords: (
+    adminEmail: string,
+    scope?: { classBatch?: string; subject?: string; sessionId?: string }
+  ): Promise<DeleteAttendanceRecordsResponse> => {
+    const params = new URLSearchParams({ email: adminEmail });
+    if (scope?.classBatch && scope.classBatch !== "ALL") params.set("class_batch", scope.classBatch);
+    if (scope?.subject && scope.subject !== "ALL") params.set("subject", scope.subject);
+    if (scope?.sessionId && scope.sessionId !== "ALL") params.set("session_id", scope.sessionId);
+    return attendanceFetch<DeleteAttendanceRecordsResponse>(
+      `/api/v1/admin/attendance/records?${params.toString()}`,
+      { method: "DELETE" },
+      adminEmail
     );
   },
 };

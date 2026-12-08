@@ -8,11 +8,13 @@ import {
   QrCode,
   Radio,
   StopCircle,
+  Trash2,
   Users,
 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/cn";
@@ -70,6 +72,8 @@ export const AttendanceStudioView: React.FC<AttendanceStudioViewProps> = ({
   const [recentCheckIns, setRecentCheckIns] = useState<AttendanceRecord[]>([]);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [closingSession, setClosingSession] = useState(false);
+  const [deletingCheckIn, setDeletingCheckIn] = useState<AttendanceRecord | null>(null);
+  const [deletingCheckInBusy, setDeletingCheckInBusy] = useState(false);
   const [dashboardRefreshSignal, setDashboardRefreshSignal] = useState(0);
 
   const knownBatchesRef = useRef<string[]>([]);
@@ -237,6 +241,24 @@ export const AttendanceStudioView: React.FC<AttendanceStudioViewProps> = ({
   const handleResumeFromDashboard = (sess: AttendanceSessionSummary) => {
     setSelectedSession(sess);
     setMainTab("studio");
+  };
+
+  const handleConfirmDeleteCheckIn = async () => {
+    if (!deletingCheckIn) return;
+    setDeletingCheckInBusy(true);
+    try {
+      await attendanceApi.deleteRecord(adminEmail, deletingCheckIn.id);
+      toast.success(`Deleted attendance entry for ${deletingCheckIn.studentName}.`);
+      setDeletingCheckIn(null);
+      setDashboardRefreshSignal((n) => n + 1);
+      if (selectedSession) {
+        void fetchLiveQrAndCheckIns(selectedSession);
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete attendance entry.");
+    } finally {
+      setDeletingCheckInBusy(false);
+    }
   };
 
   const markedCount = qrPayload?.markedCount ?? selectedSession?.markedCount ?? 0;
@@ -555,9 +577,20 @@ export const AttendanceStudioView: React.FC<AttendanceStudioViewProps> = ({
                                   {rec.email} · {rec.studentId}
                                 </p>
                               </div>
-                              <span className="font-mono text-[10px] text-[var(--subtle)] shrink-0">
-                                {new Date(rec.markedAt).toLocaleTimeString()}
-                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-mono text-[10px] text-[var(--subtle)]">
+                                  {new Date(rec.markedAt).toLocaleTimeString()}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingCheckIn(rec)}
+                                  aria-label={`Delete attendance entry for ${rec.studentName}`}
+                                  title="Delete entry"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--hard)] hover:bg-[var(--hard-bg)] transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -622,6 +655,21 @@ export const AttendanceStudioView: React.FC<AttendanceStudioViewProps> = ({
         onClose={() => setFullscreenOpen(false)}
         onEndSession={() => void handleEndSession()}
         closingSession={closingSession}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingCheckIn)}
+        onClose={() => setDeletingCheckIn(null)}
+        onConfirm={handleConfirmDeleteCheckIn}
+        loading={deletingCheckInBusy}
+        variant="danger"
+        title="Delete Attendance Entry?"
+        description={
+          deletingCheckIn
+            ? `Remove ${deletingCheckIn.studentName} (${deletingCheckIn.email}) from this session? This also frees their FCFS slot.`
+            : undefined
+        }
+        confirmLabel="Delete Entry"
       />
     </AdminShell>
   );

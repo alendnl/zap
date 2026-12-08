@@ -118,3 +118,8 @@ export interface StudentAttendanceHistoryResponse {
   subjects: string[];
   totalPresent: number;
 }
+
+export interface DeleteAttendanceRecordsResponse {
+  deletedCount: number;
+  message: string;
+}

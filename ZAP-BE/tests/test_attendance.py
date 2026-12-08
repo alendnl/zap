@@ -228,3 +228,60 @@ def test_admin_reports_student_history_and_close_session():
 
     after_close = client.post("/api/v1/attendance/mark", json={"qrToken": qr_token, "userId": "u2"})
     assert after_close.status_code == 410
+
+
+def test_delete_single_and_delete_all_attendance_records():
+    client = TestClient(app)
+    created = client.post(
+        "/api/v1/admin/attendance/sessions?email=faculty@codezap.in",
+        json={
+            "classBatch": "CSE-A",
+            "subject": "Graphs",
+            "sessionDate": "2026-12-08",
+            "rollingIntervalSeconds": 10,
+            "maxCapacity": 2,
+        },
+    ).json()
+    session_id = created["id"]
+    qr_token = client.get(
+        f"/api/v1/admin/attendance/sessions/{session_id}/qr?email=faculty@codezap.in"
+    ).json()["qrToken"]
+
+    r1 = client.post("/api/v1/attendance/mark", json={"qrToken": qr_token, "userId": "u1"}).json()
+    client.post("/api/v1/attendance/mark", json={"qrToken": qr_token, "userId": "u2"})
+
+    # Non-admin cannot delete
+    forbidden = client.delete(
+        f"/api/v1/admin/attendance/records/{r1['record']['id']}?email=aarav@college.edu"
+    )
+    assert forbidden.status_code == 403
+
+    # Admin deletes single entry -> frees FCFS slot so u3 can mark
+    deleted = client.delete(
+        f"/api/v1/admin/attendance/records/{r1['record']['id']}?email=faculty@codezap.in"
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["deletedCount"] == 1
+
+    sessions = client.get("/api/v1/admin/attendance/sessions?email=faculty@codezap.in").json()
+    assert sessions[0]["markedCount"] == 1
+
+    latest_qr_token = client.get(
+        f"/api/v1/admin/attendance/sessions/{session_id}/qr?email=faculty@codezap.in"
+    ).json()["qrToken"]
+    r3 = client.post("/api/v1/attendance/mark", json={"qrToken": latest_qr_token, "userId": "u3"})
+    assert r3.status_code == 200
+
+    # Deleting missing record returns 404
+    missing = client.delete("/api/v1/admin/attendance/records/nonexistent?email=faculty@codezap.in")
+    assert missing.status_code == 404
+
+    # Delete all entries resets all records and markedCount
+    deleted_all = client.delete("/api/v1/admin/attendance/records?email=faculty@codezap.in")
+    assert deleted_all.status_code == 200
+    assert deleted_all.json()["deletedCount"] == 2
+
+    records_after = client.get("/api/v1/admin/attendance/records?email=faculty@codezap.in").json()
+    assert records_after["total"] == 0
+    sessions_after = client.get("/api/v1/admin/attendance/sessions?email=faculty@codezap.in").json()
+    assert sessions_after[0]["markedCount"] == 0
