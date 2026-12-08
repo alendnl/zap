@@ -7,6 +7,7 @@ import {
   HelpCircle,
   Trophy,
   Flame,
+  QrCode,
 } from "lucide-react";
 
 export type AdminNavItemId =
@@ -16,6 +17,7 @@ export type AdminNavItemId =
   | "questions"
   | "mcq"
   | "contests"
+  | "attendance"
   | "load-test";
 
 export type AdminNavGroupId = "overview" | "monitor" | "studio" | "operations";
@@ -100,6 +102,16 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Trophy,
   },
   {
+    id: "attendance",
+    groupId: "studio",
+    groupLabel: "Author Studio",
+    label: "Attendance Studio",
+    shortLabel: "Attendance",
+    description: "Rolling QR attendance sessions and reports",
+    href: "/admin/attendance",
+    icon: QrCode,
+  },
+  {
     id: "load-test",
     groupId: "operations",
     groupLabel: "Operations",
@@ -160,6 +172,9 @@ export function matchAdminNavItem(pathname: string | null | undefined): AdminNav
   }
   if (pathname.startsWith("/admin/contests") || pathname.startsWith("/admin/studio/contests")) {
     return getAdminNavItem("contests");
+  }
+  if (pathname.startsWith("/admin/attendance") || pathname.startsWith("/admin/studio/attendance")) {
+    return getAdminNavItem("attendance");
   }
   if (pathname.startsWith("/admin/load-test")) {
     return getAdminNavItem("load-test");

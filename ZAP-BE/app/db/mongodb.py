@@ -69,6 +69,20 @@ def ensure_indexes(db) -> None:
         if hasattr(db, "contest_submissions"):
             db.contest_submissions.create_index([("contestId", 1), ("studentId", 1)])
             db.contest_submissions.create_index([("submittedAt", -1)])
+        # attendance_sessions indexes:
+        if hasattr(db, "attendance_sessions"):
+            db.attendance_sessions.create_index([("id", 1)], unique=True)
+            db.attendance_sessions.create_index([("status", 1), ("createdAt", -1)])
+            db.attendance_sessions.create_index([("classBatch", 1), ("subject", 1), ("sessionDate", -1)])
+        # attendance_records indexes:
+        if hasattr(db, "attendance_records"):
+            db.attendance_records.create_index([("sessionId", 1), ("email", 1)], unique=True)
+            db.attendance_records.create_index([("email", 1), ("markedAt", -1)])
+            db.attendance_records.create_index([("sessionId", 1), ("fcfsRank", 1)])
+            db.attendance_records.create_index([("subject", 1), ("sessionDate", -1)])
+        # attendance_attempt_logs indexes:
+        if hasattr(db, "attendance_attempt_logs"):
+            db.attendance_attempt_logs.create_index([("sessionId", 1), ("attemptedAt", -1)])
     except Exception as exc:
         logger.warning(f"Index creation warning: {exc}")
 

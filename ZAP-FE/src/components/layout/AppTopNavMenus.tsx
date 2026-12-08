@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { LogIn, LogOut, ShieldCheck, Zap } from "lucide-react";
+import { History, LogIn, LogOut, QrCode, ShieldCheck, Zap } from "lucide-react";
 import {
   DEFAULT_TAB,
   ENABLED_TABS,
@@ -24,6 +24,7 @@ interface AppTopNavUserPopoverProps {
   isAdmin: boolean;
   onClose: () => void;
   onLogout: () => void;
+  onOpenAttendance: (tab: "scan" | "history") => void;
 }
 
 export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
@@ -31,6 +32,7 @@ export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
   isAdmin,
   onClose,
   onLogout,
+  onOpenAttendance,
 }) => (
   <div
     role="menu"
@@ -51,6 +53,28 @@ export const AppTopNavUserPopover: React.FC<AppTopNavUserPopoverProps> = ({
     </div>
 
     <div className="py-1.5 space-y-1">
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          onOpenAttendance("scan");
+        }}
+        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+      >
+        <QrCode className="w-3.5 h-3.5 text-[var(--accent)]" />
+        <span>Scan Attendance QR</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          onOpenAttendance("history");
+        }}
+        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+      >
+        <History className="w-3.5 h-3.5 text-[var(--muted)]" />
+        <span>My Attendance History</span>
+      </button>
       {isAdmin && (
         <Link
           href="/admin"
@@ -86,6 +110,7 @@ interface AppTopNavMobileDrawerProps {
   isAdmin: boolean;
   onLogout: () => void;
   onSignInClick?: () => void;
+  onOpenAttendance: (tab: "scan" | "history") => void;
 }
 
 export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
@@ -98,6 +123,7 @@ export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
   isAdmin,
   onLogout,
   onSignInClick,
+  onOpenAttendance,
 }) => (
   <Drawer
     open={open}
@@ -212,6 +238,33 @@ export const AppTopNavMobileDrawer: React.FC<AppTopNavMobileDrawerProps> = ({
             </Link>
           );
         })}
+      </div>
+
+      <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenAttendance("scan");
+          }}
+          className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold cursor-pointer"
+        >
+          <QrCode className="w-4 h-4" />
+          <span>Scan Attendance QR</span>
+        </button>
+        {student && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAttendance("history");
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] text-xs font-medium cursor-pointer"
+          >
+            <History className="w-4 h-4 text-[var(--muted)]" />
+            <span>My Attendance History</span>
+          </button>
+        )}
       </div>
 
       {isAdmin && (

@@ -2,7 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, LogIn, Menu, ShieldCheck, Zap } from "lucide-react";
+import { ChevronDown, LogIn, Menu, QrCode, ShieldCheck, Zap } from "lucide-react";
+import {
+  StudentAttendanceModal,
+  type StudentAttendanceTab,
+} from "@/features/attendance/StudentAttendanceModal";
 import {
   ENABLED_TABS,
   TAB_CONFIG,
@@ -49,7 +53,14 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
+  const [attendanceTab, setAttendanceTab] = useState<StudentAttendanceTab>("scan");
   const profileRef = useRef<HTMLDivElement>(null);
+
+  const openAttendance = (tab: StudentAttendanceTab = "scan") => {
+    setAttendanceTab(tab);
+    setAttendanceModalOpen(true);
+  };
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -171,6 +182,17 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
             <ThemeToggle />
           </div>
 
+          {/* Attendance Scan QR button right next to Profile button (desktop & mobile) */}
+          <button
+            type="button"
+            onClick={() => openAttendance("scan")}
+            aria-label="Scan QR for attendance"
+            className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Scan QR</span>
+          </button>
+
           {student ? (
             <div className="relative hidden md:block" ref={profileRef}>
               <button
@@ -201,6 +223,7 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
                   isAdmin={isAdmin}
                   onClose={() => setProfileMenuOpen(false)}
                   onLogout={handleLogout}
+                  onOpenAttendance={openAttendance}
                 />
               )}
             </div>
@@ -243,6 +266,15 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         studentInitial={studentInitial}
         isAdmin={isAdmin}
         onLogout={handleLogout}
+        onSignInClick={onSignInClick}
+        onOpenAttendance={openAttendance}
+      />
+
+      <StudentAttendanceModal
+        open={attendanceModalOpen}
+        initialTab={attendanceTab}
+        onClose={() => setAttendanceModalOpen(false)}
+        student={student}
         onSignInClick={onSignInClick}
       />
     </header>
