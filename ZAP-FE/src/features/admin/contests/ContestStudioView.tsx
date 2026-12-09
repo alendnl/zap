@@ -59,14 +59,15 @@ export const ContestStudioView: React.FC<ContestStudioViewProps> = ({ student, o
   }, [loadContests]);
 
   const kpiItems: KpiMetricItem[] = useMemo(() => {
-    const counts = { PUBLISHED: 0, DRAFT: 0, ARCHIVED: 0 };
+    const counts = { PUBLISHED: 0, COMPLETED: 0, DRAFT: 0, ARCHIVED: 0 };
     contests.forEach((c) => {
       if (c.status in counts) counts[c.status as keyof typeof counts]++;
     });
     const toggle = (st: string) => setStatusFilter((p) => (p === st ? "ALL" : st));
     return [
-      { id: "all", label: "Visible Contests", value: contests.length, hint: `${counts.PUBLISHED} published`, active: statusFilter === "ALL", onClick: () => setStatusFilter("ALL") },
+      { id: "all", label: "Visible Contests", value: contests.length, hint: `${counts.PUBLISHED} published · ${counts.COMPLETED} completed`, active: statusFilter === "ALL", onClick: () => setStatusFilter("ALL") },
       { id: "published", label: "Published", value: counts.PUBLISHED, tone: "easy", active: statusFilter === "PUBLISHED", onClick: () => toggle("PUBLISHED") },
+      { id: "completed", label: "Completed", value: counts.COMPLETED, tone: "accent", active: statusFilter === "COMPLETED", onClick: () => toggle("COMPLETED") },
       { id: "draft", label: "Draft", value: counts.DRAFT, tone: "medium", active: statusFilter === "DRAFT", onClick: () => toggle("DRAFT") },
       { id: "archived", label: "Archived", value: counts.ARCHIVED, active: statusFilter === "ARCHIVED", onClick: () => toggle("ARCHIVED") },
     ];

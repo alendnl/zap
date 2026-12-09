@@ -40,8 +40,10 @@ function ContestsPageContent() {
   const loadContests = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const sid = student?.id || student?._id || student?.studentId;
+    const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
     try {
-      const data = await contestApi.list("PUBLISHED", true);
+      const data = await contestApi.list(statusQuery, true, sid, student?.email);
       setContests(data || []);
     } catch (err: unknown) {
       setError(
@@ -51,7 +53,7 @@ function ContestsPageContent() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [student]);
 
   useEffect(() => {
     void loadContests();

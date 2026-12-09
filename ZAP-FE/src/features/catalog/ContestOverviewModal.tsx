@@ -30,7 +30,7 @@ export const TIMING_BADGE_MAP: Record<
 };
 
 export function getContestTimingState(contest: ContestSummary): ContestTimingState {
-  if (contest.status === "ARCHIVED") return "ENDED";
+  if (contest.status === "ARCHIVED" || contest.status === "COMPLETED") return "ENDED";
   const now = Date.now();
   const startMs = contest.startTime ? Date.parse(contest.startTime) : NaN;
   const endMs = contest.endTime ? Date.parse(contest.endTime) : NaN;

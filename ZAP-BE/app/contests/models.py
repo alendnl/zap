@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 class ContestStatus(str, Enum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"
+    COMPLETED = "COMPLETED"
     ARCHIVED = "ARCHIVED"
 
 
@@ -65,6 +66,7 @@ class ContestBase(BaseModel):
     codingConfig: Optional[CodingSectionConfig] = None
     proctoringConfig: ProctoringConfig = Field(default_factory=ProctoringConfig)
     status: ContestStatus = ContestStatus.PUBLISHED
+    revealPoolAfterCompletion: bool = False
     totalPoints: int = 55
     startTime: Optional[str] = None
     endTime: Optional[str] = None
@@ -85,6 +87,7 @@ class ContestUpdate(BaseModel):
     codingConfig: Optional[CodingSectionConfig] = None
     proctoringConfig: Optional[ProctoringConfig] = None
     status: Optional[ContestStatus] = None
+    revealPoolAfterCompletion: Optional[bool] = None
     totalPoints: Optional[int] = None
     startTime: Optional[str] = None
     endTime: Optional[str] = None
@@ -111,6 +114,7 @@ class ContestSummary(BaseModel):
     codingQuestionsCount: int
     totalPoints: int
     status: ContestStatus
+    revealPoolAfterCompletion: bool = False
     startTime: Optional[datetime] = None
     endTime: Optional[datetime] = None
     proctoringConfig: Optional[ProctoringConfig] = None
@@ -190,6 +194,7 @@ class ContestStartResponse(BaseModel):
     proctoring: Optional[ProctoringTelemetry] = None
     proctoringConfig: Optional[ProctoringConfig] = None
     timeSpentSeconds: int = 0
+    codingQuestionPool: List[ContestCodingQuestion] = Field(default_factory=list)
 
 
 class MCQDelta(BaseModel):

@@ -47,11 +47,13 @@ def verify_admin_access(
 @router.get("/contests", response_model=Union[List[ContestSummary], List[Contest]])
 @router.get("/api/v1/contests", response_model=Union[List[ContestSummary], List[Contest]])
 def list_contests(
-    status: Optional[str] = Query(None, description="Filter by status (PUBLISHED, DRAFT, ARCHIVED)"),
+    status: Optional[str] = Query(None, description="Filter by status (PUBLISHED, COMPLETED, DRAFT, ARCHIVED, or comma-separated)"),
     summary: bool = Query(True, description="Return lightweight summaries"),
+    student_id: Optional[str] = Query(None, description="Student ID used to include COMPLETED contests only for participants"),
+    student_email: Optional[str] = Query(None, description="Student email used to include COMPLETED contests only for participants"),
     service: ContestService = Depends(get_contest_service)
 ):
-    return service.list_contests(status=status, summary=summary)
+    return service.list_contests(status=status, summary=summary, student_id=student_id, student_email=student_email)
 
 
 @router.post("/contests/seed-sample", response_model=Contest)

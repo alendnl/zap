@@ -117,6 +117,7 @@ def _build_contest_summary(
         codingQuestionsCount=coding_count,
         totalPoints=int(_safe_get(raw, "totalPoints", 55) or 0),
         status=_safe_get(raw, "status", ContestStatus.PUBLISHED),
+        revealPoolAfterCompletion=bool(_safe_get(raw, "revealPoolAfterCompletion", False)),
         startTime=_safe_get(raw, "startTime") or None,
         endTime=_safe_get(raw, "endTime") or None,
         proctoringConfig=proc_cfg,
@@ -308,7 +309,47 @@ class ContestService:
 
         return sample_contest
 
-    def list_contests(self, status: Optional[str] = None, summary: bool = True) -> List[Any]:
+    def _get_submitted_contest_ids(self, student_id: Optional[str], student_email: Optional[str]) -> set:
+        """Return contest IDs for which the student has a SUBMITTED session."""
+        id_conditions = []
+        if student_id and student_id.strip():
+            id_conditions.append({"studentId": student_id.strip()})
+        if student_email and student_email.strip():
+            id_conditions.append({"studentEmail": student_email.strip().lower()})
+        if not id_conditions:
+            return set()
+
+        sub_coll = self._get_submissions_coll()
+        completed_ids = set()
+        if sub_coll is not None:
+            cursor = sub_coll.find(
+                {"status": "SUBMITTED", "$or": id_conditions},
+                {"contestId": 1},
+            )
+            for doc in cursor:
+                cid = doc.get("contestId")
+                if cid:
+                    completed_ids.add(str(cid))
+        else:
+            norm_id = student_id.strip() if student_id else None
+            norm_email = student_email.strip().lower() if student_email else None
+            for s in self._memory_submissions.values():
+                if s.get("status") != "SUBMITTED":
+                    continue
+                matches = (norm_id and s.get("studentId") == norm_id) or (
+                    norm_email and str(s.get("studentEmail", "")).lower() == norm_email
+                )
+                if matches and s.get("contestId"):
+                    completed_ids.add(str(s["contestId"]))
+        return completed_ids
+
+    def list_contests(
+        self,
+        status: Optional[str] = None,
+        summary: bool = True,
+        student_id: Optional[str] = None,
+        student_email: Optional[str] = None,
+    ) -> List[Any]:
         coll = self._get_contests_coll()
         # Auto-seed sample contest if completely empty
         if coll is not None:
@@ -319,10 +360,11 @@ class ContestService:
             if len(self._memory_contests) == 0:
                 self.seed_sample_contest(force=False)
 
-        normalized_status = status.strip().upper() if status else None
-        query = {}
-        if normalized_status and normalized_status != "ALL":
-            query["status"] = normalized_status
+        raw_statuses = [s.strip().upper() for s in (status or "").split(",") if s.strip()]
+        is_all = not raw_statuses or "ALL" in raw_statuses
+        query: Dict[str, Any] = {}
+        if not is_all:
+            query["status"] = raw_statuses[0] if len(raw_statuses) == 1 else {"$in": raw_statuses}
 
         results = []
         if coll is not None:
@@ -333,12 +375,23 @@ class ContestService:
                 results.append(doc)
         else:
             for doc in self._memory_contests.values():
-                if normalized_status and normalized_status != "ALL" and str(doc.get("status", "")).upper() != normalized_status:
+                doc_status = str(doc.get("status", "")).upper()
+                if not is_all and doc_status not in raw_statuses:
                     continue
                 clean = dict(doc)
                 clean["id"] = str(clean.get("id") or clean.get("_id"))
                 clean.pop("_id", None)
                 results.append(clean)
+
+        # COMPLETED contests are only visible to students who already submitted them
+        filter_completed_for_student = bool(student_id or student_email) or (len(raw_statuses) > 1 and "COMPLETED" in raw_statuses)
+        if filter_completed_for_student:
+            submitted_contest_ids = self._get_submitted_contest_ids(student_id, student_email)
+            results = [
+                r for r in results
+                if str(r.get("status", "")).upper() != ContestStatus.COMPLETED.value
+                or str(r.get("id", "")) in submitted_contest_ids
+            ]
 
         if summary:
             return [_build_contest_summary(r) for r in results]
@@ -706,6 +759,16 @@ class ContestService:
             if session_status == "SUBMITTED":
                 clean_sub = dict(existing_doc)
                 clean_sub.pop("_id", None)
+                coding_pool = (
+                    self._resolve_coding_question_pool(contest.codingConfig)
+                    if (
+                        contest.status == ContestStatus.COMPLETED
+                        and contest.revealPoolAfterCompletion
+                        and contest.hasCoding
+                        and contest.codingConfig
+                    )
+                    else []
+                )
                 return ContestStartResponse(
                     contest=session_contest,
                     mcqQuestions=clean_sub.get("mcqQuestions", []),
@@ -721,6 +784,7 @@ class ContestService:
                     proctoring=clean_sub.get("proctoring"),
                     proctoringConfig=session_proctoring_config,
                     timeSpentSeconds=clean_sub.get("timeSpentSeconds", 0),
+                    codingQuestionPool=coding_pool,
                 )
 
             # Check if this session has expired (exceeded duration or window) -> Auto submit!
@@ -746,6 +810,8 @@ class ContestService:
 
             if contest.status == ContestStatus.ARCHIVED:
                 raise PermissionError("This contest has been archived and is no longer accepting attempts.")
+            if contest.status == ContestStatus.COMPLETED:
+                raise PermissionError("This contest has been completed and is no longer accepting attempts.")
 
             # Resuming IN_PROGRESS session
             return ContestStartResponse(
@@ -768,6 +834,8 @@ class ContestService:
 
         if contest.status == ContestStatus.ARCHIVED:
             raise PermissionError("This contest has been archived and is no longer accepting attempts.")
+        if contest.status == ContestStatus.COMPLETED:
+            raise PermissionError("This contest has been completed and is no longer accepting attempts.")
 
         # First-time candidate entry: resolve questions and initialize session
         resolved_mcqs = []
@@ -988,6 +1056,8 @@ class ContestService:
             raise PermissionError("This contest is currently in draft mode and cannot be synced.")
         if contest.status == ContestStatus.ARCHIVED:
             raise PermissionError("This contest has been archived and is no longer accepting updates.")
+        if contest.status == ContestStatus.COMPLETED:
+            raise PermissionError("This contest has been completed and is no longer accepting updates.")
 
         coll = self._get_submissions_coll()
         now = datetime.now(timezone.utc).isoformat()
@@ -1339,6 +1409,45 @@ class ContestService:
 
         return selected_docs
 
+    def _resolve_coding_question_pool(self, config: CodingSectionConfig) -> List[Dict[str, Any]]:
+        """Returns all coding questions in the configured contest pool (for post-completion review)."""
+        q_service = QuestionService(self.db)
+        pool_docs: List[Dict[str, Any]] = []
+        seen_ids = set()
+
+        def _append_qid(qid: str, by_id: Optional[Dict[str, Any]] = None) -> None:
+            if not qid or qid in seen_ids:
+                return
+            q_obj = (by_id.get(qid) if by_id else None) or q_service.get_question(qid)
+            if q_obj:
+                seen_ids.add(qid)
+                pool_docs.append(self._format_coding_question(q_obj))
+
+        if config.mode == SelectionMode.MANUAL and config.questionIds:
+            for qid in config.questionIds:
+                _append_qid(qid)
+            return pool_docs
+
+        all_questions = q_service.list_questions(status="PUBLISHED", summary=False)
+        by_id = {q.id: q for q in all_questions}
+        if config.randomRules:
+            for rule in config.randomRules:
+                custom_ids = getattr(rule, "questionIds", None) or []
+                if custom_ids:
+                    for qid in custom_ids:
+                        _append_qid(qid, by_id)
+                elif rule.count > 0:
+                    diff = rule.difficulty.upper()
+                    for q in all_questions:
+                        q_diff = getattr(q.difficulty, "value", str(q.difficulty)).upper()
+                        if diff == "ALL" or q_diff == diff:
+                            _append_qid(q.id, by_id)
+        else:
+            for q in all_questions:
+                _append_qid(q.id, by_id)
+
+        return pool_docs
+
     def _format_coding_question(self, question: Any) -> Dict[str, Any]:
         """Converts Question to candidate-facing contest format."""
         examples = []
@@ -1410,6 +1519,8 @@ class ContestService:
 
         if contest.status == ContestStatus.ARCHIVED and not existing_doc:
             raise PermissionError("This contest has been archived and is no longer accepting submissions.")
+        if contest.status == ContestStatus.COMPLETED and not existing_doc:
+            raise PermissionError("This contest has been completed and is no longer accepting submissions.")
 
         # Detect timeout and auto-submit flag
         is_timeout = self._is_session_expired(contest, existing_doc) if existing_doc else False

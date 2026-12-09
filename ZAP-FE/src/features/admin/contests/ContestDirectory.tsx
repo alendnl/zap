@@ -120,7 +120,7 @@ export const ContestDirectory: React.FC<ContestDirectoryProps> = ({
         }
       >
         <div role="group" aria-label="Filter contests by status" className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--inset)] p-1">
-          {(["ALL", "PUBLISHED", "DRAFT", "ARCHIVED"] as const).map((st) => (
+          {(["ALL", "PUBLISHED", "COMPLETED", "DRAFT", "ARCHIVED"] as const).map((st) => (
             <button
               key={st}
               type="button"
@@ -207,7 +207,7 @@ export const ContestDirectory: React.FC<ContestDirectoryProps> = ({
                       onChange={(e) => onStatusChange(c.id, c.title, e.target.value as ContestStatus)}
                       className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] cursor-pointer disabled:opacity-50"
                     >
-                      {(["PUBLISHED", "DRAFT", "ARCHIVED"] as const).map((st) => (
+                      {(["PUBLISHED", "COMPLETED", "DRAFT", "ARCHIVED"] as const).map((st) => (
                         <option key={st} value={st} className="bg-[var(--surface)] text-[var(--ink)]">
                           {st.charAt(0) + st.slice(1).toLowerCase()}
                         </option>

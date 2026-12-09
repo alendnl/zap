@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, EyeOff, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, EyeOff, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { getDifficultyStyle } from "@/config/statusStyles";
 import { cn } from "@/lib/cn";
-import type { Contest, ContestSubmitResponse, MCQReviewItem, ProctoringTelemetry } from "@/types/contest";
+import type { CodingProblemState, Contest, ContestCodingQuestion, ContestSubmitResponse, MCQReviewItem, ProctoringTelemetry } from "@/types/contest";
+import { ContestQuestionReviewModal } from "./ContestQuestionReviewModal";
 import { formatContestTimer } from "./hooks/useContestTimer";
 
 export interface ContestScorecardProps {
@@ -14,6 +16,9 @@ export interface ContestScorecardProps {
   result: ContestSubmitResponse;
   proctoringFallback: ProctoringTelemetry;
   studentLabel: string;
+  codingQuestions?: ContestCodingQuestion[];
+  codingState?: Record<string, CodingProblemState>;
+  codingQuestionPool?: ContestCodingQuestion[];
   onExit: () => void;
 }
 
@@ -100,10 +105,18 @@ function McqReviewCard({ item, index, imgFailed, onImgError }: { item: MCQReview
 }
 
 export const ContestScorecard: React.FC<ContestScorecardProps> = ({
-  contest, result, proctoringFallback, studentLabel, onExit,
+  contest, result, proctoringFallback, studentLabel, codingQuestions = [], codingState, codingQuestionPool = [], onExit,
 }) => {
   const [reviewFilter, setReviewFilter] = useState<"ALL" | "CORRECT" | "INCORRECT">("ALL");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [modalQuestion, setModalQuestion] = useState<{ question: ContestCodingQuestion; showCode: boolean } | null>(null);
+
+  const isCompletedContest = contest.status === "COMPLETED";
+  const codingQuestionById = useMemo(
+    () => new Map(codingQuestions.map((q) => [q.id, q])),
+    [codingQuestions]
+  );
+  const resolvedCodingState = codingState || (result.codingState as Record<string, CodingProblemState> | undefined) || {};
 
   const filteredReview = useMemo(() => result.mcqBreakdown.filter((item) => {
     if (reviewFilter === "CORRECT") return item.isCorrect;
@@ -219,15 +232,41 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
           <section className="space-y-4">
             <div className="pb-2 border-b border-[var(--border)]">
               <h2 className="text-lg font-bold text-[var(--ink)]">Section 2: Coding Challenges Review</h2>
-              <p className="text-xs text-[var(--muted)] mt-0.5">Each problem is evaluated by passed test cases.</p>
+              <p className="text-xs text-[var(--muted)] mt-0.5">
+                {isCompletedContest
+                  ? "Each problem is evaluated by passed test cases. Click any problem to view its details and your submitted code."
+                  : "Each problem is evaluated by passed test cases."}
+              </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {result.codingBreakdown.map((item, idx) => {
                 const isAccepted = item.status === "ACCEPTED" || item.score === 100;
                 const isPartial = item.status === "PARTIAL" || (item.score > 0 && item.score < 100);
                 const isUnattempted = item.status === "UNATTEMPTED";
+                const questionDetail = codingQuestionById.get(item.questionId);
+                const canInspect = isCompletedContest && Boolean(questionDetail);
                 return (
-                  <div key={item.questionId} className={cn("bg-[var(--surface)] border rounded-2xl p-5 space-y-3", isAccepted ? "border-[var(--easy)]/30" : isPartial ? "border-[var(--med)]/30" : isUnattempted ? "border-[var(--border)]" : "border-[var(--hard)]/30")}>
+                  <div
+                    key={item.questionId}
+                    role={canInspect ? "button" : undefined}
+                    tabIndex={canInspect ? 0 : undefined}
+                    onClick={canInspect && questionDetail ? () => setModalQuestion({ question: questionDetail, showCode: true }) : undefined}
+                    onKeyDown={
+                      canInspect && questionDetail
+                        ? (e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setModalQuestion({ question: questionDetail, showCode: true });
+                            }
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      "bg-[var(--surface)] border rounded-2xl p-5 space-y-3 transition-colors",
+                      isAccepted ? "border-[var(--easy)]/30" : isPartial ? "border-[var(--med)]/30" : isUnattempted ? "border-[var(--border)]" : "border-[var(--hard)]/30",
+                      canInspect && "cursor-pointer hover:border-[var(--accent)]"
+                    )}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-xs text-[var(--ink)] truncate" title={item.title}>P{idx + 1}. {item.title}</span>
                       <Badge variant="info">{item.difficulty}</Badge>
@@ -242,13 +281,64 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
                       </Badge>
                       <span className="font-mono text-[11px] text-[var(--muted)] tabular-nums">{item.passedTestCases ?? 0} / {item.totalTestCases ?? 0} tests</span>
                     </div>
+                    {canInspect && (
+                      <div className="pt-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent)]">
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View question &amp; your code</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           </section>
         )}
+
+        {isCompletedContest && contest.revealPoolAfterCompletion && codingQuestionPool.length > 0 && (
+          <section className="space-y-4">
+            <div className="pb-2 border-b border-[var(--border)]">
+              <h2 className="text-lg font-bold text-[var(--ink)]">Contest Question Pool</h2>
+              <p className="text-xs text-[var(--muted)] mt-0.5">
+                All coding problems included in this contest pool ({codingQuestionPool.length} total). Click any problem to read its statement and test cases.
+              </p>
+            </div>
+            <div className="divide-y divide-[var(--border-muted)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+              {codingQuestionPool.map((q, idx) => {
+                const diffStyle = getDifficultyStyle(q.difficulty);
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setModalQuestion({ question: q, showCode: false })}
+                    className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--inset)] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-xs font-mono text-[var(--muted)] w-7 shrink-0">#{idx + 1}</span>
+                      <span className="text-sm font-semibold text-[var(--ink)] truncate">{q.title}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {q.tags?.slice(0, 3).map((tag) => (
+                        <Badge key={tag} variant="neutral" size="sm">{tag}</Badge>
+                      ))}
+                      <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium", diffStyle.className)}>
+                        {diffStyle.label}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </main>
+
+      <ContestQuestionReviewModal
+        open={Boolean(modalQuestion)}
+        question={modalQuestion?.question ?? null}
+        codingState={modalQuestion ? resolvedCodingState[modalQuestion.question.id] : undefined}
+        showSubmittedCode={Boolean(modalQuestion?.showCode)}
+        onClose={() => setModalQuestion(null)}
+      />
     </div>
   );
 };

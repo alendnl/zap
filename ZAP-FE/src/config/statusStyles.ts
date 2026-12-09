@@ -131,7 +131,15 @@ export function getDifficultyStyle(difficulty?: string): StatusStyleMeta {
 }
 
 export function getQuestionStatusStyle(status?: string): StatusStyleMeta {
-  const key = status?.toUpperCase() as QuestionStatus | undefined;
+  const upper = status?.toUpperCase();
+  if (upper === "COMPLETED") {
+    return {
+      label: "Completed",
+      className: "bg-[var(--info-bg)] text-[var(--info)] border border-[var(--info)]/25",
+      dotClassName: "bg-[var(--info)]",
+    };
+  }
+  const key = upper as QuestionStatus | undefined;
   if (key && key in QUESTION_STATUS_STYLES) {
     return QUESTION_STATUS_STYLES[key];
   }

@@ -106,6 +106,9 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
               <option value="PUBLISHED" className="bg-[var(--surface)] text-[var(--ink)]">
                 Published
               </option>
+              <option value="COMPLETED" className="bg-[var(--surface)] text-[var(--ink)]">
+                Completed
+              </option>
               <option value="DRAFT" className="bg-[var(--surface)] text-[var(--ink)]">
                 Draft
               </option>
@@ -182,6 +185,25 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
             placeholder="Detailed guidelines, syllabus topics covered, and timing expectations for students..."
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)] leading-relaxed"
           />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors">
+            <input
+              type="checkbox"
+              checked={Boolean(formData.revealPoolAfterCompletion)}
+              onChange={(e) => onPatch({ revealPoolAfterCompletion: e.target.checked })}
+              className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)] cursor-pointer"
+            />
+            <span className="space-y-0.5">
+              <span className="block text-xs font-medium text-[var(--ink)]">
+                Reveal full question pool after completion
+              </span>
+              <span className="block text-[11px] text-[var(--muted)]">
+                When contest state is set to Completed, participants who submitted can also browse all coding questions in the contest pool (read-only).
+              </span>
+            </span>
+          </label>
         </div>
       </div>
     </section>

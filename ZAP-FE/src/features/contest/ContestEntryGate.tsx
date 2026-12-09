@@ -46,7 +46,7 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
   const [archivedSession, setArchivedSession] = useState<ContestStartResponse | null>(null);
   const [checkingArchived, setCheckingArchived] = useState(false);
 
-  const isArchived = contest.status === "ARCHIVED";
+  const isArchived = contest.status === "ARCHIVED" || contest.status === "COMPLETED";
   const schedule = useMemo(() => getScheduleMeta(contest), [contest]);
   const startStr = formatScheduleDate(contest.startTime);
   const endStr = formatScheduleDate(contest.endTime);

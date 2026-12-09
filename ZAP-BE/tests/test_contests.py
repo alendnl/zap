@@ -1802,6 +1802,97 @@ def test_random_coding_custom_pool_selection():
             client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
 
 
+def test_completed_contest_visibility_and_pool_reveal():
+    """COMPLETED contests are only visible to students who submitted, and reveal pool only when enabled."""
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+    q_list_res = client.get("/api/v1/questions?status=PUBLISHED&summary=true")
+    assert q_list_res.status_code == 200
+    all_q = q_list_res.json()
+    if len(all_q) < 2:
+        return
+    pool_ids = [q["id"] for q in all_q[:2]]
+
+    payload = {
+        "title": "Completed Pool Review Contest",
+        "slug": "completed-pool-review-test",
+        "description": "Verify COMPLETED visibility and pool reveal.",
+        "durationMinutes": 60,
+        "hasMcq": False,
+        "hasCoding": True,
+        "status": "PUBLISHED",
+        "revealPoolAfterCompletion": True,
+        "totalPoints": 100,
+        "codingConfig": {
+            "enabled": True,
+            "mode": "RANDOM",
+            "questionIds": [],
+            "randomRules": [
+                {"difficulty": "ALL", "tag": "ALL", "count": 1, "questionIds": pool_ids},
+            ],
+            "totalQuestions": 1,
+            "pointsPerQuestion": 100,
+        },
+    }
+
+    created_id = None
+    try:
+        create_res = client.post("/api/v1/contests", json=payload, headers=admin_headers)
+        assert create_res.status_code == 201, create_res.text
+        created_id = create_res.json()["id"]
+
+        # Participant starts and submits while PUBLISHED
+        s1_id = "participant-1"
+        s1_email = "participant1@college.edu"
+        start_res = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}&student_name=P1"
+        )
+        assert start_res.status_code == 200
+        sub_res = client.post(
+            f"/api/v1/contests/{created_id}/submit",
+            json={"studentId": s1_id, "studentEmail": s1_email, "mcqAnswers": {}, "timeSpentSeconds": 10},
+        )
+        assert sub_res.status_code == 200
+
+        # Admin marks contest as COMPLETED
+        upd_res = client.put(
+            f"/api/v1/contests/{created_id}",
+            json={"status": "COMPLETED", "revealPoolAfterCompletion": True},
+            headers=admin_headers,
+        )
+        assert upd_res.status_code == 200
+
+        # Participant sees COMPLETED contest in list and receives full pool on start
+        p_list = client.get(
+            f"/api/v1/contests?status=PUBLISHED,COMPLETED&summary=true&student_id={s1_id}&student_email={s1_email}"
+        )
+        assert p_list.status_code == 200
+        assert any(c["id"] == created_id for c in p_list.json())
+
+        p_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}"
+        )
+        assert p_start.status_code == 200
+        p_data = p_start.json()
+        assert p_data["alreadySubmitted"] is True
+        assert {q["id"] for q in p_data["codingQuestionPool"]} == set(pool_ids)
+
+        # Non-participant does NOT see COMPLETED contest and is blocked on start
+        other_list = client.get(
+            "/api/v1/contests?status=PUBLISHED,COMPLETED&summary=true&student_id=non-participant&student_email=other@college.edu"
+        )
+        assert other_list.status_code == 200
+        assert all(c["id"] != created_id for c in other_list.json())
+
+        other_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=non-participant&student_email=other@college.edu"
+        )
+        assert other_start.status_code == 403
+    finally:
+        if created_id:
+            client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
+
+
+
 
 
 

@@ -1,7 +1,7 @@
 import { Difficulty } from "./mcq";
 import { ExecutionLimits } from "./question";
 
-export type ContestStatus = "PUBLISHED" | "DRAFT" | "ARCHIVED";
+export type ContestStatus = "PUBLISHED" | "COMPLETED" | "DRAFT" | "ARCHIVED";
 export type SelectionMode = "MANUAL" | "RANDOM";
 
 export interface MCQRandomRule {
@@ -54,6 +54,7 @@ export interface Contest {
   codingConfig?: CodingSectionConfig;
   proctoringConfig?: ProctoringConfig;
   status: ContestStatus;
+  revealPoolAfterCompletion?: boolean;
   totalPoints: number;
   startTime?: string;
   endTime?: string;
@@ -74,6 +75,7 @@ export interface ContestSummary {
   codingQuestionsCount: number;
   totalPoints: number;
   status: ContestStatus;
+  revealPoolAfterCompletion?: boolean;
   startTime?: string;
   endTime?: string;
   proctoringConfig?: ProctoringConfig;
@@ -94,6 +96,7 @@ export interface ContestFormData {
   codingConfig: CodingSectionConfig;
   proctoringConfig: ProctoringConfig;
   status: ContestStatus;
+  revealPoolAfterCompletion?: boolean;
   totalPoints: number;
 }
 
@@ -179,6 +182,7 @@ export interface ContestStartResponse {
   proctoring?: ProctoringTelemetry;
   proctoringConfig?: ProctoringConfig;
   timeSpentSeconds?: number;
+  codingQuestionPool?: ContestCodingQuestion[];
 }
 
 export interface MCQDelta {
@@ -230,6 +234,7 @@ export interface ContestSessionSyncRequest {
   proctoring?: ProctoringTelemetry;
   proctoringConfig?: ProctoringConfig;
   timeSpentSeconds?: number;
+  codingQuestionPool?: ContestCodingQuestion[];
 }
 
 export interface ContestSubmitRequest {

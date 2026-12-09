@@ -196,7 +196,18 @@ export function ContestArena({
   }, [codingQuestions, currentCodingIdx, isSubmitting, sessionSync, timer.isTimeUp]);
 
   if (submissionResult) {
-    return <ContestScorecard contest={contest} result={submissionResult} proctoringFallback={sessionSync.proctoring} studentLabel={studentName || studentEmail} onExit={onExit} />;
+    return (
+      <ContestScorecard
+        contest={contest}
+        result={submissionResult}
+        proctoringFallback={sessionSync.proctoring}
+        studentLabel={studentName || studentEmail}
+        codingQuestions={codingQuestions}
+        codingState={initialSession?.codingState || submissionResult.codingState}
+        codingQuestionPool={initialSession?.codingQuestionPool}
+        onExit={onExit}
+      />
+    );
   }
 
   if (!proctoring.hasEnteredFullscreen) {

@@ -90,10 +90,17 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const contestApi = {
-  list: (status?: string, summary: boolean = true): Promise<ContestSummary[]> => {
+  list: (
+    status?: string,
+    summary: boolean = true,
+    studentId?: string,
+    studentEmail?: string
+  ): Promise<ContestSummary[]> => {
     const params = new URLSearchParams();
     if (status && status !== "ALL") params.append("status", status);
     params.append("summary", summary ? "true" : "false");
+    if (studentId) params.append("student_id", studentId);
+    if (studentEmail) params.append("student_email", studentEmail);
     return apiFetch(`/api/v1/contests?${params.toString()}`);
   },
 

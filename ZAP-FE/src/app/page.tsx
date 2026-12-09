@@ -129,10 +129,12 @@ export default function Home() {
   const loadContests = useCallback(async () => {
     setLoadingContests(true);
     setContestsError(null);
-    try { setContests((await contestApi.list("PUBLISHED", true)) || []); }
+    const sid = student?.id || student?._id || student?.studentId;
+    const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
+    try { setContests((await contestApi.list(statusQuery, true, sid, student?.email)) || []); }
     catch (err: unknown) { setContests([]); setContestsError(err instanceof Error ? err.message : "Could not load contests."); }
     finally { setLoadingContests(false); }
-  }, []);
+  }, [student]);
 
   const syncFromUrl = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -144,7 +146,7 @@ export default function Home() {
     if (contestParam && isTabEnabled("contest")) {
       setActiveTab("contest");
       void contestApi.get(contestParam)
-        .then((c) => setDeepLinkedContest(c?.status === "PUBLISHED" ? toContestSummary(c) : null))
+        .then((c) => setDeepLinkedContest(c && (c.status === "PUBLISHED" || c.status === "COMPLETED") ? toContestSummary(c) : null))
         .catch(() => setDeepLinkedContest(null));
     } else {
       setDeepLinkedContest(null);
@@ -183,6 +185,7 @@ export default function Home() {
     }
     void loadQuestions();
     void loadUserActivity();
+    void loadContests();
     const onEnvChange = () => { void loadQuestions(); void loadContests(); };
     window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
