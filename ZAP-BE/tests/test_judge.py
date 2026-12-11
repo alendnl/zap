@@ -163,3 +163,46 @@ def test_execution_worker():
     assert len(history) == 2
     assert history[0] == ("sub-101", "RUNNING", None)
     assert history[1] == ("sub-101", "COMPLETED", "ACCEPTED")
+
+
+def test_judge_batches_parallel_test_cases_in_groups_of_5():
+    import threading
+    import time
+
+    runner = get_runner("python")
+    judge = JudgeEngine()
+
+    active = 0
+    peak_active = 0
+    lock = threading.Lock()
+    original_exec = judge._execute_test_case
+
+    def tracked_exec(*args, **kwargs):
+        nonlocal active, peak_active
+        with lock:
+            active += 1
+            peak_active = max(peak_active, active)
+        try:
+            time.sleep(0.02)
+            return original_exec(*args, **kwargs)
+        finally:
+            with lock:
+                active -= 1
+
+    judge._execute_test_case = tracked_exec
+    test_cases = [
+        {"id": f"tc{i}", "visibility": "PUBLIC", "input": str(i), "expectedOutput": str(i), "enabled": True}
+        for i in range(12)
+    ]
+
+    result = judge.judge(
+        runner,
+        "import sys\nprint(sys.stdin.read().strip())",
+        test_cases,
+        submission_id="judge-test-batch5",
+        parallel=True,
+    )
+    assert result.total_tests == 12
+    assert result.passed_tests == 12
+    assert peak_active <= 5
+    assert [tr.id for tr in result.test_results] == [f"tc{i}" for i in range(12)]

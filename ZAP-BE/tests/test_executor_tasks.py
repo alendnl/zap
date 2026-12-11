@@ -338,3 +338,30 @@ def test_hidden_test_cases_filtering_and_submission():
     assert sub_partial["testResults"][1]["input"] is None
     assert sub_partial["testResults"][1]["expectedOutput"] is None
     assert sub_partial["testResults"][1]["actualOutput"] is None
+
+
+def test_executor_caches_question_reads(monkeypatch):
+    from app.questions.service import QuestionService
+    from executor.tasks.handler import clear_question_cache
+
+    clear_question_cache()
+    question = _create_question("production")
+    calls = 0
+    orig_get_question = QuestionService.get_question
+
+    def counted_get_question(self, question_id, include_hidden=False):
+        nonlocal calls
+        calls += 1
+        return orig_get_question(self, question_id, include_hidden=include_hidden)
+
+    monkeypatch.setattr(QuestionService, "get_question", counted_get_question)
+
+    code = "import sys\nprint(sum(map(int, sys.stdin.read().split())))"
+    sub1 = _create_submission(question["id"], code, "production")
+    sub2 = _create_submission(question["id"], code, "production")
+
+    r1 = client.post("/internal/tasks/execute", json={"submissionId": sub1})
+    r2 = client.post("/internal/tasks/execute", json={"submissionId": sub2})
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert calls == 1

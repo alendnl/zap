@@ -198,13 +198,15 @@ class JudgeEngine:
                 for tc in enabled_tests:
                     test_results.append(self._execute_test_case(runner, context, tc, compare_mode=compare_mode))
             else:
-                workers = max_workers or min(len(enabled_tests), 10)
-                with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                    futures = [
-                        pool.submit(self._execute_test_case, runner, context, tc, compare_mode)
-                        for tc in enabled_tests
-                    ]
-                    test_results = [f.result() for f in futures]
+                batch_size = max_workers or 5
+                for i in range(0, len(enabled_tests), batch_size):
+                    batch = enabled_tests[i : i + batch_size]
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                        futures = [
+                            pool.submit(self._execute_test_case, runner, context, tc, compare_mode)
+                            for tc in batch
+                        ]
+                        test_results.extend(f.result() for f in futures)
 
             passed = sum(1 for tr in test_results if tr.passed)
             failed = sum(1 for tr in test_results if not tr.passed)

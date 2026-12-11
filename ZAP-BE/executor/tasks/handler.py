@@ -10,6 +10,9 @@ Cloud Tasks delivers execution jobs to this endpoint. The endpoint:
 6. Returns HTTP 200 on success (acknowledge) or a retryable status on failure.
 """
 import logging
+import threading
+import time
+from collections import OrderedDict
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
@@ -228,16 +231,51 @@ def execute_task(
         )
 
 
-def _run_judge(submission_id: str, submission, environment: str = "production") -> Any:
-    """Runs the JudgeEngine for a submission loaded from MongoDB."""
+_QUESTION_CACHE_TTL_SECONDS = 60.0
+_QUESTION_CACHE_MAX_ENTRIES = 32
+_question_cache_lock = threading.Lock()
+_question_cache: "OrderedDict[tuple[str, int, str, bool], tuple[float, Any]]" = OrderedDict()
+
+
+def clear_question_cache() -> None:
+    """Clear the in-memory question cache (useful in tests)."""
+    with _question_cache_lock:
+        _question_cache.clear()
+
+
+def _get_cached_question(db: Any, question_id: str, include_hidden: bool, environment: str) -> Any:
+    """Fetch a question with a short-TTL bounded LRU cache to avoid repeated large Atlas reads."""
     from app.questions.service import QuestionService
 
+    cache_key = (environment, id(db), question_id, include_hidden)
+    now = time.monotonic()
+
+    with _question_cache_lock:
+        entry = _question_cache.get(cache_key)
+        if entry is not None:
+            expires_at, cached_q = entry
+            if now < expires_at:
+                _question_cache.move_to_end(cache_key)
+                return cached_q
+            del _question_cache[cache_key]
+
+    question = QuestionService(db).get_question(question_id, include_hidden=include_hidden)
+    if question is not None:
+        with _question_cache_lock:
+            _question_cache[cache_key] = (time.monotonic() + _QUESTION_CACHE_TTL_SECONDS, question)
+            _question_cache.move_to_end(cache_key)
+            while len(_question_cache) > _QUESTION_CACHE_MAX_ENTRIES:
+                _question_cache.popitem(last=False)
+    return question
+
+
+def _run_judge(submission_id: str, submission, environment: str = "production") -> Any:
+    """Runs the JudgeEngine for a submission loaded from MongoDB."""
     db = get_database_for_env(environment)
-    question_service = QuestionService(db)
     is_run_mode = getattr(submission, "mode", None) in [SubmissionMode.RUN, "RUN"]
     # RUN mode: only visible test cases are fetched from MongoDB (hidden filtered at DB level)
     # SUBMIT mode: all test cases are loaded into sandbox/judge for complete grading
-    question = question_service.get_question(submission.questionId, include_hidden=not is_run_mode)
+    question = _get_cached_question(db, submission.questionId, include_hidden=not is_run_mode, environment=environment)
     if not question:
         raise PermanentExecutionError(f"Question '{submission.questionId}' not found")
 
