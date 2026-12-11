@@ -1,4 +1,5 @@
 from typing import Optional, Any
+import os
 from fastapi import Request
 from app.config import get_settings
 
@@ -35,15 +36,18 @@ def ensure_indexes(db) -> None:
     try:
         # submissions indexes:
         if hasattr(db, "submissions"):
+            db.submissions.create_index([("id", 1)], unique=True, sparse=True)
             db.submissions.create_index([("userId", 1), ("createdAt", -1)])
+            db.submissions.create_index([("userEmail", 1), ("createdAt", -1)], sparse=True)
             db.submissions.create_index([("questionId", 1), ("createdAt", -1)])
             db.submissions.create_index([("userId", 1), ("questionId", 1), ("createdAt", -1)])
+            db.submissions.create_index([("contestId", 1), ("userId", 1), ("createdAt", -1)], sparse=True)
         # user_activities indexes:
         if hasattr(db, "user_activities"):
             db.user_activities.create_index([("userId", 1)], unique=True)
-            db.user_activities.create_index([("updatedAt", -1)])
         # users indexes:
         if hasattr(db, "users"):
+            db.users.create_index([("id", 1)], unique=True, sparse=True)
             db.users.create_index([("email", 1)], unique=True)
             db.users.create_index([("studentId", 1)])
         # catalog indexes:
@@ -51,6 +55,7 @@ def ensure_indexes(db) -> None:
             db.catalog.create_index([("key", 1)], unique=True)
         # questions indexes:
         if hasattr(db, "questions"):
+            db.questions.create_index([("id", 1)], unique=True, sparse=True)
             db.questions.create_index([("slug", 1)], unique=True)
             db.questions.create_index([("status", 1)])
         # mcq_questions indexes:
@@ -62,12 +67,14 @@ def ensure_indexes(db) -> None:
             db.mcq_questions.create_index([("createdAt", -1)])
         # contests indexes:
         if hasattr(db, "contests"):
+            db.contests.create_index([("id", 1)], unique=True, sparse=True)
             db.contests.create_index([("slug", 1)], unique=True, sparse=True)
             db.contests.create_index([("status", 1)])
             db.contests.create_index([("createdAt", -1)])
         # contest_submissions indexes:
         if hasattr(db, "contest_submissions"):
             db.contest_submissions.create_index([("contestId", 1), ("studentId", 1)])
+            db.contest_submissions.create_index([("contestId", 1), ("studentEmail", 1)], sparse=True)
             db.contest_submissions.create_index([("submittedAt", -1)])
         # attendance_sessions indexes:
         if hasattr(db, "attendance_sessions"):
@@ -107,11 +114,17 @@ def get_database_for_env(env: str):
     ):
         from pymongo import MongoClient
 
-        client = MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=5000)
-        client.admin.command("ping")
+        client = MongoClient(
+            settings.MONGODB_URI,
+            serverSelectionTimeoutMS=10000,
+            retryReads=True,
+            retryWrites=True,
+        )
         db_manager.clients[env] = client
         db = client[env_cfg.database_name]
-        ensure_indexes(db)
+        # Avoid blocking Cloud Run cold starts on ~28 index round-trips; run via CLI/deploy hook instead.
+        if os.getenv("RUN_INDEX_SYNC_ON_STARTUP", "").lower() in ("1", "true", "yes"):
+            ensure_indexes(db)
         db_manager.dbs[env] = db
         return db_manager.dbs[env]
 

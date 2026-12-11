@@ -86,7 +86,6 @@ export const submissionsApi = {
     if (params?.contestId) searchParams.set("contestId", params.contestId);
     if (params?.limit) searchParams.set("limit", String(params.limit));
     if (params?.skip) searchParams.set("skip", String(params.skip));
-    searchParams.set("_t", String(Date.now()));
     const qs = searchParams.toString();
     return apiFetch(`/api/v1/submissions${qs ? `?${qs}` : ""}`, {
       cache: "no-store",

@@ -2,7 +2,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
-from app.db.mongodb import get_database_for_env
 from app.auth.router import router as auth_router
 from app.questions.router import router as questions_router
 from app.submissions.router import router as submissions_router
@@ -19,10 +18,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        get_database_for_env(settings.DEFAULT_ENVIRONMENT)
-    except Exception:
-        pass
+    # Initialize MongoClient lazily on first request so Cloud Run cold starts bind port 8080 immediately.
     yield
 
 app = FastAPI(
@@ -42,6 +38,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Total-Count", "X-Page", "X-Total-Pages"],
+    max_age=7200,
 )
 
 # Health endpoint
