@@ -16,6 +16,7 @@ export interface StdinOutputPaneProps {
   result: CompilerRunResult | null;
   activeOutputTab?: "output" | "converted";
   onOutputTabChange?: (tab: "output" | "converted") => void;
+  showConvertedTab?: boolean;
   isConverting?: boolean;
   conversionResult?: TranspileResult | null;
 }
@@ -38,6 +39,7 @@ export const StdinOutputPane: React.FC<StdinOutputPaneProps> = ({
   result,
   activeOutputTab = "output",
   onOutputTabChange,
+  showConvertedTab = false,
   isConverting = false,
   conversionResult = null,
 }) => {
@@ -105,32 +107,34 @@ export const StdinOutputPane: React.FC<StdinOutputPaneProps> = ({
             <span>Output</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOutputTabChange?.("converted")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
-              activeOutputTab === "converted"
-                ? "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] font-semibold"
-                : "text-[var(--muted)] hover:text-[var(--ink)] border border-transparent"
-            )}
-          >
-            <Code2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-            <span>Converted Java</span>
-            {isConverting ? (
-              <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)] shrink-0" />
-            ) : conversionResult ? (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full shrink-0",
-                  conversionResult.ok ? "bg-[var(--easy)]" : "bg-[var(--hard)]"
-                )}
-              />
-            ) : null}
-          </button>
+          {showConvertedTab && (
+            <button
+              type="button"
+              onClick={() => onOutputTabChange?.("converted")}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
+                activeOutputTab === "converted"
+                  ? "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] font-semibold"
+                  : "text-[var(--muted)] hover:text-[var(--ink)] border border-transparent"
+              )}
+            >
+              <Code2 className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span>Converted Java</span>
+              {isConverting ? (
+                <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)] shrink-0" />
+              ) : conversionResult ? (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    conversionResult.ok ? "bg-[var(--easy)]" : "bg-[var(--hard)]"
+                  )}
+                />
+              ) : null}
+            </button>
+          )}
 
-          {activeOutputTab === "output" && statusBadge && (
+          {(activeOutputTab === "output" || !showConvertedTab) && statusBadge && (
             <Badge
               variant={statusBadge.variant}
               size="sm"
@@ -142,12 +146,12 @@ export const StdinOutputPane: React.FC<StdinOutputPaneProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          {activeOutputTab === "output" && result && (
+          {(activeOutputTab === "output" || !showConvertedTab) && result && (
             <span className="font-mono text-[11px] text-[var(--muted)] tabular-nums">
               {result.executionTimeMs} ms
             </span>
           )}
-          {activeOutputTab === "output" && hasOutputText && (
+          {(activeOutputTab === "output" || !showConvertedTab) && hasOutputText && (
             <button
               type="button"
               onClick={() => void handleCopyOutput()}
@@ -170,7 +174,7 @@ export const StdinOutputPane: React.FC<StdinOutputPaneProps> = ({
       </div>
 
       <div className="flex-1 min-h-0 p-3.5 overflow-y-auto font-mono text-xs leading-relaxed">
-        {activeOutputTab === "converted" ? (
+        {showConvertedTab && activeOutputTab === "converted" ? (
           <ConvertedJavaViewer
             isConverting={isConverting}
             result={conversionResult}

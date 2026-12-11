@@ -75,7 +75,8 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
 }) => {
   const isPractice = !contestMode && !contestId;
   const shouldHideHeader = Boolean(contestMode || hideHeader);
-  const { student, logout } = useAuthSession({ skipAdminCheck: true });
+  const { student, isAdmin, logout } = useAuthSession({ skipAdminCheck: !isPractice });
+  const canUsePythonToJava = isPractice && isAdmin;
   const isDesktop = useMediaQuery("(min-width: 768px)", true);
   const toast = useToast();
 
@@ -263,12 +264,12 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   }, [toast]);
 
   const handleConvertToJava = useCallback(() => {
-    if (!isPractice) return;
+    if (!canUsePythonToJava) return;
     setBottomTab("converted");
     setIsDrawerOpen(true);
     setMobileTab("results");
     convert(currentCode);
-  }, [convert, currentCode, isPractice]);
+  }, [canUsePythonToJava, convert, currentCode]);
 
   const isSolved = submissionsHistory.some((s) => s.verdict === "ACCEPTED");
   const verdictMeta = getVerdictStyle(polling.currentSubmission?.verdict || polling.currentSubmission?.status);
@@ -276,7 +277,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const drawerTabItems = [
     { id: "console" as const, label: "Test results", icon: Terminal, badge: polling.currentSubmission?.status ? `(${polling.currentSubmission.verdict ? verdictMeta.label : polling.currentSubmission.status})` : null },
     { id: "submissions" as const, label: "Submissions", icon: History, count: submissionsLoaded ? submissionsHistory.length : "•", solved: isSolved },
-    ...(isPractice ? [{ id: "converted" as const, label: "Converted Java", icon: Code2, badge: isConverting ? "(Converting…)" : conversionResult ? (conversionResult.ok ? "(Java)" : "(Error)") : null }] : []),
+    ...(canUsePythonToJava ? [{ id: "converted" as const, label: "Converted Java", icon: Code2, badge: isConverting ? "(Converting…)" : conversionResult ? (conversionResult.ok ? "(Java)" : "(Error)") : null }] : []),
     ...(enableOnScreenKeyboard ? [{ id: "keyboard" as const, label: "Keyboard", icon: Keyboard }] : []),
   ];
 
@@ -310,7 +311,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       {bottomTab === "submissions" && (
         <SubmissionsTab submissions={submissionsHistory} loading={loadingSubmissions} loadingDetailsSubId={loadingDetailsSubId} onRefresh={() => void loadSubmissions()} onViewDetails={(id) => void fetchFullSub(id, setViewingSubmission, "Failed to load submission details.")} onRestore={(sub) => void fetchFullSub(sub.id, restoreSubmissionToEditor, "Failed to restore submission.")} />
       )}
-      {bottomTab === "converted" && isPractice && (
+      {bottomTab === "converted" && canUsePythonToJava && (
         <ConvertedJavaViewer isConverting={isConverting} result={conversionResult} />
       )}
       {bottomTab === "keyboard" && enableOnScreenKeyboard && (
@@ -326,7 +327,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       onRun={() => void triggerExecution("RUN")} onSubmit={() => void triggerExecution("SUBMIT")} onCancel={() => void polling.cancel()} onReset={() => setResetConfirmOpen(true)}
       isRunning={polling.isRunning} isCancelling={polling.isCancelling} statusText={polling.isRunning ? polling.currentSubmission?.status : undefined}
       warningNotice={polling.rateLimitWarning} onDismissWarning={polling.clearWarning} preventCopyPaste={preventCopyPaste}
-      controlsExtra={isPractice && normalizeLanguageId(language) === "python" ? <ConvertToJavaButton onClick={handleConvertToJava} isConverting={isConverting} disabled={polling.isRunning} /> : undefined}
+      controlsExtra={canUsePythonToJava && normalizeLanguageId(language) === "python" ? <ConvertToJavaButton onClick={handleConvertToJava} isConverting={isConverting} disabled={polling.isRunning} /> : undefined}
       onEditorMount={(ed) => { editorRef.current = ed; }}
     />
   );

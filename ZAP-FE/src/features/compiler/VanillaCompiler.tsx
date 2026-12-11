@@ -7,6 +7,7 @@ import { ConvertToJavaButton } from "@/components/editor/ConvertToJavaButton";
 import { MonacoCodeEditor } from "@/components/editor/MonacoCodeEditor";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getLanguageConfig, LANGUAGE_CONFIGS } from "@/config/languages";
+import { useAuthSession } from "@/hooks/useAuthSession";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePythonToJava } from "@/hooks/usePythonToJava";
 import { cn } from "@/lib/cn";
@@ -54,6 +55,7 @@ function writeSavedSnippets(snippets: SavedSnippet[]): void {
 
 export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) => {
   const isDesktop = useMediaQuery("(min-width: 768px)", true);
+  const { isAdmin } = useAuthSession();
   const editorRef = useRef<MonacoEditorInstance | null>(null);
 
   const [language, setLanguage] = useState("c");
@@ -133,10 +135,11 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
   }, []);
 
   const handleConvertToJava = useCallback(() => {
+    if (!isAdmin) return;
     setOutputTab("converted");
     setMobileTab("io");
     convert(currentCode);
-  }, [convert, currentCode]);
+  }, [convert, currentCode, isAdmin]);
 
   const handleRun = useCallback(async () => {
     if (isRunning) return;
@@ -168,7 +171,7 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
       onChange={handleCodeChange}
       onRunShortcut={() => void handleRun()}
       controlsExtra={
-        language === "python" ? (
+        isAdmin && language === "python" ? (
           <ConvertToJavaButton
             onClick={handleConvertToJava}
             isConverting={isConverting}
@@ -186,7 +189,8 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
       onStdinChange={setStdin}
       isRunning={isRunning}
       result={result}
-      activeOutputTab={outputTab}
+      showConvertedTab={isAdmin}
+      activeOutputTab={isAdmin ? outputTab : "output"}
       onOutputTabChange={setOutputTab}
       isConverting={isConverting}
       conversionResult={conversionResult}
