@@ -31,6 +31,7 @@ export interface EditorPaneProps {
   onDismissWarning?: () => void;
   preventCopyPaste?: boolean;
   onCopyPasteBlocked?: (action: CopyPasteBlockedAction) => void;
+  controlsExtra?: React.ReactNode;
   onEditorMount?: OnMount;
 }
 
@@ -51,6 +52,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   onDismissWarning,
   preventCopyPaste = false,
   onCopyPasteBlocked,
+  controlsExtra,
   onEditorMount,
 }) => {
   const languageOptions = useMemo(() => {
@@ -172,6 +174,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           onCopyPasteBlocked={onCopyPasteBlocked}
           onRunShortcut={onRun}
           onSubmitShortcut={onSubmit}
+          controlsExtra={controlsExtra}
           onMount={onEditorMount}
         />
       </div>

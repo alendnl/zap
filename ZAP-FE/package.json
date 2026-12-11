@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test src/lib/__tests__/splitPaneMath.test.ts"
+    "test": "node --test src/lib/__tests__/splitPaneMath.test.ts src/lib/__tests__/pythonToJava.test.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",

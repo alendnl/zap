@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import { ResizableSplitPane } from "@/components/ResizableSplitPane";
+import { ConvertToJavaButton } from "@/components/editor/ConvertToJavaButton";
 import { MonacoCodeEditor } from "@/components/editor/MonacoCodeEditor";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getLanguageConfig, LANGUAGE_CONFIGS } from "@/config/languages";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { usePythonToJava } from "@/hooks/usePythonToJava";
 import { cn } from "@/lib/cn";
 import { compilerApi } from "@/services/compilerApi";
 import type { CompilerRunResult, SavedSnippet } from "@/types/compiler";
@@ -65,6 +67,8 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"code" | "io">("code");
+  const [outputTab, setOutputTab] = useState<"output" | "converted">("output");
+  const { isConverting, conversionResult, convert } = usePythonToJava();
 
   useEffect(() => {
     setSavedSnippets(readSavedSnippets());
@@ -128,10 +132,17 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
     setMobileTab("code");
   }, []);
 
+  const handleConvertToJava = useCallback(() => {
+    setOutputTab("converted");
+    setMobileTab("io");
+    convert(currentCode);
+  }, [convert, currentCode]);
+
   const handleRun = useCallback(async () => {
     if (isRunning) return;
     setIsRunning(true);
     setResult(null);
+    setOutputTab("output");
     setMobileTab("io");
 
     try {
@@ -156,12 +167,30 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
       value={currentCode}
       onChange={handleCodeChange}
       onRunShortcut={() => void handleRun()}
+      controlsExtra={
+        language === "python" ? (
+          <ConvertToJavaButton
+            onClick={handleConvertToJava}
+            isConverting={isConverting}
+            disabled={isRunning}
+          />
+        ) : undefined
+      }
       onMount={(editor) => { editorRef.current = editor; }}
     />
   );
 
   const ioPane = (
-    <StdinOutputPane stdin={stdin} onStdinChange={setStdin} isRunning={isRunning} result={result} />
+    <StdinOutputPane
+      stdin={stdin}
+      onStdinChange={setStdin}
+      isRunning={isRunning}
+      result={result}
+      activeOutputTab={outputTab}
+      onOutputTabChange={setOutputTab}
+      isConverting={isConverting}
+      conversionResult={conversionResult}
+    />
   );
 
   const mobileTabClass = (active: boolean) =>
