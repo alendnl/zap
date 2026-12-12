@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Eye, EyeOff, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Code2, ExternalLink, Eye, EyeOff, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -299,23 +299,26 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
             <div className="pb-2 border-b border-[var(--border)]">
               <h2 className="text-lg font-bold text-[var(--ink)]">Contest Question Pool</h2>
               <p className="text-xs text-[var(--muted)] mt-0.5">
-                All coding problems included in this contest pool ({codingQuestionPool.length} total). Click any problem to read its statement and test cases.
+                All coding problems included in this contest pool ({codingQuestionPool.length} total). Click any problem to read its statement, or open it in the editor to solve.
               </p>
             </div>
             <div className="divide-y divide-[var(--border-muted)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
               {codingQuestionPool.map((q, idx) => {
                 const diffStyle = getDifficultyStyle(q.difficulty);
+                const editorHref = `/?problem=${encodeURIComponent(q.slug || q.id)}`;
                 return (
-                  <button
+                  <div
                     key={q.id}
-                    type="button"
-                    onClick={() => setModalQuestion({ question: q, showCode: false })}
-                    className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--inset)] transition-colors cursor-pointer"
+                    className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--inset)] transition-colors"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setModalQuestion({ question: q, showCode: false })}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-md"
+                    >
                       <span className="text-xs font-mono text-[var(--muted)] w-7 shrink-0">#{idx + 1}</span>
-                      <span className="text-sm font-semibold text-[var(--ink)] truncate">{q.title}</span>
-                    </div>
+                      <span className="text-sm font-semibold text-[var(--ink)] truncate hover:text-[var(--accent)] transition-colors">{q.title}</span>
+                    </button>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {q.tags?.slice(0, 3).map((tag) => (
                         <Badge key={tag} variant="neutral" size="sm">{tag}</Badge>
@@ -323,8 +326,19 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
                       <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium", diffStyle.className)}>
                         {diffStyle.label}
                       </span>
+                      <a
+                        href={editorHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${q.title} in compiler`}
+                        className="inline-flex items-center justify-center h-7 px-2.5 text-[11px] font-medium rounded-md gap-1.5 bg-transparent text-[var(--accent)] border border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors select-none"
+                      >
+                        <Code2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Editor</span>
+                        <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+                      </a>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

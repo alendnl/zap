@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Code2, FileText } from "lucide-react";
+import { Code2, ExternalLink, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -72,7 +72,17 @@ export const ContestQuestionReviewModal: React.FC<ContestQuestionReviewModalProp
         ) : undefined
       }
       footer={
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <a
+            href={`/?problem=${encodeURIComponent(question.slug || question.id)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center h-8 px-3 text-xs font-medium rounded-lg gap-1.5 bg-transparent text-[var(--accent)] border border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors select-none"
+          >
+            <Code2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Open in Editor</span>
+            <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+          </a>
           <Button variant="secondary" size="sm" onClick={onClose}>
             Close
           </Button>
