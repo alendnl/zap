@@ -94,13 +94,15 @@ export const contestApi = {
     status?: string,
     summary: boolean = true,
     studentId?: string,
-    studentEmail?: string
+    studentEmail?: string,
+    studentCollege?: string
   ): Promise<ContestSummary[]> => {
     const params = new URLSearchParams();
     if (status && status !== "ALL") params.append("status", status);
     params.append("summary", summary ? "true" : "false");
     if (studentId) params.append("student_id", studentId);
     if (studentEmail) params.append("student_email", studentEmail);
+    if (studentCollege) params.append("student_college", studentCollege);
     return apiFetch(`/api/v1/contests?${params.toString()}`);
   },
 
@@ -133,12 +135,14 @@ export const contestApi = {
     idOrSlug: string,
     studentId?: string,
     studentEmail?: string,
-    studentName?: string
+    studentName?: string,
+    studentCollege?: string
   ): Promise<ContestStartResponse> => {
     const params = new URLSearchParams();
     if (studentId) params.append("student_id", studentId);
     if (studentEmail) params.append("student_email", studentEmail);
     if (studentName) params.append("student_name", studentName);
+    if (studentCollege) params.append("student_college", studentCollege);
     return apiFetch(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/start?${params.toString()}`, {
       method: "POST",
     });

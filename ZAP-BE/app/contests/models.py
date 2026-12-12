@@ -70,6 +70,17 @@ class ContestBase(BaseModel):
     totalPoints: int = 55
     startTime: Optional[str] = None
     endTime: Optional[str] = None
+    targetCollege: Optional[str] = None
+
+    @field_validator("targetCollege", mode="before")
+    @classmethod
+    def _normalize_target_college(cls, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        if not cleaned or cleaned.upper() == "ALL":
+            return None
+        return cleaned
 
 
 class ContestCreate(ContestBase):
@@ -91,6 +102,17 @@ class ContestUpdate(BaseModel):
     totalPoints: Optional[int] = None
     startTime: Optional[str] = None
     endTime: Optional[str] = None
+    targetCollege: Optional[str] = None
+
+    @field_validator("targetCollege", mode="before")
+    @classmethod
+    def _normalize_target_college(cls, value):
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        if not cleaned or cleaned.upper() == "ALL":
+            return None
+        return cleaned
 
 
 class Contest(ContestBase):
@@ -117,6 +139,7 @@ class ContestSummary(BaseModel):
     revealPoolAfterCompletion: bool = False
     startTime: Optional[datetime] = None
     endTime: Optional[datetime] = None
+    targetCollege: Optional[str] = None
     proctoringConfig: Optional[ProctoringConfig] = None
     mcqMode: Optional[str] = None
     codingMode: Optional[str] = None

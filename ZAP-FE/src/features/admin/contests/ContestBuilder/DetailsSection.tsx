@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { Calendar, Sparkles } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Building2, Calendar, Sparkles } from "lucide-react";
+import { authApi } from "@/services/authApi";
 import type { ContestFormData, ContestStatus } from "@/types/contest";
 
 export interface ContestBuilderFormData extends ContestFormData {
@@ -22,6 +23,35 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
   onTitleChange,
   onPatch,
 }) => {
+  const [colleges, setColleges] = useState<string[]>([]);
+  const [loadingColleges, setLoadingColleges] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    authApi
+      .getColleges()
+      .then((list) => {
+        if (active) setColleges(list);
+      })
+      .catch(() => {
+        if (active) setColleges([]);
+      })
+      .finally(() => {
+        if (active) setLoadingColleges(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const collegeOptions = useMemo(() => {
+    const current = (formData.targetCollege || "").trim();
+    if (current && !colleges.some((c) => c.toLowerCase() === current.toLowerCase())) {
+      return [current, ...colleges];
+    }
+    return colleges;
+  }, [colleges, formData.targetCollege]);
+
   const hasInvalidWindow =
     Boolean(formData.startTime) &&
     Boolean(formData.endTime) &&
@@ -171,6 +201,44 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
               End time must be after start time.
             </p>
           )}
+        </div>
+
+        {/* College Eligibility Restriction */}
+        <div className="sm:col-span-2 space-y-1.5">
+          <label
+            htmlFor="contest-target-college"
+            className="text-xs font-medium text-[var(--ink)] inline-flex items-center gap-1.5"
+          >
+            <Building2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Target College (Optional)</span>
+          </label>
+          <select
+            id="contest-target-college"
+            value={formData.targetCollege ?? ""}
+            onChange={(e) =>
+              onPatch({ targetCollege: e.target.value ? e.target.value : null })
+            }
+            disabled={loadingColleges}
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] cursor-pointer disabled:opacity-60"
+          >
+            <option value="" className="bg-[var(--surface)] text-[var(--ink)]">
+              {loadingColleges
+                ? "Loading colleges..."
+                : "All Colleges (Open to Everyone)"}
+            </option>
+            {collegeOptions.map((college) => (
+              <option
+                key={college}
+                value={college}
+                className="bg-[var(--surface)] text-[var(--ink)]"
+              >
+                {college}
+              </option>
+            ))}
+          </select>
+          <p className="text-[11px] text-[var(--subtle)]">
+            When a specific college is selected, only logged-in students from that college will see and be able to enter this contest.
+          </p>
         </div>
 
         <div className="sm:col-span-2 space-y-1.5">

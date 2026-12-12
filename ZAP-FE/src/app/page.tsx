@@ -33,7 +33,7 @@ const toContestSummary = (c: Contest): ContestSummary => ({
   id: c.id, title: c.title, slug: c.slug, description: c.description, durationMinutes: c.durationMinutes,
   hasMcq: c.hasMcq, hasCoding: c.hasCoding, mcqQuestionsCount: c.mcqConfig?.totalQuestions ?? 0,
   codingQuestionsCount: c.codingConfig?.totalQuestions ?? 0, totalPoints: c.totalPoints, status: c.status,
-  startTime: c.startTime, endTime: c.endTime, proctoringConfig: c.proctoringConfig,
+  startTime: c.startTime, endTime: c.endTime, targetCollege: c.targetCollege ?? null, proctoringConfig: c.proctoringConfig,
   createdAt: c.createdAt || new Date().toISOString(), updatedAt: c.updatedAt || new Date().toISOString(),
 });
 
@@ -131,7 +131,7 @@ export default function Home() {
     setContestsError(null);
     const sid = student?.id || student?._id || student?.studentId;
     const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
-    try { setContests((await contestApi.list(statusQuery, true, sid, student?.email)) || []); }
+    try { setContests((await contestApi.list(statusQuery, true, sid, student?.email, student?.collegeName)) || []); }
     catch (err: unknown) { setContests([]); setContestsError(err instanceof Error ? err.message : "Could not load contests."); }
     finally { setLoadingContests(false); }
   }, [student]);
@@ -146,7 +146,20 @@ export default function Home() {
     if (contestParam && isTabEnabled("contest")) {
       setActiveTab("contest");
       void contestApi.get(contestParam)
-        .then((c) => setDeepLinkedContest(c && (c.status === "PUBLISHED" || c.status === "COMPLETED") ? toContestSummary(c) : null))
+        .then((c) => {
+          if (!c || (c.status !== "PUBLISHED" && c.status !== "COMPLETED")) {
+            setDeepLinkedContest(null);
+            return;
+          }
+          if (
+            c.targetCollege &&
+            c.targetCollege.trim().toLowerCase() !== (student?.collegeName || "").trim().toLowerCase()
+          ) {
+            setDeepLinkedContest(null);
+            return;
+          }
+          setDeepLinkedContest(toContestSummary(c));
+        })
         .catch(() => setDeepLinkedContest(null));
     } else {
       setDeepLinkedContest(null);
@@ -213,7 +226,7 @@ export default function Home() {
     setEnteringContestId(contest.id);
     try {
       const sid = student.id || student._id || student.studentId || "student-anonymous";
-      const session = await contestApi.start(contest.slug || contest.id, sid, student.email, student.name);
+      const session = await contestApi.start(contest.slug || contest.id, sid, student.email, student.name, student.collegeName);
       setDeepLinkedContest(null);
       setActiveContestSession(session);
     } catch (err: unknown) {

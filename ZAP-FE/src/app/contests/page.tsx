@@ -43,7 +43,7 @@ function ContestsPageContent() {
     const sid = student?.id || student?._id || student?.studentId;
     const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
     try {
-      const data = await contestApi.list(statusQuery, true, sid, student?.email);
+      const data = await contestApi.list(statusQuery, true, sid, student?.email, student?.collegeName);
       setContests(data || []);
     } catch (err: unknown) {
       setError(
@@ -70,6 +70,12 @@ function ContestsPageContent() {
       .get(contestSlugParam)
       .then((c) => {
         if (!active || !c || c.status !== "PUBLISHED") return;
+        if (
+          c.targetCollege &&
+          c.targetCollege.trim().toLowerCase() !== (student?.collegeName || "").trim().toLowerCase()
+        ) {
+          return;
+        }
         setDeepLinkContest({
           id: c.id,
           title: c.title,
@@ -109,7 +115,8 @@ function ContestsPageContent() {
           targetId,
           sid,
           activeStudent.email,
-          activeStudent.name
+          activeStudent.name,
+          activeStudent.collegeName
         );
         setActiveSession(session);
         setDeepLinkContest(null);

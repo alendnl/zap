@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   BarChart3,
   BookOpen,
+  Building2,
   Calendar,
   Clock,
   Code2,
@@ -169,6 +170,12 @@ export const ContestDirectory: React.FC<ContestDirectoryProps> = ({
                       </span>
                       {c.hasMcq && c.mcqMode && <Badge variant="info" size="sm" className="font-mono">MCQ: {c.mcqMode}</Badge>}
                       {c.hasCoding && c.codingMode && <Badge variant="accent" size="sm" className="font-mono">Coding: {c.codingMode}</Badge>}
+                      {c.targetCollege && (
+                        <Badge variant="medium" size="sm" className="inline-flex items-center gap-1">
+                          <Building2 className="w-3 h-3" />
+                          <span>{c.targetCollege}</span>
+                        </Badge>
+                      )}
                       <Link
                         href={`/contest/${c.slug}`}
                         target="_blank"

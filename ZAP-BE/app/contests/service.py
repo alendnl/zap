@@ -120,6 +120,7 @@ def _build_contest_summary(
         revealPoolAfterCompletion=bool(_safe_get(raw, "revealPoolAfterCompletion", False)),
         startTime=_safe_get(raw, "startTime") or None,
         endTime=_safe_get(raw, "endTime") or None,
+        targetCollege=_safe_get(raw, "targetCollege") or None,
         proctoringConfig=proc_cfg,
         mcqMode=mcq_mode,
         codingMode=coding_mode,
@@ -343,12 +344,55 @@ class ContestService:
                     completed_ids.add(str(s["contestId"]))
         return completed_ids
 
+    @staticmethod
+    def _normalize_college(value: Optional[str]) -> Optional[str]:
+        if not value:
+            return None
+        cleaned = str(value).strip()
+        if not cleaned or cleaned.upper() == "ALL":
+            return None
+        return cleaned
+
+    @staticmethod
+    def _colleges_match(target_college: Optional[str], student_college: Optional[str]) -> bool:
+        norm_target = ContestService._normalize_college(target_college)
+        if not norm_target:
+            return True
+        norm_student = ContestService._normalize_college(student_college)
+        if not norm_student:
+            return False
+        return norm_target.lower() == norm_student.lower()
+
+    def _resolve_student_college(
+        self,
+        student_id: Optional[str],
+        student_email: Optional[str],
+        student_college: Optional[str],
+    ) -> Optional[str]:
+        """Resolve authoritative student collegeName from users collection when available, else fallback to param."""
+        if self.db is not None and hasattr(self.db, "users"):
+            conditions = []
+            if student_id and student_id.strip() and student_id.strip() != "student-anonymous":
+                sid = student_id.strip()
+                conditions.extend([{"id": sid}, {"_id": sid}, {"studentId": sid}])
+            if student_email and student_email.strip():
+                conditions.append({"email": student_email.strip().lower()})
+            if conditions:
+                user_doc = self.db.users.find_one({"$or": conditions}, {"collegeName": 1})
+                if isinstance(user_doc, dict) and user_doc.get("collegeName"):
+                    resolved = self._normalize_college(user_doc.get("collegeName"))
+                    if resolved:
+                        return resolved
+        return self._normalize_college(student_college)
+
     def list_contests(
         self,
         status: Optional[str] = None,
         summary: bool = True,
         student_id: Optional[str] = None,
         student_email: Optional[str] = None,
+        student_college: Optional[str] = None,
+        is_admin: bool = False,
     ) -> List[Any]:
         coll = self._get_contests_coll()
         # Auto-seed sample contest if completely empty
@@ -391,6 +435,14 @@ class ContestService:
                 r for r in results
                 if str(r.get("status", "")).upper() != ContestStatus.COMPLETED.value
                 or str(r.get("id", "")) in submitted_contest_ids
+            ]
+
+        # College-restricted contests are only visible to matching logged-in students (or admins)
+        if not is_admin:
+            resolved_college = self._resolve_student_college(student_id, student_email, student_college)
+            results = [
+                r for r in results
+                if self._colleges_match(r.get("targetCollege"), resolved_college)
             ]
 
         if summary:
@@ -469,7 +521,10 @@ class ContestService:
         if not existing:
             return None
 
-        update_data = {k: v for k, v in payload.model_dump(mode="json", exclude_unset=True).items() if v is not None}
+        raw_update = payload.model_dump(mode="json", exclude_unset=True)
+        update_data = {k: v for k, v in raw_update.items() if v is not None}
+        if "targetCollege" in raw_update:
+            update_data["targetCollege"] = self._normalize_college(raw_update["targetCollege"])
         if "slug" in update_data:
             normalized_slug = slugify(update_data["slug"]) or existing.slug
             colliding = self.get_contest(normalized_slug)
@@ -711,6 +766,8 @@ class ContestService:
         student_id: str,
         student_email: Optional[str] = None,
         student_name: Optional[str] = None,
+        student_college: Optional[str] = None,
+        is_admin: bool = False,
     ) -> ContestStartResponse:
         """Resolves questions for this contest session, masking correct answers for security.
         Maintains persistent in-progress state and prevents re-attempting if already submitted.
@@ -720,6 +777,12 @@ class ContestService:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
         if contest.status == ContestStatus.DRAFT:
             raise PermissionError("This contest is currently in draft mode and is not available.")
+        if contest.targetCollege and not is_admin:
+            resolved_college = self._resolve_student_college(student_id, student_email, student_college)
+            if not self._colleges_match(contest.targetCollege, resolved_college):
+                raise PermissionError(
+                    f"This contest is restricted to {contest.targetCollege} students."
+                )
 
         coll = self._get_submissions_coll()
         now = datetime.now(timezone.utc).isoformat()

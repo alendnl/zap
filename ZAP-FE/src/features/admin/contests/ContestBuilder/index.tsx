@@ -64,6 +64,7 @@ export function createInitialContestFormData(): ContestBuilderFormData {
     proctoringConfig: { tabSwitchEnabled: true, copyPasteInterceptionEnabled: true, fullscreenExitEnabled: true, onScreenKeyboardEnabled: false },
     status: "PUBLISHED",
     revealPoolAfterCompletion: false,
+    targetCollege: null,
     totalPoints: 100,
     startTime: "",
     endTime: "",
@@ -98,6 +99,7 @@ export function contestToBuilderFormData(contest: Contest): ContestBuilderFormDa
     proctoringConfig: { ...defaults.proctoringConfig, ...(contest.proctoringConfig ?? {}) },
     status: contest.status,
     revealPoolAfterCompletion: Boolean(contest.revealPoolAfterCompletion),
+    targetCollege: contest.targetCollege ?? null,
     totalPoints: contest.totalPoints || 100,
     startTime: toDateTimeLocalValue(contest.startTime),
     endTime: toDateTimeLocalValue(contest.endTime),
@@ -197,6 +199,7 @@ export const ContestBuilder: React.FC<ContestBuilderProps> = ({ initialData, edi
     try {
       await onSubmit({
         ...formData,
+        targetCollege: formData.targetCollege?.trim() || null,
         totalPoints: 100,
         startTime: editingContestId ? startIso : startIso || undefined,
         endTime: editingContestId ? endIso : endIso || undefined,

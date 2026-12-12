@@ -51,9 +51,29 @@ def list_contests(
     summary: bool = Query(True, description="Return lightweight summaries"),
     student_id: Optional[str] = Query(None, description="Student ID used to include COMPLETED contests only for participants"),
     student_email: Optional[str] = Query(None, description="Student email used to include COMPLETED contests only for participants"),
-    service: ContestService = Depends(get_contest_service)
+    student_college: Optional[str] = Query(None, description="Student college name for college-restricted contest filtering"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    db=Depends(get_database),
+    service: ContestService = Depends(get_contest_service),
 ):
-    return service.list_contests(status=status, summary=summary, student_id=student_id, student_email=student_email)
+    has_student_context = bool(
+        (student_id and student_id.strip())
+        or (student_email and student_email.strip())
+        or (student_college and student_college.strip())
+    )
+    is_admin = (
+        (not has_student_context)
+        and bool(x_admin_email and x_admin_email.strip())
+        and is_authorized_admin(AdminService(db), x_admin_email.strip())
+    )
+    return service.list_contests(
+        status=status,
+        summary=summary,
+        student_id=student_id,
+        student_email=student_email,
+        student_college=student_college,
+        is_admin=is_admin,
+    )
 
 
 @router.post("/contests/seed-sample", response_model=Contest)
@@ -133,14 +153,22 @@ def start_contest(
     student_id: str = Query("student-anonymous"),
     student_email: Optional[str] = Query(None),
     student_name: Optional[str] = Query(None),
-    service: ContestService = Depends(get_contest_service)
+    student_college: Optional[str] = Query(None),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    db=Depends(get_database),
+    service: ContestService = Depends(get_contest_service),
 ):
+    is_admin = bool(x_admin_email and x_admin_email.strip()) and is_authorized_admin(
+        AdminService(db), x_admin_email.strip()
+    )
     try:
         return service.start_contest_session(
             contest_id_or_slug,
             student_id=student_id,
             student_email=student_email,
             student_name=student_name,
+            student_college=student_college,
+            is_admin=is_admin,
         )
     except PermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))

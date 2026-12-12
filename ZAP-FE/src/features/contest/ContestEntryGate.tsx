@@ -56,7 +56,7 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
     let active = true;
     setCheckingArchived(true);
     const sid = student.id || student._id || student.studentId || "student-anonymous";
-    void contestApi.start(contest.id || contest.slug, sid, student.email, student.name)
+    void contestApi.start(contest.id || contest.slug, sid, student.email, student.name, student.collegeName)
       .then((res) => { if (active) setArchivedSession(res.alreadySubmitted && res.submission ? res : null); })
       .catch(() => { if (active) setArchivedSession(null); })
       .finally(() => { if (active) setCheckingArchived(false); });
@@ -85,7 +85,7 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
     setStarting(true);
     try {
       const sid = student.id || student._id || student.studentId || "student-anonymous";
-      const session = await contestApi.start(contest.id || contest.slug, sid, student.email, student.name);
+      const session = await contestApi.start(contest.id || contest.slug, sid, student.email, student.name, student.collegeName);
       onSessionStarted(session, student);
     } catch (err: unknown) {
       toast.error("Unable to enter assessment", err instanceof Error ? err.message : "Please check your connection and retry.");
@@ -95,7 +95,18 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
   const mcqCount = contest.mcqConfig?.totalQuestions ?? (contest.hasMcq ? 25 : 0);
   const codingCount = contest.codingConfig?.totalQuestions ?? (contest.hasCoding ? 3 : 0);
   const loginHref = `/login?redirect=${encodeURIComponent(`/contest/${encodeURIComponent(contest.slug)}`)}`;
-  const enterDisabled = starting || checkingArchived || schedule.state === "UPCOMING" || (isArchived && !archivedSession);
+  const requiredCollege = contest.targetCollege?.trim() || "";
+  const isCollegeMismatch = Boolean(
+    requiredCollege &&
+      student &&
+      (student.collegeName || "").trim().toLowerCase() !== requiredCollege.toLowerCase()
+  );
+  const enterDisabled =
+    starting ||
+    checkingArchived ||
+    schedule.state === "UPCOMING" ||
+    (isArchived && !archivedSession) ||
+    isCollegeMismatch;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col">
@@ -185,24 +196,48 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
             </div>
           )}
 
+          {requiredCollege && (
+            <div className="p-4 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-[var(--ink)]">
+                  Restricted to {requiredCollege} students
+                </p>
+                {isCollegeMismatch && student && (
+                  <p className="text-[var(--hard)] mt-0.5">
+                    Your account is registered under <strong>{student.collegeName || "another institution"}</strong>, so you are not eligible to enter this assessment.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {!student ? (
             <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--inset)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-bold text-[var(--ink)]">Candidate Identification Required</h4>
-                  <p className="text-[11px] text-[var(--muted)]">Sign in or enter candidate details below to continue.</p>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    {requiredCollege
+                      ? `Sign in with your ${requiredCollege} student account to verify eligibility and continue.`
+                      : "Sign in or enter candidate details below to continue."}
+                  </p>
                 </div>
                 <Link href={loginHref} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-semibold hover:bg-[var(--accent-hover)] transition-colors">
                   <LogIn className="w-3.5 h-3.5" /><span>Sign In</span>
                 </Link>
               </div>
-              {guestError && <div className="p-2.5 rounded-lg bg-[var(--hard-bg)] border border-[var(--hard)]/25 text-[var(--hard)] text-xs">{guestError}</div>}
-              <form onSubmit={handleSaveCandidate} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input type="text" required value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full Name *" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
-                <input type="email" required value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="Email Address *" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
-                <input type="text" value={guestCollege} onChange={(e) => setGuestCollege(e.target.value)} placeholder="College / Batch" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
-                <div className="sm:col-span-3 flex justify-end"><Button type="submit" variant="secondary" size="sm">Continue as Guest Candidate</Button></div>
-              </form>
+              {!requiredCollege && (
+                <>
+                  {guestError && <div className="p-2.5 rounded-lg bg-[var(--hard-bg)] border border-[var(--hard)]/25 text-[var(--hard)] text-xs">{guestError}</div>}
+                  <form onSubmit={handleSaveCandidate} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input type="text" required value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full Name *" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
+                    <input type="email" required value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="Email Address *" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
+                    <input type="text" value={guestCollege} onChange={(e) => setGuestCollege(e.target.value)} placeholder="College / Batch" className="h-9 px-3 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]" />
+                    <div className="sm:col-span-3 flex justify-end"><Button type="submit" variant="secondary" size="sm">Continue as Guest Candidate</Button></div>
+                  </form>
+                </>
+              )}
             </div>
           ) : (
             <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[var(--border-muted)]">

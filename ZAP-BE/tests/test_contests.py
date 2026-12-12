@@ -1892,6 +1892,128 @@ def test_completed_contest_visibility_and_pool_reveal():
             client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
 
 
+def test_contest_target_college_visibility_and_access():
+    """College-restricted contests are visible & enterable only by students of that college (and admins)."""
+    from app.db.mongodb import get_database
+
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+    db = get_database()
+    db.users.insert_many([
+        {
+            "id": "stu-karpagam",
+            "email": "karpagam@student.edu",
+            "name": "Karpagam Student",
+            "collegeName": "Karpagam College of Engineering",
+        },
+        {
+            "id": "stu-sona",
+            "email": "sona@student.edu",
+            "name": "Sona Student",
+            "collegeName": "Sona College of Technology",
+        },
+    ])
+
+    q_list_res = client.get("/api/v1/questions?status=PUBLISHED&summary=true")
+    assert q_list_res.status_code == 200
+    all_q = q_list_res.json()
+    q_ids = [q["id"] for q in all_q[:1]]
+
+    payload = {
+        "title": "Karpagam Campus Drive 2026",
+        "slug": "karpagam-campus-drive-2026",
+        "description": "Exclusive assessment for Karpagam students.",
+        "durationMinutes": 60,
+        "hasMcq": False,
+        "hasCoding": True,
+        "status": "PUBLISHED",
+        "targetCollege": "  Karpagam College of Engineering  ",
+        "totalPoints": 100,
+        "codingConfig": {
+            "enabled": True,
+            "mode": "MANUAL",
+            "questionIds": q_ids,
+            "randomRules": [],
+            "totalQuestions": len(q_ids),
+            "pointsPerQuestion": 100,
+        },
+    }
+
+    created_id = None
+    try:
+        create_res = client.post("/api/v1/contests", json=payload, headers=admin_headers)
+        assert create_res.status_code == 201, create_res.text
+        created = create_res.json()
+        created_id = created["id"]
+        assert created["targetCollege"] == "Karpagam College of Engineering"
+
+        # 1. Admin without student context sees the college-restricted contest
+        admin_list = client.get("/api/v1/contests?summary=true", headers=admin_headers)
+        assert admin_list.status_code == 200
+        matching_admin = [c for c in admin_list.json() if c["id"] == created_id]
+        assert len(matching_admin) == 1
+        assert matching_admin[0]["targetCollege"] == "Karpagam College of Engineering"
+
+        # 2. Anonymous / logged-out visitor does NOT see college-restricted contest
+        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true")
+        assert anon_list.status_code == 200
+        assert all(c["id"] != created_id for c in anon_list.json())
+
+        # 3. Sona student does NOT see Karpagam contest (even if student_college param omitted, resolved from db.users)
+        sona_list = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu"
+        )
+        assert sona_list.status_code == 200
+        assert all(c["id"] != created_id for c in sona_list.json())
+
+        # 4. Karpagam student DOES see Karpagam contest
+        karpagam_list = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-karpagam&student_email=karpagam@student.edu"
+        )
+        assert karpagam_list.status_code == 200
+        assert any(c["id"] == created_id for c in karpagam_list.json())
+
+        # 5. Case-insensitive query param fallback works when user is not in db.users
+        case_list = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_college=karpagam%20college%20of%20engineering"
+        )
+        assert case_list.status_code == 200
+        assert any(c["id"] == created_id for c in case_list.json())
+
+        # 6. Sona student & anonymous user are blocked (403) from starting the contest
+        sona_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=stu-sona&student_email=sona@student.edu"
+        )
+        assert sona_start.status_code == 403
+
+        anon_start = client.post(f"/api/v1/contests/{created_id}/start")
+        assert anon_start.status_code == 403
+
+        # 7. Karpagam student CAN start the contest
+        karpagam_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=stu-karpagam&student_email=karpagam@student.edu"
+        )
+        assert karpagam_start.status_code == 200
+
+        # 8. Admin clears targetCollege back to None ("All Colleges") -> visible to Sona student too
+        clear_res = client.put(
+            f"/api/v1/contests/{created_id}",
+            json={"targetCollege": None},
+            headers=admin_headers,
+        )
+        assert clear_res.status_code == 200
+        assert clear_res.json()["targetCollege"] is None
+
+        sona_list_after = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu"
+        )
+        assert sona_list_after.status_code == 200
+        assert any(c["id"] == created_id for c in sona_list_after.json())
+    finally:
+        if created_id:
+            client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
+
+
+
 
 
 
