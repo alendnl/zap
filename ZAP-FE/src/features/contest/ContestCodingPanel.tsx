@@ -39,7 +39,8 @@ function toQuestionData(item: ContestCodingQuestion): QuestionData {
     slug: item.slug,
     title: item.title,
     difficulty,
-    tags: item.tags || [],
+    // Hide topic/algorithm tags in the live contest compiler so hints aren't leaked during assessments.
+    tags: [],
     statement: item.statement,
     examples: item.examples || [],
     constraints: item.constraints || [],
