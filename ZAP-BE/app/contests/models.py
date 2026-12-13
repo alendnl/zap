@@ -55,6 +55,20 @@ class ProctoringConfig(BaseModel):
     onScreenKeyboardEnabled: bool = False
 
 
+def _normalize_email_list(value: Any) -> List[str]:
+    if value is None:
+        return []
+    raw_items = value.split(",") if isinstance(value, str) else list(value)
+    seen = set()
+    result: List[str] = []
+    for item in raw_items:
+        cleaned = str(item).strip().lower()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            result.append(cleaned)
+    return result
+
+
 class ContestBase(BaseModel):
     title: str = Field(..., min_length=3, max_length=150)
     slug: str = Field(..., min_length=2, max_length=150)
@@ -71,6 +85,7 @@ class ContestBase(BaseModel):
     startTime: Optional[str] = None
     endTime: Optional[str] = None
     targetCollege: Optional[str] = None
+    targetEmails: List[str] = Field(default_factory=list)
 
     @field_validator("targetCollege", mode="before")
     @classmethod
@@ -81,6 +96,11 @@ class ContestBase(BaseModel):
         if not cleaned or cleaned.upper() == "ALL":
             return None
         return cleaned
+
+    @field_validator("targetEmails", mode="before")
+    @classmethod
+    def _normalize_target_emails(cls, value):
+        return _normalize_email_list(value)
 
 
 class ContestCreate(ContestBase):
@@ -103,6 +123,7 @@ class ContestUpdate(BaseModel):
     startTime: Optional[str] = None
     endTime: Optional[str] = None
     targetCollege: Optional[str] = None
+    targetEmails: Optional[List[str]] = None
 
     @field_validator("targetCollege", mode="before")
     @classmethod
@@ -113,6 +134,13 @@ class ContestUpdate(BaseModel):
         if not cleaned or cleaned.upper() == "ALL":
             return None
         return cleaned
+
+    @field_validator("targetEmails", mode="before")
+    @classmethod
+    def _normalize_target_emails(cls, value):
+        if value is None:
+            return None
+        return _normalize_email_list(value)
 
 
 class Contest(ContestBase):
@@ -140,6 +168,7 @@ class ContestSummary(BaseModel):
     startTime: Optional[datetime] = None
     endTime: Optional[datetime] = None
     targetCollege: Optional[str] = None
+    targetEmails: List[str] = Field(default_factory=list)
     proctoringConfig: Optional[ProctoringConfig] = None
     mcqMode: Optional[str] = None
     codingMode: Optional[str] = None

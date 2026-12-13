@@ -33,7 +33,7 @@ const toContestSummary = (c: Contest): ContestSummary => ({
   id: c.id, title: c.title, slug: c.slug, description: c.description, durationMinutes: c.durationMinutes,
   hasMcq: c.hasMcq, hasCoding: c.hasCoding, mcqQuestionsCount: c.mcqConfig?.totalQuestions ?? 0,
   codingQuestionsCount: c.codingConfig?.totalQuestions ?? 0, totalPoints: c.totalPoints, status: c.status,
-  startTime: c.startTime, endTime: c.endTime, targetCollege: c.targetCollege ?? null, proctoringConfig: c.proctoringConfig,
+  startTime: c.startTime, endTime: c.endTime, targetCollege: c.targetCollege ?? null, targetEmails: c.targetEmails ?? [], proctoringConfig: c.proctoringConfig,
   createdAt: c.createdAt || new Date().toISOString(), updatedAt: c.updatedAt || new Date().toISOString(),
 });
 
@@ -154,6 +154,16 @@ export default function Home() {
           if (
             c.targetCollege &&
             c.targetCollege.trim().toLowerCase() !== (student?.collegeName || "").trim().toLowerCase()
+          ) {
+            setDeepLinkedContest(null);
+            return;
+          }
+          if (
+            c.targetEmails &&
+            c.targetEmails.length > 0 &&
+            !c.targetEmails.some(
+              (em) => em.trim().toLowerCase() === (student?.email || "").trim().toLowerCase()
+            )
           ) {
             setDeepLinkedContest(null);
             return;

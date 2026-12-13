@@ -11,6 +11,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Mail,
   Pencil,
   Plus,
   RefreshCw,
@@ -174,6 +175,15 @@ export const ContestDirectory: React.FC<ContestDirectoryProps> = ({
                         <Badge variant="medium" size="sm" className="inline-flex items-center gap-1">
                           <Building2 className="w-3 h-3" />
                           <span>{c.targetCollege}</span>
+                        </Badge>
+                      )}
+                      {c.targetEmails && c.targetEmails.length > 0 && (
+                        <Badge variant="info" size="sm" className="inline-flex items-center gap-1">
+                          <Mail className="w-3 h-3" />
+                          <span>
+                            {c.targetEmails.length}{" "}
+                            {c.targetEmails.length === 1 ? "invited user" : "invited users"}
+                          </span>
                         </Badge>
                       )}
                       <Link

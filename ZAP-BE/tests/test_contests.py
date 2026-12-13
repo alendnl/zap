@@ -2013,6 +2013,96 @@ def test_contest_target_college_visibility_and_access():
             client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
 
 
+def test_contest_target_emails_visibility_and_access():
+    """Email-restricted contests are visible & enterable only by invited email IDs (and admins)."""
+    admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
+    q_list_res = client.get("/api/v1/questions?status=PUBLISHED&summary=true")
+    assert q_list_res.status_code == 200
+    q_ids = [q["id"] for q in q_list_res.json()[:1]]
+
+    payload = {
+        "title": "Invite Only Assessment 2026",
+        "slug": "invite-only-assessment-2026",
+        "description": "Restricted to specific invited email addresses.",
+        "durationMinutes": 45,
+        "hasMcq": False,
+        "hasCoding": True,
+        "status": "PUBLISHED",
+        "targetEmails": ["  Alice@College.EDU ", "bob@gmail.com", "alice@college.edu"],
+        "totalPoints": 100,
+        "codingConfig": {
+            "enabled": True,
+            "mode": "MANUAL",
+            "questionIds": q_ids,
+            "randomRules": [],
+            "totalQuestions": len(q_ids),
+            "pointsPerQuestion": 100,
+        },
+    }
+
+    created_id = None
+    try:
+        create_res = client.post("/api/v1/contests", json=payload, headers=admin_headers)
+        assert create_res.status_code == 201, create_res.text
+        created = create_res.json()
+        created_id = created["id"]
+        assert created["targetEmails"] == ["alice@college.edu", "bob@gmail.com"]
+
+        # 1. Admin without student context sees the invite-only contest
+        admin_list = client.get("/api/v1/contests?summary=true", headers=admin_headers)
+        assert admin_list.status_code == 200
+        matching_admin = [c for c in admin_list.json() if c["id"] == created_id]
+        assert len(matching_admin) == 1
+        assert matching_admin[0]["targetEmails"] == ["alice@college.edu", "bob@gmail.com"]
+
+        # 2. Anonymous / logged-out visitor does NOT see the contest
+        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true")
+        assert anon_list.status_code == 200
+        assert all(c["id"] != created_id for c in anon_list.json())
+
+        # 3. Uninvited student does NOT see the contest and gets 403 on start
+        charlie_list = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-charlie&student_email=charlie@college.edu"
+        )
+        assert charlie_list.status_code == 200
+        assert all(c["id"] != created_id for c in charlie_list.json())
+
+        charlie_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=stu-charlie&student_email=charlie@college.edu"
+        )
+        assert charlie_start.status_code == 403
+
+        # 4. Invited user (case-insensitive) DOES see and CAN start the contest
+        alice_list = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-alice&student_email=ALICE@college.edu"
+        )
+        assert alice_list.status_code == 200
+        assert any(c["id"] == created_id for c in alice_list.json())
+
+        alice_start = client.post(
+            f"/api/v1/contests/{created_id}/start?student_id=stu-alice&student_email=ALICE@college.edu"
+        )
+        assert alice_start.status_code == 200
+
+        # 5. Admin clears targetEmails -> visible to everyone again
+        clear_res = client.put(
+            f"/api/v1/contests/{created_id}",
+            json={"targetEmails": []},
+            headers=admin_headers,
+        )
+        assert clear_res.status_code == 200
+        assert clear_res.json()["targetEmails"] == []
+
+        charlie_list_after = client.get(
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-charlie&student_email=charlie@college.edu"
+        )
+        assert charlie_list_after.status_code == 200
+        assert any(c["id"] == created_id for c in charlie_list_after.json())
+    finally:
+        if created_id:
+            client.delete(f"/api/v1/contests/{created_id}", headers=admin_headers)
+
+
 
 
 

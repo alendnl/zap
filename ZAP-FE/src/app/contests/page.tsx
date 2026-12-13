@@ -76,6 +76,15 @@ function ContestsPageContent() {
         ) {
           return;
         }
+        if (
+          c.targetEmails &&
+          c.targetEmails.length > 0 &&
+          !c.targetEmails.some(
+            (em) => em.trim().toLowerCase() === (student?.email || "").trim().toLowerCase()
+          )
+        ) {
+          return;
+        }
         setDeepLinkContest({
           id: c.id,
           title: c.title,

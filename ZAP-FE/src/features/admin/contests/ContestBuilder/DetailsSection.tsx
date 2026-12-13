@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Building2, Calendar, Sparkles } from "lucide-react";
+import { Building2, Calendar, Mail, Sparkles } from "lucide-react";
 import { authApi } from "@/services/authApi";
 import type { ContestFormData, ContestStatus } from "@/types/contest";
 
@@ -25,6 +25,25 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
 }) => {
   const [colleges, setColleges] = useState<string[]>([]);
   const [loadingColleges, setLoadingColleges] = useState(true);
+  const [emailsText, setEmailsText] = useState(() =>
+    (formData.targetEmails ?? []).join(", ")
+  );
+
+  const formEmailsKey = (formData.targetEmails ?? []).join(", ");
+  useEffect(() => {
+    setEmailsText((prev) => {
+      const parsedPrev = prev
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+        .join(", ");
+      const normalizedKey = (formData.targetEmails ?? [])
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+        .join(", ");
+      return parsedPrev === normalizedKey ? prev : formEmailsKey;
+    });
+  }, [formEmailsKey, formData.targetEmails]);
 
   useEffect(() => {
     let active = true;
@@ -238,6 +257,62 @@ export const DetailsSection: React.FC<DetailsSectionProps> = ({
           </select>
           <p className="text-[11px] text-[var(--subtle)]">
             When a specific college is selected, only logged-in students from that college will see and be able to enter this contest.
+          </p>
+        </div>
+
+        {/* Specific User Emails Eligibility */}
+        <div className="sm:col-span-2 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="contest-target-emails"
+              className="text-xs font-medium text-[var(--ink)] inline-flex items-center gap-1.5"
+            >
+              <Mail className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>Allowed User Emails (Optional, comma-separated)</span>
+            </label>
+            <div className="flex items-center gap-2">
+              {(formData.targetEmails?.length ?? 0) > 0 && (
+                <>
+                  <span className="text-[11px] font-mono text-[var(--accent)]">
+                    {formData.targetEmails!.length}{" "}
+                    {formData.targetEmails!.length === 1 ? "user" : "users"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailsText("");
+                      onPatch({ targetEmails: [] });
+                    }}
+                    className="text-[11px] text-[var(--subtle)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <input
+            id="contest-target-emails"
+            type="text"
+            value={emailsText}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setEmailsText(raw);
+              const parsed = Array.from(
+                new Set(
+                  raw
+                    .split(",")
+                    .map((item) => item.trim().toLowerCase())
+                    .filter(Boolean)
+                )
+              );
+              onPatch({ targetEmails: parsed });
+            }}
+            placeholder="e.g. student1@college.edu, student2@gmail.com (leave empty for everyone)"
+            className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]"
+          />
+          <p className="text-[11px] text-[var(--subtle)]">
+            When email IDs are entered, only logged-in users with a matching email will see and be able to enter this contest.
           </p>
         </div>
 

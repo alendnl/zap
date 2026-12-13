@@ -121,6 +121,11 @@ def _build_contest_summary(
         startTime=_safe_get(raw, "startTime") or None,
         endTime=_safe_get(raw, "endTime") or None,
         targetCollege=_safe_get(raw, "targetCollege") or None,
+        targetEmails=[
+            str(e).strip().lower()
+            for e in (_safe_get(raw, "targetEmails") or [])
+            if str(e).strip()
+        ],
         proctoringConfig=proc_cfg,
         mcqMode=mcq_mode,
         codingMode=coding_mode,
@@ -363,6 +368,33 @@ class ContestService:
             return False
         return norm_target.lower() == norm_student.lower()
 
+    @staticmethod
+    def _emails_match(target_emails: Optional[List[str]], student_email: Optional[str]) -> bool:
+        allowed = {str(e).strip().lower() for e in (target_emails or []) if str(e).strip()}
+        if not allowed:
+            return True
+        if not student_email or not student_email.strip():
+            return False
+        return student_email.strip().lower() in allowed
+
+    def _resolve_student_email(
+        self,
+        student_id: Optional[str],
+        student_email: Optional[str],
+    ) -> Optional[str]:
+        """Resolve normalized student email from param or users collection."""
+        if student_email and student_email.strip():
+            return student_email.strip().lower()
+        if self.db is not None and hasattr(self.db, "users") and student_id and student_id.strip() and student_id.strip() != "student-anonymous":
+            sid = student_id.strip()
+            user_doc = self.db.users.find_one(
+                {"$or": [{"id": sid}, {"_id": sid}, {"studentId": sid}]},
+                {"email": 1},
+            )
+            if isinstance(user_doc, dict) and user_doc.get("email"):
+                return str(user_doc["email"]).strip().lower()
+        return None
+
     def _resolve_student_college(
         self,
         student_id: Optional[str],
@@ -437,12 +469,14 @@ class ContestService:
                 or str(r.get("id", "")) in submitted_contest_ids
             ]
 
-        # College-restricted contests are only visible to matching logged-in students (or admins)
+        # College- and email-restricted contests are only visible to matching logged-in students (or admins)
         if not is_admin:
             resolved_college = self._resolve_student_college(student_id, student_email, student_college)
+            resolved_email = self._resolve_student_email(student_id, student_email)
             results = [
                 r for r in results
                 if self._colleges_match(r.get("targetCollege"), resolved_college)
+                and self._emails_match(r.get("targetEmails"), resolved_email)
             ]
 
         if summary:
@@ -525,6 +559,8 @@ class ContestService:
         update_data = {k: v for k, v in raw_update.items() if v is not None}
         if "targetCollege" in raw_update:
             update_data["targetCollege"] = self._normalize_college(raw_update["targetCollege"])
+        if "targetEmails" in raw_update:
+            update_data["targetEmails"] = raw_update["targetEmails"] or []
         if "slug" in update_data:
             normalized_slug = slugify(update_data["slug"]) or existing.slug
             colliding = self.get_contest(normalized_slug)
@@ -782,6 +818,12 @@ class ContestService:
             if not self._colleges_match(contest.targetCollege, resolved_college):
                 raise PermissionError(
                     f"This contest is restricted to {contest.targetCollege} students."
+                )
+        if contest.targetEmails and not is_admin:
+            resolved_email = self._resolve_student_email(student_id, student_email)
+            if not self._emails_match(contest.targetEmails, resolved_email):
+                raise PermissionError(
+                    "This contest is restricted to invited participants only."
                 )
 
         coll = self._get_submissions_coll()

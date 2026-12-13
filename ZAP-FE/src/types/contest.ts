@@ -59,6 +59,7 @@ export interface Contest {
   startTime?: string;
   endTime?: string;
   targetCollege?: string | null;
+  targetEmails?: string[];
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -80,6 +81,7 @@ export interface ContestSummary {
   startTime?: string;
   endTime?: string;
   targetCollege?: string | null;
+  targetEmails?: string[];
   proctoringConfig?: ProctoringConfig;
   mcqMode?: SelectionMode;
   codingMode?: SelectionMode;
@@ -100,6 +102,7 @@ export interface ContestFormData {
   status: ContestStatus;
   revealPoolAfterCompletion?: boolean;
   targetCollege?: string | null;
+  targetEmails?: string[];
   totalPoints: number;
 }
 

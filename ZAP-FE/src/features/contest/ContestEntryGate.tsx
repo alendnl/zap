@@ -96,17 +96,28 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
   const codingCount = contest.codingConfig?.totalQuestions ?? (contest.hasCoding ? 3 : 0);
   const loginHref = `/login?redirect=${encodeURIComponent(`/contest/${encodeURIComponent(contest.slug)}`)}`;
   const requiredCollege = contest.targetCollege?.trim() || "";
+  const requiredEmails = (contest.targetEmails ?? [])
+    .map((em) => em.trim().toLowerCase())
+    .filter(Boolean);
+  const isEmailRestricted = requiredEmails.length > 0;
+  const isRestrictedContest = Boolean(requiredCollege || isEmailRestricted);
   const isCollegeMismatch = Boolean(
     requiredCollege &&
       student &&
       (student.collegeName || "").trim().toLowerCase() !== requiredCollege.toLowerCase()
+  );
+  const isEmailMismatch = Boolean(
+    isEmailRestricted &&
+      student &&
+      !requiredEmails.includes((student.email || "").trim().toLowerCase())
   );
   const enterDisabled =
     starting ||
     checkingArchived ||
     schedule.state === "UPCOMING" ||
     (isArchived && !archivedSession) ||
-    isCollegeMismatch;
+    isCollegeMismatch ||
+    isEmailMismatch;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col">
@@ -196,16 +207,28 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
             </div>
           )}
 
-          {requiredCollege && (
+          {isRestrictedContest && (
             <div className="p-4 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs flex items-start gap-2.5">
               <ShieldAlert className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-[var(--ink)]">
-                  Restricted to {requiredCollege} students
-                </p>
+              <div className="space-y-1">
+                {requiredCollege && (
+                  <p className="font-semibold text-[var(--ink)]">
+                    Restricted to {requiredCollege} students
+                  </p>
+                )}
+                {isEmailRestricted && (
+                  <p className="font-semibold text-[var(--ink)]">
+                    Restricted to invited participants only
+                  </p>
+                )}
                 {isCollegeMismatch && student && (
-                  <p className="text-[var(--hard)] mt-0.5">
+                  <p className="text-[var(--hard)]">
                     Your account is registered under <strong>{student.collegeName || "another institution"}</strong>, so you are not eligible to enter this assessment.
+                  </p>
+                )}
+                {isEmailMismatch && student && (
+                  <p className="text-[var(--hard)]">
+                    Your account (<strong>{student.email}</strong>) is not on the invited participants list for this assessment.
                   </p>
                 )}
               </div>
@@ -218,8 +241,8 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
                 <div>
                   <h4 className="text-xs font-bold text-[var(--ink)]">Candidate Identification Required</h4>
                   <p className="text-[11px] text-[var(--muted)]">
-                    {requiredCollege
-                      ? `Sign in with your ${requiredCollege} student account to verify eligibility and continue.`
+                    {isRestrictedContest
+                      ? "Sign in with an eligible student account to verify access and continue."
                       : "Sign in or enter candidate details below to continue."}
                   </p>
                 </div>
@@ -227,7 +250,7 @@ export const ContestEntryGate: React.FC<ContestEntryGateProps> = ({ contest, onS
                   <LogIn className="w-3.5 h-3.5" /><span>Sign In</span>
                 </Link>
               </div>
-              {!requiredCollege && (
+              {!isRestrictedContest && (
                 <>
                   {guestError && <div className="p-2.5 rounded-lg bg-[var(--hard-bg)] border border-[var(--hard)]/25 text-[var(--hard)] text-xs">{guestError}</div>}
                   <form onSubmit={handleSaveCandidate} className="grid grid-cols-1 sm:grid-cols-3 gap-3">

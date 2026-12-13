@@ -65,6 +65,7 @@ export function createInitialContestFormData(): ContestBuilderFormData {
     status: "PUBLISHED",
     revealPoolAfterCompletion: false,
     targetCollege: null,
+    targetEmails: [],
     totalPoints: 100,
     startTime: "",
     endTime: "",
@@ -100,6 +101,7 @@ export function contestToBuilderFormData(contest: Contest): ContestBuilderFormDa
     status: contest.status,
     revealPoolAfterCompletion: Boolean(contest.revealPoolAfterCompletion),
     targetCollege: contest.targetCollege ?? null,
+    targetEmails: contest.targetEmails ?? [],
     totalPoints: contest.totalPoints || 100,
     startTime: toDateTimeLocalValue(contest.startTime),
     endTime: toDateTimeLocalValue(contest.endTime),
@@ -200,6 +202,9 @@ export const ContestBuilder: React.FC<ContestBuilderProps> = ({ initialData, edi
       await onSubmit({
         ...formData,
         targetCollege: formData.targetCollege?.trim() || null,
+        targetEmails: (formData.targetEmails ?? [])
+          .map((em) => em.trim().toLowerCase())
+          .filter(Boolean),
         totalPoints: 100,
         startTime: editingContestId ? startIso : startIso || undefined,
         endTime: editingContestId ? endIso : endIso || undefined,
