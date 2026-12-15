@@ -70,6 +70,7 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"code" | "io">("code");
   const [outputTab, setOutputTab] = useState<"output" | "converted">("output");
+  const [isOutputFullscreen, setIsOutputFullscreen] = useState(false);
   const { isConverting, conversionResult, convert } = usePythonToJava();
 
   useEffect(() => {
@@ -81,6 +82,21 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
     const raf = requestAnimationFrame(() => editorRef.current?.layout());
     return () => cancelAnimationFrame(raf);
   }, [isDesktop, mobileTab]);
+
+  useEffect(() => {
+    if (!isDesktop || isOutputFullscreen) return undefined;
+    const raf = requestAnimationFrame(() => editorRef.current?.layout());
+    return () => cancelAnimationFrame(raf);
+  }, [isDesktop, isOutputFullscreen]);
+
+  useEffect(() => {
+    if (!isOutputFullscreen) return undefined;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOutputFullscreen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOutputFullscreen]);
 
   const currentCode = codeMap[language] ?? DEFAULT_TEMPLATES[language] ?? "";
 
@@ -194,6 +210,10 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
       onOutputTabChange={setOutputTab}
       isConverting={isConverting}
       conversionResult={conversionResult}
+      isOutputFullscreen={isDesktop && isOutputFullscreen}
+      onToggleOutputFullscreen={
+        isDesktop ? () => setIsOutputFullscreen((prev) => !prev) : undefined
+      }
     />
   );
 
@@ -240,6 +260,8 @@ export const VanillaCompiler: React.FC<VanillaCompilerProps> = ({ className }) =
           maxPrimaryRatio={0.72}
           ariaLabel="Resize code editor and input/output panels"
           className="flex-1"
+          primaryCollapsed={isOutputFullscreen}
+          primaryClassName={isOutputFullscreen ? "hidden" : undefined}
           primary={editorPane}
           secondary={ioPane}
         />

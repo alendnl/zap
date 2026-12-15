@@ -25,6 +25,8 @@ export interface ResizableSplitPaneProps {
   primary: React.ReactNode;
   /** Secondary (right or bottom) pane content. */
   secondary: React.ReactNode;
+  /** When true, secondary fills available space and primary collapses to its intrinsic size without a divider. */
+  primaryCollapsed?: boolean;
   /** When true, primary fills available space and secondary collapses to its intrinsic header size without a divider. */
   secondaryCollapsed?: boolean;
   /** Accessible label for the separator control. */
@@ -47,6 +49,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   dividerSize = DEFAULT_DIVIDER_SIZE,
   primary,
   secondary,
+  primaryCollapsed = false,
   secondaryCollapsed = false,
   ariaLabel = "Resize panels",
   className = "",
@@ -62,6 +65,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
   const latestRatioRef = useRef<number>(defaultRatio);
   latestRatioRef.current = ratio;
   const isHorizontal = direction === "horizontal";
+  const isCollapsed = primaryCollapsed || secondaryCollapsed;
 
   useEffect(() => {
     if (!storageKey) return;
@@ -113,7 +117,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isHorizontal, secondaryCollapsed]);
+  }, [isHorizontal, primaryCollapsed, secondaryCollapsed]);
 
   const clampConfig = useMemo(
     () => ({ containerSize, dividerSize, minPrimaryPx, minSecondaryPx, minPrimaryRatio, maxPrimaryRatio }),
@@ -131,7 +135,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (secondaryCollapsed) return;
+      if (isCollapsed) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
 
       e.preventDefault();
@@ -182,18 +186,18 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
       };
       setIsDragging(true);
     },
-    [secondaryCollapsed, isHorizontal, ratio, dividerSize, minPrimaryPx, minSecondaryPx, minPrimaryRatio, maxPrimaryRatio, persistRatio]
+    [isCollapsed, isHorizontal, ratio, dividerSize, minPrimaryPx, minSecondaryPx, minPrimaryRatio, maxPrimaryRatio, persistRatio]
   );
 
   const resetToDefault = useCallback(() => {
-    if (secondaryCollapsed) return;
+    if (isCollapsed) return;
     setRatio(defaultRatio);
     persistRatio(defaultRatio);
-  }, [secondaryCollapsed, defaultRatio, persistRatio]);
+  }, [isCollapsed, defaultRatio, persistRatio]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (secondaryCollapsed) return;
+      if (isCollapsed) return;
       const step = e.shiftKey ? 0.05 : 0.02;
       const decreaseKey = isHorizontal ? "ArrowLeft" : "ArrowUp";
       const increaseKey = isHorizontal ? "ArrowRight" : "ArrowDown";
@@ -217,10 +221,10 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         resetToDefault();
       }
     },
-    [secondaryCollapsed, isHorizontal, clamped, clampConfig, persistRatio, resetToDefault]
+    [isCollapsed, isHorizontal, clamped, clampConfig, persistRatio, resetToDefault]
   );
 
-  const primaryStyle: React.CSSProperties | undefined = secondaryCollapsed
+  const primaryStyle: React.CSSProperties | undefined = isCollapsed
     ? undefined
     : {
         flexBasis: containerSize > 0 ? `${clamped.primaryPx}px` : `${clamped.clampedRatio * 100}%`,
@@ -230,11 +234,19 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
 
   return (
     <div ref={containerRef} className={cn("flex min-w-0 min-h-0 overflow-hidden", isHorizontal ? "flex-row" : "flex-col", className)}>
-      <div style={primaryStyle} className={cn("min-w-0 min-h-0 overflow-hidden flex flex-col", secondaryCollapsed && "flex-1", primaryClassName)}>
+      <div
+        style={primaryStyle}
+        className={cn(
+          "min-w-0 min-h-0 overflow-hidden flex flex-col",
+          secondaryCollapsed && !primaryCollapsed && "flex-1",
+          primaryCollapsed && "flex-shrink-0",
+          primaryClassName
+        )}
+      >
         {primary}
       </div>
 
-      {!secondaryCollapsed && (
+      {!isCollapsed && (
         <div
           role="separator"
           tabIndex={0}
@@ -260,7 +272,7 @@ export const ResizableSplitPane: React.FC<ResizableSplitPaneProps> = ({
         </div>
       )}
 
-      <div className={cn("overflow-hidden flex flex-col", secondaryCollapsed ? "flex-shrink-0" : "flex-1 min-w-0 min-h-0", secondaryClassName)}>
+      <div className={cn("overflow-hidden flex flex-col", secondaryCollapsed && !primaryCollapsed ? "flex-shrink-0" : "flex-1 min-w-0 min-h-0", secondaryClassName)}>
         {secondary}
       </div>
 
