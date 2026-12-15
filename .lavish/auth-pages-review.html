@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZAP — Sign In &amp; Create Account Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :where(.grid, .flex, .layout-grid, .layout-flex) > *,
+    :where([style*="display: grid"], [style*="display:grid"], [style*="display: flex"], [style*="display:flex"]) > * {
+      min-width: 0;
+    }
+    :where(p, h1, h2, h3, h4, h5, h6, li, dd, blockquote, figcaption, td, th, .badge, .label) {
+      overflow-wrap: anywhere;
+    }
+    :where(img, svg, video, canvas, iframe) {
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* ZAP Design Tokens — Soft Dusk + Mint (Dark) */
+    :root, html.dark {
+      color-scheme: dark;
+      --bg: #1a1b1f;
+      --bg-elevated: #222329;
+      --surface: #26272e;
+      --surface-hover: #2f3039;
+      --inset: #15161a;
+      --border: rgba(255, 255, 255, 0.11);
+      --border-muted: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --ink: #f4f5f7;
+      --muted: #aaadb8;
+      --subtle: #7c808e;
+      --accent: #34d399;
+      --accent-ink: #082017;
+      --accent-hover: #4ade80;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-border: rgba(52, 211, 153, 0.36);
+      --easy: #34d399;
+      --easy-bg: rgba(52, 211, 153, 0.12);
+      --med: #fbbf24;
+      --med-bg: rgba(251, 191, 36, 0.12);
+      --hard: #fb7185;
+      --hard-bg: rgba(251, 113, 133, 0.12);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.12);
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    /* ZAP Design Tokens — Warm Alabaster Paper (Light) */
+    html.light {
+      color-scheme: light;
+      --bg: #f7f6f2;
+      --bg-elevated: #ffffff;
+      --surface: #ffffff;
+      --surface-hover: #f2f0eb;
+      --inset: #efede7;
+      --border: rgba(17, 17, 19, 0.10);
+      --border-muted: rgba(17, 17, 19, 0.06);
+      --border-strong: rgba(17, 17, 19, 0.18);
+      --ink: #141416;
+      --muted: #55555e;
+      --subtle: #787882;
+      --accent: #047857;
+      --accent-ink: #ffffff;
+      --accent-hover: #065f46;
+      --accent-soft: rgba(4, 120, 87, 0.09);
+      --accent-border: rgba(4, 120, 87, 0.28);
+      --easy: #047857;
+      --easy-bg: rgba(4, 120, 87, 0.09);
+      --med: #b45309;
+      --med-bg: rgba(180, 83, 9, 0.09);
+      --hard: #be123c;
+      --hard-bg: rgba(190, 18, 60, 0.09);
+      --info: #0284c7;
+      --info-bg: rgba(2, 132, 199, 0.09);
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      margin: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono { font-family: var(--font-mono); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+  <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-8">
+    <!-- Top Review Header -->
+    <header class="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-6">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </span>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--ink)]">
+              ZAP Auth Pages — Sign In &amp; Create Account Review
+            </h1>
+            <span class="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+              Updated
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted)]">
+            Interactive fidelity preview of <code class="font-mono text-[var(--ink)]">StudentAuthView.tsx</code>, <code class="font-mono text-[var(--ink)]">AuthFormFields.tsx</code>, and <code class="font-mono text-[var(--ink)]">AuthModal.tsx</code>. Annotate any section directly, or select enhancements below.
+          </p>
+        </div>
+
+        <!-- Preview Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl border border-[var(--border)] bg-[var(--inset)] p-1" role="group" aria-label="View layout">
+            <button type="button" id="btn-view-side" onclick="setLayoutView('side-by-side')" class="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] cursor-pointer">
+              Side-by-Side
+            </button>
+            <button type="button" id="btn-view-desktop" onclick="setLayoutView('desktop')" class="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] border border-transparent cursor-pointer">
+              Full Desktop
+            </button>
+            <button type="button" id="btn-view-mobile" onclick="setLayoutView('mobile')" class="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] border border-transparent cursor-pointer">
+              Mobile (390px)
+            </button>
+          </div>
+
+          <button type="button" id="btn-theme" onclick="toggleTheme()" class="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-2 text-xs font-medium text-[var(--ink)] cursor-pointer">
+            <span id="theme-label">Theme: Dark</span>
+          </button>
+
+          <button type="button" id="btn-context-banner" onclick="toggleContextBanner()" class="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer">
+            <span id="banner-label">Problem Context: Off</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Preview Stage -->
+    <section id="preview-stage" class="space-y-6">
+      <!-- Desktop Full / Side-by-Side Wrapper -->
+      <div id="side-by-side-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <!-- CARD 1: SIGN IN -->
+        <article id="card-signin" class="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden flex flex-col">
+          <div class="flex items-center justify-between border-b border-[var(--border)] bg-[var(--inset)] px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-[var(--accent)]"></span>
+              <span class="font-mono text-xs font-semibold text-[var(--ink)]">/login (Sign In Mode)</span>
+            </div>
+            <span class="font-mono text-[11px] text-[var(--subtle)]">StudentAuthView + AuthFormFields</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_1.05fr] flex-1">
+            <!-- Left Editorial Showcase -->
+            <aside class="hidden md:flex flex-col justify-between border-r border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                </span>
+                <span class="text-sm font-bold tracking-tight text-[var(--ink)]">ZAP</span>
+                <span class="rounded border border-[var(--border)] bg-[var(--inset)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Judge &amp; Arena
+                </span>
+              </div>
+
+              <div class="space-y-4 my-6">
+                <div class="space-y-1.5">
+                  <p class="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+                    Technical Interview &amp; Assessment Platform
+                  </p>
+                  <h2 class="text-lg font-bold tracking-tight text-[var(--ink)] leading-snug">
+                    Write, validate, and benchmark solutions in isolated sandboxes.
+                  </h2>
+                  <p class="text-[11px] text-[var(--muted)] leading-relaxed">
+                    Practice algorithmic problems, test edge cases with real-time execution verdicts, and complete timed technical assessments with persistent progress.
+                  </p>
+                </div>
+
+                <!-- Sample Python Preview -->
+                <div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                  <div class="flex items-center justify-between border-b border-[var(--border-muted)] bg-[var(--inset)] px-3 py-2">
+                    <span class="font-mono text-[10px] text-[var(--muted)]">&gt;_ solution.py</span>
+                    <span class="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--subtle)]">Python 3.14</span>
+                  </div>
+                  <div class="bg-[var(--inset)] px-3 py-2.5 font-mono text-[10px] leading-relaxed overflow-x-auto">
+                    <div><span class="text-[var(--subtle)] mr-2">1</span><span class="text-[var(--ink)]">class Solution:</span></div>
+                    <div><span class="text-[var(--subtle)] mr-2">2</span><span class="text-[var(--ink)]">    def two_sum(self, nums, target):</span></div>
+                    <div><span class="text-[var(--subtle)] mr-2">3</span><span class="text-[var(--muted)]">        seen = {}</span></div>
+                    <div><span class="text-[var(--subtle)] mr-2">4</span><span class="text-[var(--ink)]">        if target - num in seen:</span></div>
+                    <div><span class="text-[var(--subtle)] mr-2">5</span><span class="text-[var(--accent)]">            return [seen[target - num], i]</span></div>
+                  </div>
+                  <div class="flex items-center justify-between border-t border-[var(--border-muted)] bg-[var(--surface)] px-3 py-2 text-[10px]">
+                    <span class="font-semibold text-[var(--easy)]">✓ Accepted · 3 / 3 sample cases</span>
+                    <span class="font-mono text-[var(--muted)] tabular-nums">14 ms · 16.4 MB</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  <span class="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--muted)]"><strong class="font-mono text-[var(--accent)]">PY</strong> Python</span>
+                  <span class="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--muted)]"><strong class="font-mono text-[var(--accent)]">JS</strong> Node.js</span>
+                  <span class="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--muted)]"><strong class="font-mono text-[var(--accent)]">JAVA</strong> Java</span>
+                  <span class="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--muted)]"><strong class="font-mono text-[var(--accent)]">C++</strong> C++</span>
+                  <span class="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--muted)]"><strong class="font-mono text-[var(--accent)]">C</strong> C</span>
+                </div>
+              </div>
+
+              <div class="text-[10px] text-[var(--subtle)]">
+                🛡 Isolated container execution · Hidden test-case evaluation
+              </div>
+            </aside>
+
+            <!-- Right Auth Form (Sign In) -->
+            <div class="bg-[var(--bg)] p-6 flex flex-col justify-between">
+              <div class="flex items-center justify-between md:justify-end mb-4">
+                <div class="flex items-center gap-2 md:hidden">
+                  <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">⚡</span>
+                  <span class="text-sm font-bold text-[var(--ink)]">ZAP</span>
+                </div>
+                <span class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-[var(--muted)]">☀ / ☾</span>
+              </div>
+
+              <div class="mx-auto w-full max-w-[360px] space-y-5 my-auto">
+                <div class="space-y-1">
+                  <h3 class="text-xl font-bold tracking-tight text-[var(--ink)]">Welcome back</h3>
+                  <p class="text-xs text-[var(--muted)] leading-relaxed">
+                    Sign in with your student email or roll number to resume your workspace.
+                  </p>
+                </div>
+
+                <div class="problem-banner hidden rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
+                  <p class="text-xs font-semibold text-[var(--ink)]">Target Challenge: Two Sum</p>
+                  <p class="mt-0.5 text-[11px] text-[var(--muted)]">Sign in or register below to open this problem immediately.</p>
+                </div>
+
+                <!-- Mode Tabs -->
+                <div class="grid grid-cols-2 gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--inset)]">
+                  <div class="py-2 text-center text-xs font-semibold rounded-lg bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] shadow-sm">
+                    Student Sign In
+                  </div>
+                  <div class="py-2 text-center text-xs font-medium rounded-lg text-[var(--muted)]">
+                    Create Account
+                  </div>
+                </div>
+
+                <div class="space-y-3.5">
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1.5">
+                      Email Address or Student ID <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <input type="text" placeholder="Enter your email or Student ID" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1.5">
+                      Password <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <div class="relative">
+                      <input type="password" placeholder="Enter your password" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 pr-10 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                      <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[var(--subtle)]">👁</span>
+                    </div>
+                  </div>
+
+                  <button type="button" class="w-full h-10 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[var(--accent-hover)] transition-colors cursor-pointer">
+                    <span>Sign In &amp; Enter Workspace</span>
+                    <span>→</span>
+                  </button>
+                </div>
+
+                <p class="text-center text-[11px] text-[var(--subtle)]">
+                  New to ZAP? <span class="font-semibold text-[var(--accent)]">Create an account</span>
+                </p>
+              </div>
+
+              <div class="mt-6 text-center md:text-left text-[11px] text-[var(--subtle)]">
+                DSA, Screening &amp; Multi-Language Code Execution
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- CARD 2: CREATE ACCOUNT -->
+        <article id="card-signup" class="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden flex flex-col">
+          <div class="flex items-center justify-between border-b border-[var(--border)] bg-[var(--inset)] px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-[var(--info)]"></span>
+              <span class="font-mono text-xs font-semibold text-[var(--ink)]">/login?mode=signup (Create Account Mode)</span>
+            </div>
+            <span class="font-mono text-[11px] text-[var(--subtle)]">StudentAuthView + AuthFormFields</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_1.05fr] flex-1">
+            <!-- Left Editorial Showcase (Mirrored) -->
+            <aside class="hidden md:flex flex-col justify-between border-r border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                </span>
+                <span class="text-sm font-bold tracking-tight text-[var(--ink)]">ZAP</span>
+                <span class="rounded border border-[var(--border)] bg-[var(--inset)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Judge &amp; Arena
+                </span>
+              </div>
+
+              <div class="space-y-4 my-6">
+                <div class="space-y-1.5">
+                  <p class="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+                    Technical Interview &amp; Assessment Platform
+                  </p>
+                  <h2 class="text-lg font-bold tracking-tight text-[var(--ink)] leading-snug">
+                    Write, validate, and benchmark solutions in isolated sandboxes.
+                  </h2>
+                  <p class="text-[11px] text-[var(--muted)] leading-relaxed">
+                    Same left showcase panel is currently shown in both Sign In and Create Account modes.
+                  </p>
+                </div>
+
+                <div class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-2">
+                  <p class="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--subtle)]">Current Signup Validation Rules</p>
+                  <ul class="space-y-1 text-[11px] text-[var(--muted)]">
+                    <li>• Full Name: non-empty trimmed string</li>
+                    <li>• Student ID / Roll Number: non-empty trimmed string</li>
+                    <li>• College / University Name: free-text input</li>
+                    <li>• Email: regex <code class="font-mono text-[var(--ink)]">/^[^\s@]+@[^\s@]+\.[^\s@]+$/</code></li>
+                    <li>• Password: min length <strong class="text-[var(--ink)]">4 characters</strong> (no strength meter or confirm field)</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="text-[10px] text-[var(--subtle)]">
+                🛡 Isolated container execution · Hidden test-case evaluation
+              </div>
+            </aside>
+
+            <!-- Right Auth Form (Create Account) -->
+            <div class="bg-[var(--bg)] p-6 flex flex-col justify-between">
+              <div class="flex items-center justify-between md:justify-end mb-4">
+                <div class="flex items-center gap-2 md:hidden">
+                  <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-ink)]">⚡</span>
+                  <span class="text-sm font-bold text-[var(--ink)]">ZAP</span>
+                </div>
+                <span class="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-[var(--muted)]">☀ / ☾</span>
+              </div>
+
+              <div class="mx-auto w-full max-w-[360px] space-y-4 my-auto">
+                <div class="space-y-1">
+                  <h3 class="text-xl font-bold tracking-tight text-[var(--ink)]">Create your student account</h3>
+                  <p class="text-xs text-[var(--muted)] leading-relaxed">
+                    Register once to track problem progress, submissions, and contest scorecards.
+                  </p>
+                </div>
+
+                <div class="problem-banner hidden rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
+                  <p class="text-xs font-semibold text-[var(--ink)]">Target Challenge: Two Sum</p>
+                  <p class="mt-0.5 text-[11px] text-[var(--muted)]">Sign in or register below to open this problem immediately.</p>
+                </div>
+
+                <!-- Mode Tabs -->
+                <div class="grid grid-cols-2 gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--inset)]">
+                  <div class="py-2 text-center text-xs font-medium rounded-lg text-[var(--muted)]">
+                    Student Sign In
+                  </div>
+                  <div class="py-2 text-center text-xs font-semibold rounded-lg bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] shadow-sm">
+                    Create Account
+                  </div>
+                </div>
+
+                <div class="space-y-3">
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                      Full Name <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <input type="text" placeholder="Enter your full name" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                        Student ID / Roll No. <span class="text-[var(--hard)]">*</span>
+                      </label>
+                      <input type="text" placeholder="Enter your Student ID" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                        Year of Passing Out <span class="text-[var(--hard)]">*</span>
+                      </label>
+                      <select id="preview-passing-year" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]">
+                        <option value="">Select batch year</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                      College / University Name <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <select id="preview-college-select" onchange="togglePreviewOtherCollege(this.value)" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]">
+                      <option value="">Select your college / university</option>
+                      <option value="IIT Delhi">IIT Delhi (from catalog)</option>
+                      <option value="NIT Trichy">NIT Trichy (from catalog)</option>
+                      <option value="BITS Pilani">BITS Pilani (from catalog)</option>
+                      <option value="Others">Others</option>
+                    </select>
+                  </div>
+
+                  <div id="preview-other-college-wrap" class="hidden">
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                      Enter College / University Name <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <input type="text" placeholder="Enter your college / university name" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                      Email Address <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <input type="email" placeholder="student@college.edu or name@gmail.com" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-medium text-[var(--ink)] mb-1">
+                      Password <span class="text-[var(--hard)]">*</span>
+                    </label>
+                    <div class="relative">
+                      <input type="password" placeholder="Enter your password" class="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3.5 pr-10 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]" />
+                      <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[var(--subtle)]">👁</span>
+                    </div>
+                  </div>
+
+                  <button type="button" class="w-full h-10 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[var(--accent-hover)] transition-colors cursor-pointer">
+                    <span>Create Student Account</span>
+                    <span>→</span>
+                  </button>
+                </div>
+
+                <p class="text-center text-[11px] text-[var(--subtle)]">
+                  Already registered? <span class="font-semibold text-[var(--accent)]">Sign in instead</span>
+                </p>
+              </div>
+
+              <div class="mt-5 text-center md:text-left text-[11px] text-[var(--subtle)]">
+                DSA, Screening &amp; Multi-Language Code Execution
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Observations & Enhancement Selector -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Current UX Observations -->
+      <div class="lg:col-span-5 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 space-y-4">
+        <div class="space-y-1">
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+            Codebase Audit
+          </p>
+          <h2 class="text-base font-bold text-[var(--ink)]">Current Gaps &amp; Opportunities</h2>
+          <p class="text-xs text-[var(--muted)]">
+            Observed directly in <code class="font-mono text-[var(--ink)]">StudentAuthView.tsx</code>, <code class="font-mono text-[var(--ink)]">AuthFormFields.tsx</code>, and <code class="font-mono text-[var(--ink)]">useAuthForm.ts</code>.
+          </p>
+        </div>
+
+        <ul class="space-y-2.5 text-xs">
+          <li class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span class="font-semibold text-[var(--ink)]">1. Single global error banner only</span>
+            <p class="mt-1 text-[var(--muted)]">No inline field-level validation or per-input error states; users only see one error at the top after submit.</p>
+          </li>
+          <li class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span class="font-semibold text-[var(--ink)]">2. No password guidance or confirmation</span>
+            <p class="mt-1 text-[var(--muted)]">Signup enforces ≥ 4 chars silently on submit; no strength indicator, helper hint, or confirm-password check.</p>
+          </li>
+          <li class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span class="font-semibold text-[var(--ink)]">3. No "Forgot password?" or recovery path</span>
+            <p class="mt-1 text-[var(--muted)]">Sign In has no password reset link or admin-contact fallback if a student forgets credentials.</p>
+          </li>
+          <li class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span class="font-semibold text-[var(--ink)]">4. Identical left showcase for both modes</span>
+            <p class="mt-1 text-[var(--muted)]">Create Account shows the exact same Two-Sum code card instead of onboarding/contest/progress value props.</p>
+          </li>
+          <li class="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span class="font-semibold text-[var(--ink)]">5. Vertical density on Create Account</span>
+            <p class="mt-1 text-[var(--muted)]">5 stacked fields + tabs + button can feel tall in <code class="font-mono text-[var(--ink)]">AuthModal</code> and on smaller laptop viewports; Name + Student ID could sit in a 2-col row.</p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Enhancement Picker Form -->
+      <div class="lg:col-span-7 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 space-y-4">
+        <div class="space-y-1">
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+            Enhancement Scope
+          </p>
+          <h2 class="text-base font-bold text-[var(--ink)]">Select Enhancements to Queue</h2>
+          <p class="text-xs text-[var(--muted)]">
+            Check the improvements you want, add any custom notes, and click <strong>Queue Enhancement Plan</strong> — or annotate directly on the previews above.
+          </p>
+        </div>
+
+        <form id="enhancement-form" data-lavish-question="auth-enhancements" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-01" data-label="Inline per-field validation & error highlights" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-01 · Inline field validation</strong>
+                <span class="text-[var(--muted)]">Live format hints &amp; per-input error borders</span>
+              </span>
+            </label>
+
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-02" data-label="Password strength meter & confirm password on signup" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-02 · Password strength &amp; confirm</strong>
+                <span class="text-[var(--muted)]">Visual strength bar + mismatch check</span>
+              </span>
+            </label>
+
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-03" data-label="Compact 2-column row for Name + Student ID on signup" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-03 · Compact 2-col signup grid</strong>
+                <span class="text-[var(--muted)]">Reduce vertical height in page &amp; modal</span>
+              </span>
+            </label>
+
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-04" data-label="Mode-specific left showcase (Sign In vs Create Account)" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-04 · Mode-aware left panel</strong>
+                <span class="text-[var(--muted)]">Tailored onboarding highlights for signup</span>
+              </span>
+            </label>
+
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-05" data-label="Forgot password / account help link on Sign In" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-05 · Password help / reset link</strong>
+                <span class="text-[var(--muted)]">Clear recovery or admin-reset guidance</span>
+              </span>
+            </label>
+
+            <label class="flex items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 cursor-pointer hover:border-[var(--accent-border)]">
+              <input type="checkbox" name="items" value="E-06" data-label="Visual polish, micro-animations & mobile responsiveness" class="mt-0.5 accent-[var(--accent)]" />
+              <span class="text-xs">
+                <strong class="block text-[var(--ink)]">E-06 · Visual polish &amp; transitions</strong>
+                <span class="text-[var(--muted)]">Smooth mode switch &amp; refined spacing</span>
+              </span>
+            </label>
+          </div>
+
+          <div>
+            <label for="custom-notes" class="block text-xs font-medium text-[var(--ink)] mb-1.5">
+              Additional Enhancement Notes / Specific Changes
+            </label>
+            <textarea id="custom-notes" name="notes" rows="3" placeholder="e.g. Add college dropdown/autocomplete, change headline copy, add OAuth/SSO button, adjust mobile padding..." class="w-full rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3 text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span id="queue-status" class="text-xs text-[var(--muted)]" role="status" aria-live="polite">
+              Ready — select items or annotate the page above.
+            </span>
+            <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer">
+              <span>Queue Enhancement Plan</span>
+              <span>→</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function populateYears() {
+      const sel = document.getElementById('preview-passing-year');
+      if (!sel) return;
+      const maxYear = new Date().getFullYear() + 4;
+      for (let y = maxYear; y >= 1995; y -= 1) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = String(y);
+        sel.appendChild(opt);
+      }
+    })();
+
+    function togglePreviewOtherCollege(val) {
+      const wrap = document.getElementById('preview-other-college-wrap');
+      if (wrap) wrap.classList.toggle('hidden', val !== 'Others');
+    }
+
+    function setLayoutView(mode) {
+      const grid = document.getElementById('side-by-side-grid');
+      const cards = [document.getElementById('card-signin'), document.getElementById('card-signup')];
+      const buttons = {
+        'side-by-side': document.getElementById('btn-view-side'),
+        'desktop': document.getElementById('btn-view-desktop'),
+        'mobile': document.getElementById('btn-view-mobile')
+      };
+
+      Object.entries(buttons).forEach(([key, btn]) => {
+        if (key === mode) {
+          btn.className = 'rounded-lg px-3 py-1.5 text-xs font-semibold bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)] cursor-pointer';
+        } else {
+          btn.className = 'rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] border border-transparent cursor-pointer';
+        }
+      });
+
+      if (mode === 'side-by-side') {
+        grid.className = 'grid grid-cols-1 xl:grid-cols-2 gap-6';
+        cards.forEach(c => { c.style.maxWidth = ''; c.style.margin = ''; });
+      } else if (mode === 'desktop') {
+        grid.className = 'grid grid-cols-1 gap-6';
+        cards.forEach(c => { c.style.maxWidth = '1060px'; c.style.margin = '0 auto'; c.style.width = '100%'; });
+      } else {
+        grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-6 justify-items-center';
+        cards.forEach(c => { c.style.maxWidth = '390px'; c.style.margin = '0 auto'; c.style.width = '100%'; });
+      }
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.classList.contains('dark');
+      root.classList.toggle('dark', !isDark);
+      root.classList.toggle('light', isDark);
+      document.getElementById('theme-label').textContent = isDark ? 'Theme: Light' : 'Theme: Dark';
+    }
+
+    function toggleContextBanner() {
+      const banners = document.querySelectorAll('.problem-banner');
+      const isHidden = banners[0]?.classList.contains('hidden');
+      banners.forEach(b => b.classList.toggle('hidden', !isHidden));
+      document.getElementById('banner-label').textContent = isHidden ? 'Problem Context: On' : 'Problem Context: Off';
+    }
+
+    document.getElementById('enhancement-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      const formEl = event.currentTarget;
+      const selected = [...formEl.querySelectorAll('input[name="items"]:checked')].map((el) => ({
+        id: el.value,
+        label: el.dataset.label || el.value,
+        disposition: 'implement'
+      }));
+      const notes = (formEl.querySelector('#custom-notes').value || '').trim();
+      const status = document.getElementById('queue-status');
+
+      if (!selected.length && !notes) {
+        status.textContent = 'Select at least one enhancement or add a note before queuing.';
+        return;
+      }
+
+      const summaryParts = [];
+      if (selected.length) {
+        summaryParts.push('Selected enhancements: ' + selected.map((s) => `${s.id} (${s.label})`).join(', '));
+      }
+      if (notes) {
+        summaryParts.push('Notes: ' + notes);
+      }
+      const promptText = 'Apply these enhancements to ZAP Sign In & Create Account pages:\n' + summaryParts.join('\n');
+
+      if (window.lavish && typeof window.lavish.queuePrompt === 'function') {
+        window.lavish.queuePrompt(promptText, {
+          tag: 'enhancement-plan',
+          text: `Auth enhancements (${selected.length} selected)`,
+          queueKey: 'auth-enhancements',
+          element: formEl,
+          data: { question: 'auth-enhancements', items: selected, notes }
+        });
+        status.textContent = 'Queued! Click "Send to Agent" in the Lavish top bar when ready.';
+      } else {
+        status.textContent = 'Lavish SDK not active (opened standalone). Copy your selection to chat.';
+      }
+    });
+  </script>
+</body>
+</html>

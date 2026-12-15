@@ -10,6 +10,7 @@ import {
   Flame,
   HelpCircle,
   QrCode,
+  Radio,
   RefreshCw,
   ShieldCheck,
   Trophy,
@@ -64,6 +65,7 @@ const MODULE_ROWS: Array<{
   { id: "questions", title: "Coding Questions", pillar: "Author Studio", description: "Compose algorithmic problems, starter templates, and public/hidden test cases.", href: "/admin/questions", actionLabel: "Author Code", icon: Code2 },
   { id: "mcq", title: "MCQs", pillar: "Author Studio", description: "Create conceptual and code-snippet MCQs with explanations and category tags.", href: "/admin/mcq", actionLabel: "Manage MCQs", icon: HelpCircle },
   { id: "contests", title: "Contests", pillar: "Author Studio", description: "Assemble timed assessments combining MCQs, coding tasks, and proctoring limits.", href: "/admin/contests", actionLabel: "Manage Contests", icon: Trophy },
+  { id: "quiz", title: "Live Quiz", pillar: "Author Studio", description: "Host real-time admin-paced speed quizzes with JSON bulk upload and Top-10/Top-6 leaderboards.", href: "/admin/quiz", actionLabel: "Open Quiz Console", icon: Radio },
   { id: "attendance", title: "Attendance Studio", pillar: "Author Studio", description: "Run 5–20s rolling QR attendance sessions with FCFS caps and student-wise reports.", href: "/admin/attendance", actionLabel: "Open Studio", icon: QrCode },
   { id: "load-test", title: "Load Testing Studio", pillar: "Load Testing", description: "In-browser REST API and compiler sandbox stress runner locked to QA lower DB isolation.", href: "/admin/load-test", actionLabel: "Launch Studio", icon: Flame, qaOnly: true },
 ];
@@ -113,6 +115,7 @@ const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }>
     questions: `${m.questionsTotal} problems`,
     mcq: `${m.mcqsTotal} questions`,
     contests: `${m.contestsTotal} events`,
+    quiz: "Live Speed Quiz",
     attendance: "Rolling QR",
     "load-test": "zap_platform_lower",
   };

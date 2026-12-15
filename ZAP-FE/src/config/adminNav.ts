@@ -8,7 +8,9 @@ import {
   Trophy,
   Flame,
   QrCode,
+  Radio,
 } from "lucide-react";
+import { isTabEnabled } from "./tabs";
 
 export type AdminNavItemId =
   | "overview"
@@ -17,6 +19,7 @@ export type AdminNavItemId =
   | "questions"
   | "mcq"
   | "contests"
+  | "quiz"
   | "attendance"
   | "load-test";
 
@@ -101,6 +104,21 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     href: "/admin/contests",
     icon: Trophy,
   },
+  ...(isTabEnabled("quiz")
+    ? [
+        {
+          id: "quiz" as const,
+          groupId: "studio" as const,
+          groupLabel: "Author Studio",
+          label: "Live Quiz",
+          shortLabel: "Live Quiz",
+          description: "Admin-controlled real-time speed quiz & leaderboards",
+          href: "/admin/quiz",
+          icon: Radio,
+          tag: "LIVE",
+        },
+      ]
+    : []),
   {
     id: "attendance",
     groupId: "studio",
@@ -172,6 +190,9 @@ export function matchAdminNavItem(pathname: string | null | undefined): AdminNav
   }
   if (pathname.startsWith("/admin/contests") || pathname.startsWith("/admin/studio/contests")) {
     return getAdminNavItem("contests");
+  }
+  if (pathname.startsWith("/admin/quiz") && isTabEnabled("quiz")) {
+    return getAdminNavItem("quiz");
   }
   if (pathname.startsWith("/admin/attendance") || pathname.startsWith("/admin/studio/attendance")) {
     return getAdminNavItem("attendance");

@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZAP Attendance — Two-Step Auth (Rolling QR + Face Recognition) Orchestration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ZAP Design System Tokens (globals.css & context/05-ui-context.md) */
+    :root, html.dark {
+      color-scheme: dark;
+      --bg: #1a1b1f;
+      --bg-elevated: #222329;
+      --surface: #26272e;
+      --surface-hover: #2f3039;
+      --inset: #15161a;
+      --border: rgba(255, 255, 255, 0.11);
+      --border-muted: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --ink: #f4f5f7;
+      --muted: #aaadb8;
+      --subtle: #7c808e;
+      --accent: #34d399;
+      --accent-ink: #082017;
+      --accent-hover: #4ade80;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-border: rgba(52, 211, 153, 0.36);
+      --easy: #34d399;
+      --easy-bg: rgba(52, 211, 153, 0.12);
+      --med: #fbbf24;
+      --med-bg: rgba(251, 191, 36, 0.12);
+      --hard: #fb7185;
+      --hard-bg: rgba(251, 113, 133, 0.12);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.12);
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    html.light {
+      color-scheme: light;
+      --bg: #f7f6f2;
+      --bg-elevated: #ffffff;
+      --surface: #ffffff;
+      --surface-hover: #f2f0eb;
+      --inset: #efede7;
+      --border: rgba(17, 17, 19, 0.11);
+      --border-muted: rgba(17, 17, 19, 0.06);
+      --border-strong: rgba(17, 17, 19, 0.22);
+      --ink: #141416;
+      --muted: #55555e;
+      --subtle: #787882;
+      --accent: #047857;
+      --accent-ink: #ffffff;
+      --accent-hover: #065f46;
+      --accent-soft: rgba(4, 120, 87, 0.09);
+      --accent-border: rgba(4, 120, 87, 0.28);
+      --easy: #047857;
+      --easy-bg: rgba(4, 120, 87, 0.09);
+      --med: #b45309;
+      --med-bg: rgba(180, 83, 9, 0.09);
+      --hard: #be123c;
+      --hard-bg: rgba(190, 18, 60, 0.09);
+      --info: #0284c7;
+      --info-bg: rgba(2, 132, 199, 0.09);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans); line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .grid-2, .grid-3 { min-width: 0; }
+    .grid-2 > *, .grid-3 > * { min-width: 0; }
+    p, h1, h2, h3, h4, li, td, th, span, code { overflow-wrap: anywhere; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 80px; }
+
+    /* Topbar */
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1240px; margin: 0 auto; padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--accent); color: var(--accent-ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px; flex-shrink: 0;
+    }
+    .nav-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nav-pill {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      color: var(--muted); text-decoration: none; cursor: pointer;
+    }
+    .nav-pill:hover { color: var(--ink); background: var(--surface-hover); }
+
+    .section { margin-top: 28px; scroll-margin-top: 76px; }
+    .section-head {
+      display: flex; flex-wrap: wrap; align-items: flex-end;
+      justify-content: space-between; gap: 12px; margin-bottom: 14px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--accent); margin-bottom: 4px;
+    }
+    h1 { font-size: 24px; line-height: 1.25; margin: 0; letter-spacing: -0.02em; }
+    h2 { font-size: 18px; line-height: 1.3; margin: 0; letter-spacing: -0.01em; }
+    h3 { font-size: 14px; line-height: 1.35; margin: 0; }
+    .lead { color: var(--muted); font-size: 13.5px; margin: 6px 0 0; max-width: 80ch; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+    }
+    .card-inset {
+      background: var(--inset); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .option-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .option-card.recommended {
+      border-color: var(--accent-border);
+      box-shadow: 0 0 0 1px var(--accent-soft);
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 6px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--inset); color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge-accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .badge-warn { background: var(--med-bg); border-color: rgba(251, 191, 36, 0.35); color: var(--med); }
+    .badge-info { background: var(--info-bg); border-color: rgba(56, 189, 248, 0.35); color: var(--info); }
+    .badge-err { background: var(--hard-bg); border-color: rgba(251, 113, 133, 0.35); color: var(--hard); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 34px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-hover); }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-soft { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+
+    .tab-bar {
+      display: inline-flex; flex-wrap: wrap; gap: 4px;
+      background: var(--inset); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px;
+    }
+    .tab-btn {
+      padding: 6px 12px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface); color: var(--ink); border-color: var(--border-strong); font-weight: 600;
+    }
+
+    /* Interactive Phone Mockup */
+    .phone-frame {
+      width: 100%; max-width: 390px; margin: 0 auto;
+      background: var(--bg); border: 2px solid var(--border-strong);
+      border-radius: 28px; overflow: hidden;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.3);
+    }
+    .phone-notch {
+      height: 22px; background: var(--inset);
+      display: flex; align-items: center; justify-content: center;
+      border-bottom: 1px solid var(--border-muted);
+    }
+    .phone-pill { width: 64px; height: 6px; border-radius: 99px; background: var(--border-strong); }
+
+    .face-oval {
+      width: 140px; height: 175px; border-radius: 999px;
+      border: 2.5px dashed var(--accent);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38);
+    }
+
+    .table-wrap {
+      overflow-x: auto; border: 1px solid var(--border);
+      border-radius: 10px; background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    th {
+      padding: 9px 12px; font-family: var(--font-mono); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--border-muted); color: var(--ink); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Decision Forms */
+    .decision-form {
+      background: var(--bg-elevated); border: 1px solid var(--border-strong);
+      border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .choice-label {
+      display: flex; align-items: flex-start; gap: 10px; padding: 11px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; font-size: 12.5px;
+    }
+    .choice-label:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .choice-label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .choice-label input { margin-top: 3px; accent-color: var(--accent); flex-shrink: 0; }
+    .form-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-top: 8px; border-top: 1px solid var(--border-muted);
+    }
+    .queue-status { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .queue-status.queued { color: var(--accent); font-weight: 600; }
+
+    .zap-input, .zap-textarea {
+      width: 100%; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--inset); color: var(--ink);
+      padding: 8px 10px; font-size: 12px; font-family: var(--font-sans);
+    }
+    .zap-input:focus, .zap-textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    ul.tight { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+    ul.tight li + li { margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">Z</span>
+        <div>
+          <div style="font-size:15px; font-weight:700;">Two-Step Attendance Auth: Rolling QR + Face Recognition</div>
+          <div style="font-size:11.5px; color:var(--muted);">Open-Ended Architecture &amp; UX Orchestration · ZAP-BE + ZAP-FE</div>
+        </div>
+      </div>
+      <nav class="nav-pills" aria-label="Sections">
+        <a class="nav-pill" href="#flow">1. 2FA State Flow</a>
+        <a class="nav-pill" href="#prototype">2. Interactive Prototypes</a>
+        <a class="nav-pill" href="#engine">3. Face Engine Tradeoffs</a>
+        <a class="nav-pill" href="#blueprint">4. File &amp; Schema Blueprint</a>
+        <a class="nav-pill" href="#decisions">5. Decide &amp; Steer</a>
+        <button type="button" class="btn" id="themeToggleBtn">Toggle Light/Dark</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero Summary -->
+    <section class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <span class="badge badge-accent">Orchestration Blueprint · Pre-Implementation</span>
+        <span class="badge">Grounded in ZAP Auth + Attendance Collections</span>
+      </div>
+      <h1>Two-Step Attendance Verification + Mandatory Face Enrollment</h1>
+      <p class="lead">
+        Upgrades attendance from single-step QR scanning to <strong>Two-Factor Physical Presence Verification</strong>:
+        every user (both <strong>new signups</strong> and <strong>existing accounts</strong>) registers their face profile on login first, and marking attendance requires passing <strong>Step 1 (Rolling QR Challenge)</strong> followed immediately by <strong>Step 2 (Live Face Recognition)</strong>.
+      </p>
+      <div class="grid-3">
+        <div class="card-inset">
+          <div class="eyebrow">Post-Login Gate (All Users)</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            <code>StudentProfile.faceEnrolled</code> defaults to <code>false</code> for existing users. On login (<code>page.tsx</code> / <code>login/page.tsx</code>), unenrolled users enroll their face via front camera before accessing workspace/attendance.
+          </p>
+        </div>
+        <div class="card-inset">
+          <div class="eyebrow">Step 1 · QR Challenge (Not Marked Yet)</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            Scanning the 5–20s rolling QR calls <code>POST /attendance/verify-qr</code>, checks HMAC, epoch TTL, FCFS capacity, and duplicates, and returns a <strong>60s signed challenge token</strong> without marking attendance yet.
+          </p>
+        </div>
+        <div class="card-inset">
+          <div class="eyebrow">Step 2 · Face Match → Present</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            UI switches smoothly to the front camera, verifies live face + liveness against the user's stored embedding, and only then atomically commits <code>PRESENT</code> in <code>attendance_records</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: End-to-End Orchestration SVG -->
+    <section id="flow" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">1. End-to-End State Machine</div>
+          <h2>From Login Face Enrollment to Two-Step Attendance Commit</h2>
+        </div>
+        <span class="badge badge-info">Click any node in Lavish to annotate</span>
+      </div>
+      <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <svg viewBox="0 0 1100 320" width="100%" role="img" aria-label="Two step QR and face recognition orchestration diagram" style="display:block; background:var(--inset); border:1px solid var(--border); border-radius:12px;">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+            </marker>
+            <marker id="arrow-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--med)" />
+            </marker>
+          </defs>
+
+          <!-- Top Track: Enrollment Gate -->
+          <g id="node-login">
+            <title>User Login or Existing Session Load: checks StudentProfile.faceEnrolled flag from backend</title>
+            <rect x="20" y="24" width="215" height="106" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="36" y="48" fill="var(--info)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">GATE 0 · AUTH SESSION</text>
+            <text x="36" y="70" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Login / Existing User</text>
+            <text x="36" y="92" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Checks user.faceEnrolled</text>
+            <text x="36" y="110" fill="var(--muted)" font-family="var(--font-mono)" font-size="10.5">GET /api/v1/auth/face/status</text>
+          </g>
+
+          <line x1="235" y1="77" x2="292" y2="77" stroke="var(--med)" stroke-width="2" marker-end="url(#arrow-warn)" />
+          <text x="242" y="68" fill="var(--med)" font-family="var(--font-mono)" font-size="10">false</text>
+
+          <g id="node-enroll">
+            <title>Mandatory Face Enrollment View: opens front camera, captures 3-frame liveness + 128-D face embedding, saves to MongoDB users</title>
+            <rect x="298" y="24" width="275" height="106" rx="12" fill="var(--surface)" stroke="var(--med)" stroke-width="1.5" />
+            <text x="314" y="48" fill="var(--med)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">FIRST-LOGIN ENROLLMENT</text>
+            <text x="314" y="70" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Store Face Profile First</text>
+            <text x="314" y="92" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Front camera + liveness → 128-D vector</text>
+            <text x="314" y="110" fill="var(--med)" font-family="var(--font-mono)" font-size="10.5">POST /auth/face/enroll → faceEnrolled:true</text>
+          </g>
+
+          <line x1="573" y1="77" x2="635" y2="77" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-workspace">
+            <title>Student Workspace Ready: Scan QR button unlocked with enrolled Face ID</title>
+            <rect x="641" y="24" width="215" height="106" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="657" y="48" fill="var(--accent)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">READY FOR ATTENDANCE</text>
+            <text x="657" y="70" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Workspace &amp; Scan QR</text>
+            <text x="657" y="92" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Face profile ready for 2FA</text>
+            <text x="657" y="110" fill="var(--accent)" font-family="var(--font-mono)" font-size="10.5">Tap "Scan QR" near Profile</text>
+          </g>
+
+          <!-- Connector down to Step 1 -->
+          <path d="M 748 130 L 748 158 L 145 158 L 145 182" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <!-- Bottom Track: 2FA Attendance Flow -->
+          <g id="node-step1-qr">
+            <title>Step 1: Rear camera scans rolling 5-20s QR. Backend validates signature, epoch, FCFS capacity, and issues a 60s signed challengeToken WITHOUT marking attendance yet</title>
+            <rect x="20" y="188" width="265" height="110" rx="12" fill="var(--surface)" stroke="var(--info)" stroke-width="1.5" />
+            <text x="36" y="212" fill="var(--info)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">STEP 1 · ROLLING QR CHECK</text>
+            <text x="36" y="234" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Verify QR (Do NOT Mark Yet)</text>
+            <text x="36" y="256" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Validates HMAC, 5–20s TTL, cap &lt; 180</text>
+            <text x="36" y="276" fill="var(--info)" font-family="var(--font-mono)" font-size="10.5">→ Issues 60s qrChallengeToken</text>
+          </g>
+
+          <line x1="285" y1="243" x2="345" y2="243" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-step2-face">
+            <title>Step 2: UI switches smoothly to front camera for live face recognition + liveness check against stored user face descriptor</title>
+            <rect x="351" y="188" width="295" height="110" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="367" y="212" fill="var(--accent)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">STEP 2 · LIVE FACE RECOGNITION</text>
+            <text x="367" y="234" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Front Camera Match + Liveness</text>
+            <text x="367" y="256" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Captures live 128-D vector + blink/pose</text>
+            <text x="367" y="276" fill="var(--accent)" font-family="var(--font-mono)" font-size="10.5">Sends { challengeToken, liveDescriptor }</text>
+          </g>
+
+          <line x1="646" y1="243" x2="706" y2="243" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-commit">
+            <title>Backend Final Commit: verifies challengeToken + single-use nonce + cosine/Euclidean distance &lt; threshold + atomic FCFS markedCount &lt; maxCapacity, then marks PRESENT</title>
+            <rect x="712" y="188" width="368" height="110" rx="12" fill="var(--surface)" stroke="var(--easy)" stroke-width="1.5" />
+            <text x="728" y="212" fill="var(--easy)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">FINAL COMMIT · BOTH STEPS PASSED</text>
+            <text x="728" y="234" fill="var(--ink)" font-family="var(--font-sans)" font-size="13" font-weight="600">Mark Present (FCFS Atomic)</text>
+            <text x="728" y="256" fill="var(--muted)" font-family="var(--font-sans)" font-size="11">Verifies challenge + face match + slot &lt; maxCapacity</text>
+            <text x="728" y="276" fill="var(--easy)" font-family="var(--font-mono)" font-size="10.5">→ attendance_records (verification: QR+FACE)</text>
+          </g>
+        </svg>
+        <p style="margin:0; font-size:12px; color:var(--muted);">
+          <strong>Why the 60s <code>qrChallengeToken</code> matters:</strong> Rolling QR refreshes every <code>5s–20s</code>. Without a Step 1 challenge token, a student scanning a valid QR at second <code>18</code> of a <code>20s</code> window would fail Step 2 while switching to the front camera. Issuing a signed, single-use <code>60s</code> challenge token bound to <code>(sessionId, email)</code> secures Step 1 strictly to the live classroom QR while giving the student a smooth window to complete Face Recognition!
+        </p>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Prototypes -->
+    <section id="prototype" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">2. Interactive UX Walkthrough</div>
+          <h2>Click Through Every Screen (Enrollment Gate · 2-Step Scan · Admin)</h2>
+        </div>
+        <div class="tab-bar" role="tablist" aria-label="Prototype views">
+          <button type="button" class="tab-btn" role="tab" aria-selected="true" data-proto="enroll">A. Post-Login Face Enrollment</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-proto="twofa">B. 2-Step Attendance (QR → Face)</button>
+          <button type="button" class="tab-btn" aria-selected="false" data-proto="admin">C. Admin Face Status &amp; Audit</button>
+        </div>
+      </div>
+
+      <!-- Prototype A: Post-Login Face Enrollment Gate -->
+      <div id="protoEnroll" class="grid-2" style="align-items:start;">
+        <div class="phone-frame">
+          <div class="phone-notch"><span class="phone-pill"></span></div>
+          <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span class="badge badge-warn">Required Setup</span>
+              <span class="mono" style="font-size:11px; color:var(--muted);">Existing &amp; New Users</span>
+            </div>
+            <div>
+              <h3 style="font-size:16px;">Register Your Face ID</h3>
+              <p style="margin:4px 0 0; font-size:12px; color:var(--muted);">
+                Hi <strong>Aarav Sharma</strong> (<code>22CS014</code>) — store your face profile once to unlock attendance scanning.
+              </p>
+            </div>
+
+            <div style="background:#0c0d10; border:1px solid var(--border-strong); border-radius:16px; padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; overflow:hidden; position:relative;">
+              <div class="face-oval">
+                <span style="font-size:26px; color:var(--accent);">☺</span>
+                <span style="font-size:10.5px; color:#f4f5f7; margin-top:4px;" id="enrollPromptLabel">Center face · Blink once</span>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; z-index:1;">
+                <span class="badge badge-accent" id="enrollStepBadge">Frame 2/3 · Liveness OK</span>
+              </div>
+            </div>
+
+            <div class="card-inset" style="padding:10px; font-size:11.5px; color:var(--muted);">
+              Privacy note: Only a mathematical 128-number face descriptor is stored in your ZAP profile—no raw video is uploaded.
+            </div>
+
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-primary" style="flex:1;" id="simEnrollBtn">Capture &amp; Save Face Profile</button>
+              <button type="button" class="btn">Sign Out</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <h3>How Post-Login Enrollment Works for Existing &amp; New Users</h3>
+          <ul class="tight">
+            <li><strong>Existing users</strong>: Their MongoDB document in <code>users</code> has no <code>faceDescriptor</code> yet (<code>faceEnrolled: false</code>). The next time they log in—or even if their <code>localStorage</code> session was already active—<code>AuthSession</code> checks <code>GET /api/v1/auth/face/status</code> and shows this screen first.</li>
+            <li><strong>New signups</strong>: Immediately after <code>SignUp</code> succeeds, they complete this 5-second face capture before entering the Problem / Contest workspace.</li>
+            <li><strong>Admins / Faculty</strong>: Can optionally bypass workspace gate (or enroll too) and can reset a student's Face ID from <code>/admin/users</code> if a student needs to re-enroll.</li>
+          </ul>
+          <div class="card-inset">
+            <div class="eyebrow">Interactive Hint</div>
+            <p style="margin:4px 0 0; font-size:12px; color:var(--muted);">
+              Click <strong>"Capture &amp; Save Face Profile"</strong> inside the phone mockup to preview the enrollment completion transition, or switch to Tab B above to walk through the 2-Step Attendance flow!
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prototype B: 2-Step Attendance Flow (QR -> Face -> Marked) -->
+      <div id="protoTwofa" class="grid-2" style="display:none; align-items:start;">
+        <div class="phone-frame">
+          <div class="phone-notch"><span class="phone-pill"></span></div>
+          <div style="padding:14px; display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <strong style="font-size:14px;">Attendance (2-Step Auth)</strong>
+              <span class="badge badge-info mono" id="twofaStepPill">Step 1 of 2</span>
+            </div>
+
+            <!-- 2-Step Progress Bar -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <div id="pillStep1" class="card-inset" style="padding:7px 10px; border-color:var(--accent-border); background:var(--accent-soft); font-size:11px; font-weight:600; color:var(--accent);">
+                1. Scan Rolling QR
+              </div>
+              <div id="pillStep2" class="card-inset" style="padding:7px 10px; font-size:11px; color:var(--muted);">
+                2. Face Recognition
+              </div>
+            </div>
+
+            <!-- Step 1: QR Scan (Rear Camera) -->
+            <div id="twofaView1" style="display:flex; flex-direction:column; gap:10px;">
+              <div style="background:#0c0d10; border:1px solid var(--border-strong); border-radius:14px; aspect-ratio:4/3; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px;">
+                <div style="width:136px; height:136px; border:2px dashed var(--accent); border-radius:14px;"></div>
+                <span style="margin-top:8px; padding:3px 10px; border-radius:999px; background:rgba(0,0,0,0.75); color:#fff; font-size:10.5px;">Rear camera · Scan classroom QR</span>
+              </div>
+              <button type="button" class="btn btn-primary" id="btnSimulateStep1" style="width:100%;">Simulate Step 1: Valid QR Scanned →</button>
+              <p style="margin:0; font-size:11px; color:var(--muted); text-align:center;">Note: Attendance is NOT marked after Step 1. Proceeds to Face Verification.</p>
+            </div>
+
+            <!-- Step 2: Face Verification (Front Camera) -->
+            <div id="twofaView2" style="display:none; flex-direction:column; gap:10px;">
+              <div class="card-inset" style="padding:8px 10px; display:flex; align-items:center; justify-content:space-between; font-size:11px;">
+                <span style="color:var(--accent); font-weight:600;">✓ QR Verified · CSE-A · DSA</span>
+                <span class="mono badge badge-warn" id="challengeTimer">54s left</span>
+              </div>
+              <div style="background:#0c0d10; border:1px solid var(--border-strong); border-radius:14px; padding:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; overflow:hidden;">
+                <div class="face-oval">
+                  <span style="font-size:24px; color:var(--accent);">☺</span>
+                  <span style="font-size:10px; color:#fff; margin-top:4px;">Front Camera · Matching Face...</span>
+                </div>
+                <span class="badge badge-info" style="z-index:1;">Blink / look at camera</span>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-primary" id="btnSimulateStep2Pass" style="flex:1;">Simulate Face Match ✓</button>
+                <button type="button" class="btn" id="btnSimulateStep2Fail" style="color:var(--hard);">Mismatch ✕</button>
+              </div>
+            </div>
+
+            <!-- Step 3: Present Committed -->
+            <div id="twofaView3" style="display:none; flex-direction:column; gap:10px;">
+              <div class="card" style="padding:14px; border-color:var(--accent-border); text-align:center;">
+                <div style="width:42px; height:42px; margin:0 auto 6px; border-radius:99px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700;">✓</div>
+                <strong style="font-size:14.5px; color:var(--accent);">Attendance Marked Present!</strong>
+                <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">Both Rolling QR &amp; Face ID Verified</div>
+              </div>
+              <div class="card-inset" style="padding:10px; font-size:11.5px; display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">Student</span><strong>Aarav Sharma (22CS014)</strong></div>
+                <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">Verification</span><span class="badge badge-accent">QR + Face (96.4%)</span></div>
+                <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">FCFS Slot</span><span class="badge badge-accent">#42 / 180</span></div>
+              </div>
+              <button type="button" class="btn btn-primary" id="btnResetTwofa" style="width:100%;">Done / Reset Demo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <h3>Two-Step Verification Guarantees</h3>
+          <ul class="tight">
+            <li><strong>Step 1 never writes to <code>attendance_records</code></strong>: It only verifies the rolling QR, checks duplicate &amp; capacity availability, and signs an ephemeral 60s <code>qrChallengeToken</code>.</li>
+            <li><strong>Camera handoff reliability</strong>: Before opening the front camera in Step 2, the rear camera stream (<code>stream.getTracks().forEach(t =&gt; t.stop())</code>) is cleanly released so iOS Safari and Android Chrome never throw <code>NotReadableError</code> when switching cameras.</li>
+            <li><strong>Face Mismatch Protection</strong>: If a friend tries scanning a QR on someone else's account, Step 2 rejects with <em>"Face verification failed — please verify your own face"</em> and logs <code>FACE_MISMATCH</code> in <code>attendance_attempt_logs</code>.</li>
+            <li><strong>Final Atomic FCFS Check</strong>: At Step 2 completion, MongoDB atomically claims the slot (<code>markedCount &lt; maxCapacity</code>) and inserts the record with <code>verificationMethod: "QR+FACE"</code> and <code>faceMatchScore</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Prototype C: Admin Face Status & Audit -->
+      <div id="protoAdmin" class="card" style="display:none; flex-direction:column; gap:14px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <h3 style="font-size:15px;">Admin Visibility: Enrollment Status, Match Score &amp; Reset</h3>
+            <p style="margin:3px 0 0; font-size:12px; color:var(--muted);">Admins can inspect whether a record passed <code>QR+FACE</code>, review <code>FACE_MISMATCH</code> blocked attempts, and reset a student's enrolled face if needed.</p>
+          </div>
+          <span class="badge badge-accent">Admin Users &amp; Attendance Dashboard</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>FCFS #</th>
+                <th>Student</th>
+                <th>Email / College ID</th>
+                <th>Face Profile</th>
+                <th>Verification</th>
+                <th>Match Confidence</th>
+                <th>Admin Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">#42</td>
+                <td>Aarav Sharma</td>
+                <td class="mono">aarav@college.edu · 22CS014</td>
+                <td><span class="badge badge-accent">Enrolled</span></td>
+                <td><span class="badge badge-accent">QR + FACE</span></td>
+                <td class="mono" style="color:var(--easy);">96.4%</td>
+                <td><button type="button" class="btn" style="height:26px; font-size:11px;">Reset Face ID</button></td>
+              </tr>
+              <tr>
+                <td class="mono">—</td>
+                <td>Rohan Kulkarni</td>
+                <td class="mono">rohan@college.edu · 22CS041</td>
+                <td><span class="badge badge-accent">Enrolled</span></td>
+                <td><span class="badge badge-err">BLOCKED: FACE_MISMATCH</span></td>
+                <td class="mono" style="color:var(--hard);">31.2%</td>
+                <td><button type="button" class="btn" style="height:26px; font-size:11px;">Reset Face ID</button></td>
+              </tr>
+              <tr>
+                <td class="mono">—</td>
+                <td>Meera Iyer</td>
+                <td class="mono">meera@college.edu · 22CS055</td>
+                <td><span class="badge badge-warn">Not Enrolled Yet</span></td>
+                <td><span class="badge">Pending Login Gate</span></td>
+                <td class="mono">—</td>
+                <td><span style="font-size:11px; color:var(--muted);">Prompted on next login</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Face Recognition Engine Comparison -->
+    <section id="engine" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">3. Technical Architecture Tradeoffs</div>
+          <h2>Where Should Face Recognition Run?</h2>
+        </div>
+        <span class="badge badge-warn">Impacts Cloud Run cold start, bundle size &amp; privacy</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="option-card recommended">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Option 1: Browser Embeddings + Server Match</h3>
+            <span class="badge badge-accent">Recommended</span>
+          </div>
+          <p style="margin:0; font-size:12.5px; color:var(--muted);">
+            Use <code>@vladmandic/face-api</code> (TensorFlow.js WASM/WebGL) in <code>ZAP-FE</code> to extract a 128-D float embedding on the student's phone; FastAPI (<code>ZAP-BE</code>) compares cosine/Euclidean distance in pure Python/NumPy-free math.
+          </p>
+          <ul class="tight">
+            <li><strong>Pro:</strong> Zero heavy ML libs in <code>ZAP-BE</code> (keeps Cloud Run container fast &amp; lean under <code>normal.env</code> scale-to-zero).</li>
+            <li><strong>Pro:</strong> Raw student face photos never leave the device; only 128 floats are stored.</li>
+            <li><strong>Cost:</strong> ~5–6 MB static model weights cached in <code>ZAP-FE/public/models</code> (fetched once per browser).</li>
+          </ul>
+        </div>
+
+        <div class="option-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Option 2: Server-Side Python ML</h3>
+            <span class="badge">Heavy Cloud Run</span>
+          </div>
+          <p style="margin:0; font-size:12.5px; color:var(--muted);">
+            Frontend captures JPEG snapshots and uploads them to <code>ZAP-BE</code>, which runs <code>insightface</code> / <code>onnxruntime</code> / <code>opencv</code> on the backend.
+          </p>
+          <ul class="tight">
+            <li><strong>Pro:</strong> Embedding extraction happens in a trusted server environment.</li>
+            <li><strong>Cost:</strong> Adds ~1.5–2 GB dependencies to <code>Dockerfile.api</code>, requires higher Cloud Run RAM, slower cold starts, and higher network bandwidth for 180 concurrent scans.</li>
+          </ul>
+        </div>
+
+        <div class="option-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Option 3: Hybrid (Vector + Audit Snapshot)</h3>
+            <span class="badge">Privacy Tradeoff</span>
+          </div>
+          <p style="margin:0; font-size:12.5px; color:var(--muted);">
+            Runs fast browser 128-D embedding like Option 1, plus optionally stores a tiny compressed enrollment thumbnail so admins can visually verify a student's profile.
+          </p>
+          <ul class="tight">
+            <li><strong>Pro:</strong> Fast Cloud Run performance + visual confirmation for admins.</li>
+            <li><strong>Cost:</strong> Stores user photos in MongoDB (larger documents + privacy considerations).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Implementation Blueprint -->
+    <section id="blueprint" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">4. Codebase Implementation Map</div>
+          <h2>Exact Files, Schemas &amp; APIs to Create or Modify</h2>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Files</th>
+              <th>Key Changes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-info">MongoDB</span></td>
+              <td class="mono">users<br>attendance_records<br>attendance_attempt_logs</td>
+              <td>
+                Additive fields on <code>users</code>: <code>faceEnrolled: bool</code>, <code>faceDescriptor: list[float]</code>, <code>faceEnrolledAt: str</code>.<br>
+                Additive fields on <code>attendance_records</code>: <code>verificationMethod: "QR+FACE"</code>, <code>faceMatchScore: float</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-accent">ZAP-BE Auth</span></td>
+              <td class="mono">app/auth/models.py<br>app/auth/service.py<br>app/auth/router.py</td>
+              <td>
+                Expose <code>faceEnrolled</code> on <code>StudentProfile</code>.<br>
+                Add <code>GET /api/v1/auth/face/status</code>, <code>POST /api/v1/auth/face/enroll</code>, and admin <code>POST /api/v1/admin/users/{id}/reset-face</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-accent">ZAP-BE Attendance</span></td>
+              <td class="mono">app/attendance/models.py<br>app/attendance/qr_crypto.py<br>app/attendance/service.py<br>app/attendance/router.py</td>
+              <td>
+                Split single mark into two-step protocol:<br>
+                1. <code>POST /api/v1/attendance/verify-qr</code> → validates rolling QR &amp; issues 60s signed <code>qrChallengeToken</code>.<br>
+                2. <code>POST /api/v1/attendance/mark</code> → validates <code>qrChallengeToken</code> + live face descriptor distance &lt; threshold + atomic FCFS check.
+              </td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-warn">ZAP-FE Auth Gate</span></td>
+              <td class="mono">src/features/auth/FaceEnrollmentGate.tsx<br>src/lib/faceRecognition.ts<br>src/app/page.tsx &amp; login/page.tsx</td>
+              <td>
+                Load <code>@vladmandic/face-api</code> models lazily; block workspace entry for any logged-in student with <code>!student.faceEnrolled</code> (existing &amp; new users) until face profile is saved.
+              </td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-warn">ZAP-FE 2FA Scanner</span></td>
+              <td class="mono">src/features/attendance/StudentAttendanceModal.tsx<br>src/services/attendanceApi.ts</td>
+              <td>
+                Step 1: Rear camera scans rolling QR → calls <code>verifyQr</code> → cleanly stops rear stream.<br>
+                Step 2: Front camera captures face + liveness → calls <code>markAttendance</code> with challenge + live descriptor → displays <code>QR + Face</code> receipt.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5: Open-Ended Decisions & Steering -->
+    <section id="decisions" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">5. Lock In Preferences or Annotate Open-Endedly</div>
+          <h2>Orchestration Decisions Before Build</h2>
+        </div>
+        <span class="badge badge-warn">Queue any answers below or annotate anywhere on the page</span>
+      </div>
+
+      <div class="grid-2">
+        <form class="decision-form" data-lavish-question="face-engine" id="formEngine">
+          <h3>1. Face Recognition Engine</h3>
+          <label class="choice-label">
+            <input type="radio" name="engine" value="Option 1: Browser @vladmandic/face-api + Server Distance Check (Recommended)" checked />
+            <span><strong>Option 1 (Recommended):</strong> Browser 128-D embedding + FastAPI server distance verification (lean Cloud Run, fast, privacy-first).</span>
+          </label>
+          <label class="choice-label">
+            <input type="radio" name="engine" value="Option 2: Server-Side Python ML (insightface/onnx)" />
+            <span><strong>Option 2:</strong> Upload camera frame to FastAPI and run Python ML on backend.</span>
+          </label>
+          <label class="choice-label">
+            <input type="radio" name="engine" value="Option 3: Hybrid (Vector + Admin Thumbnail)" />
+            <span><strong>Option 3:</strong> Browser 128-D vector + store compressed enrollment thumbnail for admin inspection.</span>
+          </label>
+          <div class="form-footer">
+            <span class="queue-status" data-status-for="face-engine">Not queued yet</span>
+            <button type="submit" class="btn btn-primary">Queue Engine Choice</button>
+          </div>
+        </form>
+
+        <form class="decision-form" data-lavish-question="liveness-and-gate" id="formPolicy">
+          <h3>2. Liveness &amp; Existing-User Enrollment Policy</h3>
+          <label class="choice-label">
+            <input type="checkbox" name="policy" value="liveness-blink-or-pose" checked />
+            <span><strong>Liveness Check (Blink / Multi-Frame Pose)</strong> — Prevent spoofing with a static phone photo during enrollment &amp; Step 2.</span>
+          </label>
+          <label class="choice-label">
+            <input type="checkbox" name="policy" value="strict-post-login-gate" checked />
+            <span><strong>Strict Post-Login Gate for Existing &amp; New Users</strong> — Any student without <code>faceEnrolled: true</code> must enroll face right after login before entering workspace.</span>
+          </label>
+          <label class="choice-label">
+            <input type="checkbox" name="policy" value="admin-exempt-and-reset" checked />
+            <span><strong>Admin Bypass + Admin Face Reset</strong> — Admins aren't blocked from Admin Console and can reset a student's Face ID if needed.</span>
+          </label>
+          <div class="form-footer">
+            <span class="queue-status" data-status-for="liveness-and-gate">Not queued yet</span>
+            <button type="submit" class="btn btn-primary">Queue Policy Rules</button>
+          </div>
+        </form>
+      </div>
+
+      <form class="decision-form" data-lavish-question="open-instructions" id="formNotes" style="margin-top:16px;">
+        <h3>3. Additional Instructions / Edge Cases (Open-Ended)</h3>
+        <textarea class="zap-textarea" name="notes" rows="3" placeholder="e.g., match threshold strictness, whether to allow re-enrollment from profile, fallback rules, or start implementing immediately..."></textarea>
+        <div class="form-footer">
+          <span class="queue-status" data-status-for="open-instructions">Optional</span>
+          <button type="submit" class="btn btn-primary">Queue Instructions</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const htmlEl = document.documentElement;
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      htmlEl.classList.toggle("dark");
+      htmlEl.classList.toggle("light");
+    });
+
+    // Prototype switcher
+    const protoBtns = document.querySelectorAll("[data-proto]");
+    const protoPanels = {
+      enroll: document.getElementById("protoEnroll"),
+      twofa: document.getElementById("protoTwofa"),
+      admin: document.getElementById("protoAdmin"),
+    };
+    protoBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-proto");
+        protoBtns.forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        Object.entries(protoPanels).forEach(([k, el]) => {
+          if (!el) return;
+          el.style.display = k === target ? (k === "admin" ? "flex" : "grid") : "none";
+        });
+      });
+    });
+
+    // Interactive Enrollment demo
+    document.getElementById("simEnrollBtn")?.addEventListener("click", () => {
+      const badge = document.getElementById("enrollStepBadge");
+      const lbl = document.getElementById("enrollPromptLabel");
+      if (badge) badge.textContent = "Enrolled ✓ · Descriptor Saved";
+      if (lbl) lbl.textContent = "Face ID Stored! Redirecting to Workspace...";
+    });
+
+    // Interactive 2-Step Attendance demo
+    const v1 = document.getElementById("twofaView1");
+    const v2 = document.getElementById("twofaView2");
+    const v3 = document.getElementById("twofaView3");
+    const stepPill = document.getElementById("twofaStepPill");
+    const p1 = document.getElementById("pillStep1");
+    const p2 = document.getElementById("pillStep2");
+
+    function showTwofa(step) {
+      v1.style.display = step === 1 ? "flex" : "none";
+      v2.style.display = step === 2 ? "flex" : "none";
+      v3.style.display = step === 3 ? "flex" : "none";
+      if (step === 1) {
+        stepPill.textContent = "Step 1 of 2";
+        p1.style.borderColor = "var(--accent-border)";
+        p1.style.background = "var(--accent-soft)";
+        p1.style.color = "var(--accent)";
+        p2.style.borderColor = "var(--border)";
+        p2.style.background = "var(--inset)";
+        p2.style.color = "var(--muted)";
+      } else if (step === 2) {
+        stepPill.textContent = "Step 2 of 2";
+        p1.textContent = "1. QR Verified ✓";
+        p2.style.borderColor = "var(--accent-border)";
+        p2.style.background = "var(--accent-soft)";
+        p2.style.color = "var(--accent)";
+      } else {
+        stepPill.textContent = "Verified ✓";
+        p2.textContent = "2. Face Matched ✓";
+      }
+    }
+
+    document.getElementById("btnSimulateStep1")?.addEventListener("click", () => showTwofa(2));
+    document.getElementById("btnSimulateStep2Pass")?.addEventListener("click", () => showTwofa(3));
+    document.getElementById("btnSimulateStep2Fail")?.addEventListener("click", () => {
+      alert("Face mismatch (31.2%) — Attendance NOT marked. Please align your face with the front camera.");
+    });
+    document.getElementById("btnResetTwofa")?.addEventListener("click", () => {
+      p1.textContent = "1. Scan Rolling QR";
+      p2.textContent = "2. Face Recognition";
+      showTwofa(1);
+    });
+
+    // Lavish Input Queue Handlers
+    function queueDecision(id, prompt, summary, formEl, dataObj) {
+      const st = formEl.querySelector(`[data-status-for="${id}"]`);
+      if (window.lavish && typeof window.lavish.queuePrompt === "function") {
+        window.lavish.queuePrompt(prompt, {
+          tag: "decision",
+          text: summary,
+          queueKey: id,
+          element: formEl,
+          data: dataObj,
+        });
+      }
+      if (st) {
+        st.textContent = "Queued: " + summary;
+        st.classList.add("queued");
+      }
+    }
+
+    document.getElementById("formEngine").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const engine = String(new FormData(e.currentTarget).get("engine") || "");
+      queueDecision("face-engine", `Use ${engine} for Two-Step Face Recognition.`, engine, e.currentTarget, { question: "face-engine", engine });
+    });
+
+    document.getElementById("formPolicy").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const policies = [...e.currentTarget.querySelectorAll('input[name="policy"]:checked')].map((i) => i.value);
+      const summary = policies.length ? policies.join(", ") : "None";
+      queueDecision("liveness-and-gate", `Apply these enrollment & liveness policies: ${summary}.`, summary, e.currentTarget, { question: "liveness-and-gate", policies });
+    });
+
+    document.getElementById("formNotes").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const notes = String(new FormData(e.currentTarget).get("notes") || "").trim();
+      if (!notes) return;
+      queueDecision("open-instructions", notes, notes, e.currentTarget, { question: "open-instructions", notes });
+    });
+  </script>
+</body>
+</html>
+

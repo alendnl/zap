@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZAP Mobile Scan QR Modal Fix — Root Cause &amp; Interactive 390px Check</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root, html.dark {
+      color-scheme: dark;
+      --bg: #1a1b1f;
+      --bg-elevated: #222329;
+      --surface: #26272e;
+      --surface-hover: #2f3039;
+      --inset: #15161a;
+      --border: rgba(255, 255, 255, 0.11);
+      --border-muted: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --ink: #f4f5f7;
+      --muted: #aaadb8;
+      --subtle: #7c808e;
+      --accent: #34d399;
+      --accent-ink: #082017;
+      --accent-hover: #4ade80;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-border: rgba(52, 211, 153, 0.36);
+      --easy: #34d399;
+      --med: #fbbf24;
+      --hard: #fb7185;
+      --hard-bg: rgba(251, 113, 133, 0.12);
+      --info: #38bdf8;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+    html.light {
+      color-scheme: light;
+      --bg: #f7f6f2;
+      --bg-elevated: #ffffff;
+      --surface: #ffffff;
+      --surface-hover: #f2f0eb;
+      --inset: #efede7;
+      --border: rgba(17, 17, 19, 0.11);
+      --border-muted: rgba(17, 17, 19, 0.06);
+      --border-strong: rgba(17, 17, 19, 0.22);
+      --ink: #141416;
+      --muted: #55555e;
+      --subtle: #787882;
+      --accent: #047857;
+      --accent-ink: #ffffff;
+      --accent-hover: #065f46;
+      --accent-soft: rgba(4, 120, 87, 0.09);
+      --accent-border: rgba(4, 120, 87, 0.28);
+      --easy: #047857;
+      --med: #b45309;
+      --hard: #be123c;
+      --hard-bg: rgba(190, 18, 60, 0.09);
+      --info: #0284c7;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans); line-height: 1.5;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-2 > * { min-width: 0; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+    p, h1, h2, h3, code, span, li { overflow-wrap: anywhere; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px 18px 64px; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1200px; margin: 0 auto; padding: 12px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+    }
+    .card-inset {
+      background: var(--inset); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 6px;
+      font-family: var(--font-mono); font-size: 11px;
+      border: 1px solid var(--border); background: var(--inset); color: var(--muted);
+    }
+    .badge-accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .badge-err { background: var(--hard-bg); border-color: rgba(251, 113, 133, 0.35); color: var(--hard); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 34px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer;
+    }
+    .btn:hover { background: var(--surface-hover); }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-soft { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+
+    /* Interactive 390x844 Phone Viewport Frame */
+    .phone-viewport {
+      width: 100%;
+      max-width: 390px;
+      height: 690px;
+      margin: 0 auto;
+      border: 2px solid var(--border-strong);
+      border-radius: 28px;
+      background: var(--bg);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32);
+    }
+    .phone-header {
+      height: 54px;
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .phone-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .portal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+    }
+    .portal-backdrop.open { display: flex; }
+    .portal-dialog {
+      width: 100%;
+      max-height: 92%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+    }
+    .portal-dialog-head {
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .portal-dialog-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-bar {
+      display: inline-flex; gap: 4px;
+      background: var(--inset); border: 1px solid var(--border);
+      border-radius: 10px; padding: 3px;
+    }
+    .tab-btn {
+      padding: 5px 10px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface); color: var(--ink); border-color: var(--border-strong); font-weight: 600;
+    }
+    .chip-strip {
+      display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .chip-strip::-webkit-scrollbar { display: none; }
+    .chip {
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--inset); color: var(--muted); font-size: 11px; white-space: nowrap; cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="width:28px; height:28px; border-radius:8px; background:var(--accent); color:var(--accent-ink); display:inline-flex; align-items:center; justify-content:center; font-weight:700;">Z</span>
+        <div>
+          <div style="font-size:14px; font-weight:700;">Mobile Scan QR Modal Fix — Root Cause &amp; Interactive Check</div>
+          <div style="font-size:11.5px; color:var(--muted);">ZAP Design System · Fixed in <code>Modal.tsx</code>, <code>Drawer.tsx</code>, <code>AppTopNav.tsx</code>, <code>StudentAttendanceModal.tsx</code></div>
+        </div>
+      </div>
+      <button type="button" class="btn" id="themeBtn">Toggle Light/Dark</button>
+    </div>
+  </header>
+
+  <main class="container" style="display:flex; flex-direction:column; gap:20px;">
+    <!-- Root Cause Diagram -->
+    <section class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <h1 style="font-size:18px; margin:0;">Why the Mobile Modal Was Misaligned &amp; Unclosable</h1>
+        <span class="badge badge-accent">Fixed &amp; Next.js Built</span>
+      </div>
+      <svg viewBox="0 0 980 210" width="100%" role="img" aria-label="Before and after CSS stacking context diagram" style="display:block; background:var(--inset); border:1px solid var(--border); border-radius:10px;">
+        <g id="before-bug">
+          <title>Before: Modal rendered inside header with backdrop-blur-md trapped fixed inset-0 inside 54px height</title>
+          <rect x="18" y="18" width="450" height="174" rx="12" fill="var(--surface)" stroke="var(--hard)" stroke-width="1.5" />
+          <text x="34" y="44" fill="var(--hard)" font-family="var(--font-mono)" font-size="11" font-weight="600">BEFORE (BUG)</text>
+          <text x="34" y="68" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">&lt;header class="h-[54px] backdrop-blur-md z-40"&gt;</text>
+          <text x="34" y="92" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• CSS backdrop-filter traps fixed inset-0 inside 54px box</text>
+          <text x="34" y="114" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Centering pushes Close (X) button off top of screen</text>
+          <text x="34" y="136" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• body overflow=hidden + trapped overlay freezes clicks</text>
+          <text x="34" y="164" fill="var(--hard)" font-family="var(--font-mono)" font-size="11">Result: Misaligned, unclosable, page unclickable</text>
+        </g>
+
+        <g id="after-fix">
+          <title>After: Modal &amp; Drawer use React createPortal to document.body and sit outside header</title>
+          <rect x="512" y="18" width="450" height="174" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+          <text x="528" y="44" fill="var(--accent)" font-family="var(--font-mono)" font-size="11" font-weight="600">AFTER (FIXED)</text>
+          <text x="528" y="68" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">createPortal(..., document.body) + Flex Modal</text>
+          <text x="528" y="92" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Modal &amp; Drawer mount directly on document.body (z-50)</text>
+          <text x="528" y="114" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Pinned shrink-0 header keeps Close (X) always visible</text>
+          <text x="528" y="136" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Backdrop onClick + Done button + 144px mobile viewfinder</text>
+          <text x="528" y="164" fill="var(--accent)" font-family="var(--font-mono)" font-size="11">Result: Centered in 390×844, smooth dismiss, zero freeze</text>
+        </g>
+      </svg>
+    </section>
+
+    <!-- Interactive 390px Mobile Simulation -->
+    <section class="grid-2" style="align-items:start;">
+      <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <h2 style="font-size:16px; margin:0;">Interactive Mobile View (390px)</h2>
+          <span class="badge badge-accent">Tap "Scan QR" inside phone</span>
+        </div>
+
+        <div class="phone-viewport" id="phoneSim">
+          <!-- Fixed TopNav Header -->
+          <div class="phone-header">
+            <div style="display:flex; align-items:center; gap:7px;">
+              <span style="width:24px; height:24px; border-radius:7px; background:var(--accent); color:var(--accent-ink); display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:12px;">Z</span>
+              <strong style="font-size:13px;">ZAP</strong>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn btn-soft" id="simOpenScanBtn" style="height:30px; padding:0 9px; font-size:11.5px;">▣ Scan QR</button>
+              <button type="button" class="btn" id="simMenuBtn" style="width:32px; height:32px; padding:0;" aria-label="Menu">☰</button>
+            </div>
+          </div>
+
+          <!-- Underlying Page Content (to prove clicks work after closing) -->
+          <div class="phone-body">
+            <div class="card-inset" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <div style="font-size:12px; font-weight:600;">Page Interaction Check</div>
+                <div style="font-size:11px; color:var(--muted);">Test clicking after closing modal: <strong id="bgClickCount" style="color:var(--accent);">0 clicks</strong></div>
+              </div>
+              <button type="button" class="btn btn-primary" id="bgClickTestBtn" style="height:30px; font-size:11px;">Tap Page</button>
+            </div>
+
+            <div class="card" style="padding:12px;">
+              <div style="font-size:12.5px; font-weight:600;">Basic Concepts · Problem Catalog</div>
+              <p style="margin:4px 0 0; font-size:11.5px; color:var(--muted);">Two Sum · Arrays · Easy</p>
+            </div>
+            <div class="card" style="padding:12px;">
+              <div style="font-size:12.5px; font-weight:600;">Palindrome Check</div>
+              <p style="margin:4px 0 0; font-size:11.5px; color:var(--muted);">Strings · Easy</p>
+            </div>
+          </div>
+
+          <!-- Portal Modal (mounted at root of viewport, NOT inside phone-header!) -->
+          <div class="portal-backdrop" id="simModalBackdrop">
+            <div class="portal-dialog" role="dialog" aria-modal="true" aria-label="Attendance modal">
+              <div class="portal-dialog-head">
+                <div style="min-width:0; flex:1;">
+                  <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px;">
+                    <span style="color:var(--accent);">▣</span> Attendance
+                  </div>
+                  <div style="font-size:11px; color:var(--muted); margin-top:2px;">Aarav Sharma · aarav@college.edu · 22CS014</div>
+                </div>
+                <button type="button" class="btn" id="simCloseX" aria-label="Close dialog" style="width:30px; height:30px; padding:0; flex-shrink:0;">✕</button>
+              </div>
+
+              <div class="portal-dialog-body">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px;">
+                  <div class="tab-bar">
+                    <button type="button" class="tab-btn" aria-selected="true" data-sim-tab="scan">Scan QR</button>
+                    <button type="button" class="tab-btn" aria-selected="false" data-sim-tab="history">Attendance History</button>
+                  </div>
+                  <span class="badge badge-accent mono">4 Present</span>
+                </div>
+
+                <!-- Scan View -->
+                <div id="simTabScan" style="display:flex; flex-direction:column; gap:10px;">
+                  <div id="simCameraView" style="display:flex; flex-direction:column; gap:10px;">
+                    <div style="position:relative; border-radius:14px; background:#0b0c0f; border:1px solid var(--border-strong); aspect-ratio:4/3; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px;">
+                      <div style="width:144px; height:144px; border-radius:14px; border:2px dashed var(--accent);"></div>
+                      <span style="margin-top:8px; padding:3px 10px; border-radius:999px; background:rgba(0,0,0,0.75); color:#fff; font-size:10.5px;">Point camera at QR — marks automatically</span>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="simSimulateScanBtn" style="width:100%;">Simulate Instant QR Scan</button>
+                  </div>
+
+                  <!-- Instant Result View -->
+                  <div id="simScanSuccess" style="display:none; flex-direction:column; gap:10px;">
+                    <div class="card" style="padding:14px; border-color:var(--accent-border); text-align:center;">
+                      <div style="width:40px; height:40px; margin:0 auto 6px; border-radius:99px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700;">✓</div>
+                      <strong style="font-size:14px; color:var(--accent);">Attendance Marked Present!</strong>
+                      <div style="font-size:11px; color:var(--muted); margin-top:2px;">Slot #42 of 180 · CSE-A · DSA</div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                      <button type="button" class="btn" id="simScanAnotherBtn">Scan Another</button>
+                      <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn" id="simGoHistoryBtn">History</button>
+                        <button type="button" class="btn btn-primary" id="simDoneBtn">Done</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- History View -->
+                <div id="simTabHistory" style="display:none; flex-direction:column; gap:8px;">
+                  <div class="chip-strip">
+                    <span class="chip active">All Subjects</span>
+                    <span class="chip">DSA</span>
+                    <span class="chip">DBMS</span>
+                  </div>
+                  <div class="card-inset" style="padding:10px; display:flex; justify-content:space-between; align-items:center;">
+                    <div>
+                      <div style="font-size:12px; font-weight:600;">DSA · CSE-A</div>
+                      <div class="mono" style="font-size:10.5px; color:var(--muted);">2026-12-08 · FCFS #42</div>
+                    </div>
+                    <span class="badge badge-accent">Present</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary of Code Fixes + Feedback Form -->
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 style="font-size:16px; margin:0;">Exact Code Changes Applied</h2>
+          <ul style="margin:0; padding-left:18px; font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:6px;">
+            <li><strong><code>Modal.tsx</code> &amp; <code>Drawer.tsx</code></strong>: Portaled to <code>document.body</code> via <code>createPortal</code> so ancestor <code>backdrop-blur-md</code> / <code>z-40</code> headers never trap <code>fixed inset-0</code>.</li>
+            <li><strong><code>Modal.tsx</code></strong>: Changed to flex column layout (<code>max-h-[92dvh]</code>, pinned <code>shrink-0</code> header so the <strong>✕</strong> button stays visible, scrollable body, and <code>onClick</code> backdrop dismissal for reliable touch taps).</li>
+            <li><strong><code>AppTopNav.tsx</code></strong>: Moved <code>&lt;AppTopNavMobileDrawer&gt;</code> and <code>&lt;StudentAttendanceModal&gt;</code> outside <code>&lt;header&gt;</code> into a React fragment.</li>
+            <li><strong><code>StudentAttendanceModal.tsx</code></strong>: Sized targeting box to <code>144px</code> (<code>w-36 h-36</code>) on mobile so it fits inside the viewfinder without clipping, wrapped email text with <code>break-all</code>, and added a thumb-reachable <strong>Done</strong> button after scan.</li>
+          </ul>
+        </div>
+
+        <form class="card" data-lavish-question="mobile-fix-approval" id="approvalForm" style="display:flex; flex-direction:column; gap:12px;">
+          <h3 style="margin:0; font-size:14px;">Confirm Mobile Fix &amp; Push</h3>
+          <p style="margin:0; font-size:12px; color:var(--muted);">Test the interactive 390px phone preview on the left (open Scan QR → Simulate Scan → close with Done / ✕ / backdrop → Tap Page), then queue confirmation:</p>
+          <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+            <input type="radio" name="decision" value="Approve and push mobile fix" checked style="accent-color:var(--accent);" />
+            <span>Looks clean — commit &amp; push this fix to <code>main</code></span>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;">
+            <input type="radio" name="decision" value="Request more adjustments" style="accent-color:var(--accent);" />
+            <span>Needs another adjustment (describe below)</span>
+          </label>
+          <input type="text" name="note" placeholder="Optional note or screenshot detail..." style="height:34px; border-radius:8px; border:1px solid var(--border); background:var(--inset); color:var(--ink); padding:0 10px; font-size:12px;" />
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span id="queueStatus" class="mono" style="font-size:11px; color:var(--muted);">Not queued yet</span>
+            <button type="submit" class="btn btn-primary">Queue Response</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const htmlEl = document.documentElement;
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      htmlEl.classList.toggle("dark");
+      htmlEl.classList.toggle("light");
+    });
+
+    const backdrop = document.getElementById("simModalBackdrop");
+    const camView = document.getElementById("simCameraView");
+    const successView = document.getElementById("simScanSuccess");
+    const tabScan = document.getElementById("simTabScan");
+    const tabHist = document.getElementById("simTabHistory");
+    const tabBtns = document.querySelectorAll("[data-sim-tab]");
+
+    function setSimTab(name) {
+      tabBtns.forEach((b) => b.setAttribute("aria-selected", String(b.getAttribute("data-sim-tab") === name)));
+      tabScan.style.display = name === "scan" ? "flex" : "none";
+      tabHist.style.display = name === "history" ? "flex" : "none";
+    }
+    tabBtns.forEach((b) => b.addEventListener("click", () => setSimTab(b.getAttribute("data-sim-tab"))));
+
+    document.getElementById("simOpenScanBtn").addEventListener("click", () => {
+      camView.style.display = "flex";
+      successView.style.display = "none";
+      setSimTab("scan");
+      backdrop.classList.add("open");
+    });
+
+    function closeModal() {
+      backdrop.classList.remove("open");
+    }
+    document.getElementById("simCloseX").addEventListener("click", closeModal);
+    document.getElementById("simDoneBtn").addEventListener("click", closeModal);
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closeModal();
+    });
+
+    document.getElementById("simSimulateScanBtn").addEventListener("click", () => {
+      camView.style.display = "none";
+      successView.style.display = "flex";
+    });
+    document.getElementById("simScanAnotherBtn").addEventListener("click", () => {
+      successView.style.display = "none";
+      camView.style.display = "flex";
+    });
+    document.getElementById("simGoHistoryBtn").addEventListener("click", () => setSimTab("history"));
+
+    let clicks = 0;
+    document.getElementById("bgClickTestBtn").addEventListener("click", () => {
+      clicks += 1;
+      document.getElementById("bgClickCount").textContent = clicks + (clicks === 1 ? " click" : " clicks");
+    });
+
+    document.getElementById("approvalForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      const decision = String(fd.get("decision") || "");
+      const note = String(fd.get("note") || "").trim();
+      const msg = note ? `${decision}: ${note}` : decision;
+      if (window.lavish && typeof window.lavish.queuePrompt === "function") {
+        window.lavish.queuePrompt(msg, {
+          tag: "mobile-fix",
+          text: msg,
+          queueKey: "mobile-fix-approval",
+          element: e.currentTarget,
+          data: { decision, note },
+        });
+      }
+      const st = document.getElementById("queueStatus");
+      st.textContent = "Queued: " + msg;
+      st.style.color = "var(--accent)";
+    });
+  </script>
+</body>
+</html>

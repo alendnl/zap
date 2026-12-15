@@ -12,6 +12,7 @@ from app.admin.load_test.router import router as load_test_router
 from app.mcq.router import router as mcq_router
 from app.contests.router import router as contests_router
 from app.attendance.router import router as attendance_router
+from app.live_quiz.router import router as live_quiz_router
 
 settings = get_settings()
 
@@ -61,4 +62,5 @@ app.include_router(load_test_router)
 app.include_router(mcq_router)
 app.include_router(contests_router)
 app.include_router(attendance_router)
+app.include_router(live_quiz_router)
 

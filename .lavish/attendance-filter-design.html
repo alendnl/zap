@@ -1,0 +1,1108 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZAP Attendance — Final Admin &amp; Student UI + Filter Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ZAP Design System Tokens (from ZAP-FE/src/app/globals.css & context/05-ui-context.md) */
+    :root, html.dark {
+      color-scheme: dark;
+      --bg: #1a1b1f;
+      --bg-elevated: #222329;
+      --surface: #26272e;
+      --surface-hover: #2f3039;
+      --inset: #15161a;
+      --border: rgba(255, 255, 255, 0.11);
+      --border-muted: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.22);
+      --ink: #f4f5f7;
+      --muted: #aaadb8;
+      --subtle: #7c808e;
+      --accent: #34d399;
+      --accent-ink: #082017;
+      --accent-hover: #4ade80;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-border: rgba(52, 211, 153, 0.36);
+      --easy: #34d399;
+      --easy-bg: rgba(52, 211, 153, 0.12);
+      --med: #fbbf24;
+      --med-bg: rgba(251, 191, 36, 0.12);
+      --hard: #fb7185;
+      --hard-bg: rgba(251, 113, 133, 0.12);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.12);
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    html.light {
+      color-scheme: light;
+      --bg: #f7f6f2;
+      --bg-elevated: #ffffff;
+      --surface: #ffffff;
+      --surface-hover: #f2f0eb;
+      --inset: #efede7;
+      --border: rgba(17, 17, 19, 0.11);
+      --border-muted: rgba(17, 17, 19, 0.06);
+      --border-strong: rgba(17, 17, 19, 0.22);
+      --ink: #141416;
+      --muted: #55555e;
+      --subtle: #787882;
+      --accent: #047857;
+      --accent-ink: #ffffff;
+      --accent-hover: #065f46;
+      --accent-soft: rgba(4, 120, 87, 0.09);
+      --accent-border: rgba(4, 120, 87, 0.28);
+      --easy: #047857;
+      --easy-bg: rgba(4, 120, 87, 0.09);
+      --med: #b45309;
+      --med-bg: rgba(180, 83, 9, 0.09);
+      --hard: #be123c;
+      --hard-bg: rgba(190, 18, 60, 0.09);
+      --info: #0284c7;
+      --info-bg: rgba(2, 132, 199, 0.09);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .grid-2, .grid-3, .admin-shell-grid { min-width: 0; }
+    .grid-2 > *, .grid-3 > *, .admin-shell-grid > * { min-width: 0; }
+    p, h1, h2, h3, h4, li, td, th, span, code { overflow-wrap: anywhere; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 20px 72px;
+    }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--accent); color: var(--accent-ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px; flex-shrink: 0;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .nav-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .nav-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      color: var(--muted); text-decoration: none; cursor: pointer;
+    }
+    .nav-pill:hover { color: var(--ink); background: var(--surface-hover); }
+    .theme-btn {
+      padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--surface);
+      color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .theme-btn:hover { background: var(--surface-hover); }
+
+    .section { margin-top: 28px; scroll-margin-top: 74px; }
+    .section-head {
+      display: flex; flex-wrap: wrap; align-items: flex-end;
+      justify-content: space-between; gap: 12px; margin-bottom: 14px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--accent); margin-bottom: 4px;
+    }
+    h1 { font-size: 24px; line-height: 1.25; margin: 0; letter-spacing: -0.02em; }
+    h2 { font-size: 18px; line-height: 1.3; margin: 0; letter-spacing: -0.01em; }
+    h3 { font-size: 14px; line-height: 1.35; margin: 0; }
+    .lead { color: var(--muted); font-size: 14px; margin: 6px 0 0; max-width: 78ch; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card-inset {
+      background: var(--inset);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 6px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--inset); color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge-accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+    .badge-warn { background: var(--med-bg); border-color: rgba(251, 191, 36, 0.35); color: var(--med); }
+    .badge-info { background: var(--info-bg); border-color: rgba(56, 189, 248, 0.35); color: var(--info); }
+    .badge-err { background: var(--hard-bg); border-color: rgba(251, 113, 133, 0.35); color: var(--hard); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .admin-shell-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+    @media (max-width: 960px) { .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 820px) {
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
+      .admin-shell-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .mockup-frame {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .mockup-chrome {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 11px; color: var(--muted); font-family: var(--font-mono);
+    }
+    .dots { display: inline-flex; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--border-strong); }
+
+    .phone-frame {
+      max-width: 390px; margin: 0 auto;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      border-radius: 26px; overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+    }
+    .phone-notch {
+      height: 22px; background: var(--inset);
+      display: flex; align-items: center; justify-content: center;
+      border-bottom: 1px solid var(--border-muted);
+    }
+    .phone-pill { width: 64px; height: 6px; border-radius: 99px; background: var(--border-strong); }
+
+    .tab-bar {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      background: var(--inset); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px;
+    }
+    .tab-btn {
+      padding: 6px 12px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface); color: var(--ink);
+      border-color: var(--border-strong); font-weight: 600;
+    }
+
+    .zap-input, .zap-select {
+      height: 34px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--inset); color: var(--ink);
+      padding: 0 10px; font-size: 12px; font-family: var(--font-sans); min-width: 0;
+    }
+    .zap-input:focus, .zap-select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .zap-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 34px; padding: 0 12px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap;
+    }
+    .zap-btn:hover { background: var(--surface-hover); }
+    .zap-btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .zap-btn-primary:hover { background: var(--accent-hover); }
+    .zap-btn-soft { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+
+    .seg-group {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .seg-option {
+      padding: 7px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--inset); color: var(--muted);
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      text-align: center; cursor: pointer;
+    }
+    .seg-option.active {
+      background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);
+    }
+
+    .table-wrap {
+      overflow-x: auto; border: 1px solid var(--border);
+      border-radius: 10px; background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    th {
+      padding: 9px 12px; font-family: var(--font-mono); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--border-muted); color: var(--ink); }
+    tr:last-child td { border-bottom: none; }
+
+    .chip-strip {
+      display: flex; align-items: center; gap: 6px;
+      overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+    }
+    .chip-strip::-webkit-scrollbar { display: none; }
+    .chip {
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--inset); color: var(--muted);
+      font-size: 11px; font-weight: 500; white-space: nowrap; cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent-soft); border-color: var(--accent-border);
+      color: var(--accent); font-weight: 600;
+    }
+
+    .qr-box {
+      width: 152px; height: 152px; padding: 10px; border-radius: 12px;
+      background: #ffffff; color: #141416;
+      display: flex; align-items: center; justify-content: center; margin: 0 auto;
+    }
+
+    .sidebar-mock {
+      background: var(--bg-elevated);
+      border-right: 1px solid var(--border);
+      padding: 12px 10px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .sidebar-item {
+      padding: 7px 10px; border-radius: 8px; font-size: 12px; color: var(--muted);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sidebar-item.active {
+      background: var(--accent-soft); color: var(--accent);
+      border: 1px solid var(--accent-border); font-weight: 600;
+    }
+
+    /* Decision Forms */
+    .decision-form {
+      background: var(--bg-elevated); border: 1px solid var(--border-strong);
+      border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 820px) { .choice-grid { grid-template-columns: minmax(0, 1fr); } }
+    .choice-label {
+      display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; font-size: 13px;
+    }
+    .choice-label:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .choice-label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .choice-label input { margin-top: 3px; accent-color: var(--accent); flex-shrink: 0; }
+    .form-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-top: 8px; border-top: 1px solid var(--border-muted);
+    }
+    .queue-status { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .queue-status.queued { color: var(--accent); font-weight: 600; }
+
+    ul.tight { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+    ul.tight li + li { margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">Z</span>
+        <div>
+          <div class="brand-title">ZAP Attendance — Final Admin &amp; Student UI + Filter Design</div>
+          <div class="brand-sub">Aligned with your corrections: 5–20s rolling interval, FCFS capacity limit, zero student form</div>
+        </div>
+      </div>
+      <nav class="nav-pills" aria-label="Sections">
+        <a class="nav-pill" href="#flow">1. Instant Scan Flow</a>
+        <a class="nav-pill" href="#admin-ui">2. Final Admin UI</a>
+        <a class="nav-pill" href="#student-ui">3. Final Student UI</a>
+        <a class="nav-pill" href="#decisions">4. Lock Filter Choice</a>
+        <button type="button" class="theme-btn" id="themeToggleBtn">Toggle Light/Dark</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary of Applied Corrections -->
+    <section class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+        <span class="badge badge-accent">Updated Per Your Feedback</span>
+        <span class="badge">ZAP Soft Dusk + Mint / Warm Paper</span>
+      </div>
+      <h1>Final Attendance UI &amp; Filter Design</h1>
+      <div class="grid-3">
+        <div class="card-inset">
+          <div class="eyebrow">1. Rolling Interval (4 Options)</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            Strictly <strong>5s, 10s, 15s, 20s</strong> selectable pills in Admin Studio. Short rotation windows kill screenshot sharing immediately.
+          </p>
+        </div>
+        <div class="card-inset">
+          <div class="eyebrow">2. First-Come, First-Served Cap</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            Admin sets <strong>Max Students</strong> (e.g., <code>180</code>). Atomic server counter ensures only the first <code>180</code> scans succeed; #181 gets <code>Session Full</code>.
+          </p>
+        </div>
+        <div class="card-inset">
+          <div class="eyebrow">3. Zero Student Form · Instant Mark</div>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+            No student form &amp; no submit button. Scanning immediately verifies the QR and marks attendance using the student's account profile (<code>name</code>, <code>email</code>, <code>studentId</code>).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Updated Instant Scan & FCFS Diagram -->
+    <section id="flow" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">1. End-to-End Mechanics</div>
+          <h2>One-Tap Instant Scan → Profile Auto-Fetch → FCFS Atomic Mark</h2>
+        </div>
+        <span class="badge badge-info">Collections: attendance_sessions + attendance_records</span>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 1060 215" width="100%" role="img" aria-label="Updated instant rolling QR attendance flow" style="display:block; background:var(--inset); border:1px solid var(--border); border-radius:10px;">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+            </marker>
+          </defs>
+
+          <g id="node-admin">
+            <title>Admin Attendance Studio: configures Class, Subject, Date, Rolling Interval (5/10/15/20s), and Max Capacity (e.g. 180)</title>
+            <rect x="18" y="28" width="225" height="158" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="34" y="54" fill="var(--accent)" font-family="var(--font-mono)" font-size="11" font-weight="600">1. ADMIN CONFIG</text>
+            <text x="34" y="78" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Open Rolling QR</text>
+            <text x="34" y="102" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Batch / Class, Subject, Date</text>
+            <text x="34" y="122" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Refresh: 5s / 10s / 15s / 20s</text>
+            <text x="34" y="142" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Max Capacity: e.g. 180</text>
+            <text x="34" y="166" fill="var(--info)" font-family="var(--font-mono)" font-size="10.5">→ attendance_sessions</text>
+          </g>
+
+          <line x1="243" y1="107" x2="285" y2="107" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-qr">
+            <title>Live Rolling QR: rotates signed token every 5–20s, offers Show Full Page projector view with live 42 / 180 counter</title>
+            <rect x="291" y="28" width="215" height="158" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="307" y="54" fill="var(--med)" font-family="var(--font-mono)" font-size="11" font-weight="600">2. LIVE QR (5–20s)</text>
+            <text x="307" y="78" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Project &amp; Fullscreen</text>
+            <text x="307" y="102" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• HMAC token rotates 5–20s</text>
+            <text x="307" y="122" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Full Page classroom mode</text>
+            <text x="307" y="142" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Live meter: 42 / 180</text>
+            <text x="307" y="166" fill="var(--med)" font-family="var(--font-mono)" font-size="10.5">Auto-closes at 180/180</text>
+          </g>
+
+          <line x1="506" y1="107" x2="548" y2="107" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-scan">
+            <title>Student Scan Button near Profile: opens camera directly; on QR decode immediately posts to backend with zero form or submit click</title>
+            <rect x="554" y="28" width="220" height="158" rx="12" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="570" y="54" fill="var(--info)" font-family="var(--font-mono)" font-size="11" font-weight="600">3. STUDENT SCAN</text>
+            <text x="570" y="78" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Auto-Submit on Decode</text>
+            <text x="570" y="102" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Button near Profile icon</text>
+            <text x="570" y="122" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Camera decodes QR frame</text>
+            <text x="570" y="142" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">• Immediately calls API</text>
+            <text x="570" y="166" fill="var(--accent)" font-family="var(--font-mono)" font-size="10.5">No form · No submit click</text>
+          </g>
+
+          <line x1="774" y1="107" x2="816" y2="107" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)" />
+
+          <g id="node-backend">
+            <title>Backend Atomic Verification: checks HMAC/epoch, fetches student name/email/studentId from users collection, enforces FCFS cap and duplicate index</title>
+            <rect x="822" y="28" width="220" height="158" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="838" y="54" fill="var(--easy)" font-family="var(--font-mono)" font-size="11" font-weight="600">4. VERIFY &amp; STORE</text>
+            <text x="838" y="78" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Profile + FCFS Guard</text>
+            <text x="838" y="102" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">1. Verify HMAC &amp; 5–20s TTL</text>
+            <text x="838" y="122" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">2. Fetch name, email, collegeId</text>
+            <text x="838" y="142" fill="var(--muted)" font-family="var(--font-sans)" font-size="11.5">3. Atomic markedCount &lt; 180</text>
+            <text x="838" y="166" fill="var(--easy)" font-family="var(--font-mono)" font-size="10.5">→ attendance_records</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 2: Final Admin UI Preview -->
+    <section id="admin-ui" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">2. Final Admin UI (Inside AdminShell)</div>
+          <h2>Admin Attendance Studio &amp; Dashboard</h2>
+        </div>
+        <div class="tab-bar" role="tablist" aria-label="Admin tabs">
+          <button type="button" class="tab-btn" role="tab" aria-selected="true" data-admin-tab="studio">Tab 1: QR Session Studio</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-admin-tab="fullscreen">Fullscreen QR Projector</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-admin-tab="dashboard">Tab 2: Attendance Dashboard</button>
+        </div>
+      </div>
+
+      <!-- Admin Tab 1: QR Studio -->
+      <div id="adminPanelStudio" class="mockup-frame">
+        <div class="mockup-chrome">
+          <span class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+          <span>ZAP Admin · Author Studio · Attendance</span>
+          <span class="badge badge-accent">Tab 1: QR Session Studio</span>
+        </div>
+        <div class="admin-shell-grid">
+          <aside class="sidebar-mock">
+            <div style="font-size:10px; font-family:var(--font-mono); color:var(--subtle); padding:4px 8px;">AUTHOR STUDIO</div>
+            <div class="sidebar-item">Coding Questions</div>
+            <div class="sidebar-item">MCQs</div>
+            <div class="sidebar-item">Contests</div>
+            <div class="sidebar-item active">Attendance <span class="badge badge-accent" style="padding:1px 5px; font-size:9px;">NEW</span></div>
+          </aside>
+
+          <div style="padding:18px;" class="grid-2">
+            <!-- Session Setup Card (No student form builder!) -->
+            <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <h3>Start Attendance Session</h3>
+                <span class="badge">Auto-pulls Student Profile</span>
+              </div>
+
+              <div class="grid-2" style="gap:10px;">
+                <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--muted);">
+                  Batch / Class *
+                  <select class="zap-select">
+                    <option>CSE-A (2026)</option>
+                    <option>CSE-B (2026)</option>
+                    <option>IT-A (2027)</option>
+                  </select>
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--muted);">
+                  Subject *
+                  <input class="zap-input" value="Data Structures & Algorithms" />
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--muted);">
+                  Session Date *
+                  <input class="zap-input" type="date" value="2026-12-08" />
+                </label>
+                <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--muted);">
+                  Max Students (FCFS Cap) *
+                  <input class="zap-input mono" type="number" min="1" value="180" />
+                </label>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="font-size:11.5px; color:var(--muted);">Rolling Refresh Interval (4 options only)</span>
+                  <span class="badge badge-info">5s – 20s</span>
+                </div>
+                <div class="seg-group" id="refreshPicker">
+                  <button type="button" class="seg-option" data-sec="5">5s</button>
+                  <button type="button" class="seg-option active" data-sec="10">10s</button>
+                  <button type="button" class="seg-option" data-sec="15">15s</button>
+                  <button type="button" class="seg-option" data-sec="20">20s</button>
+                </div>
+              </div>
+
+              <div class="card-inset" style="font-size:12px; color:var(--muted);">
+                On scan, ZAP automatically records <strong style="color:var(--ink);">Name</strong>, <strong style="color:var(--ink);">Email ID</strong>, and <strong style="color:var(--ink);">College ID (<code>studentId</code>)</strong> from the student's signed-in account — first <strong style="color:var(--accent);">180</strong> valid scans only.
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="button" class="zap-btn zap-btn-primary">Open Rolling QR</button>
+              </div>
+            </div>
+
+            <!-- Live Rolling QR Display Card -->
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div>
+                  <h3>CSE-A (2026) · DSA</h3>
+                  <div class="mono" style="font-size:11px; color:var(--muted);">2026-12-08 · Refresh: <span id="activeRefreshLabel">10s</span> · Epoch #27</div>
+                </div>
+                <button type="button" class="zap-btn zap-btn-soft" id="jumpFullscreenBtn">⛶ Show Full Page</button>
+              </div>
+
+              <div class="card-inset" style="text-align:center; padding:18px;">
+                <div class="qr-box" aria-label="Live Rolling QR Code">
+                  <svg viewBox="0 0 100 100" width="132" height="132" shape-rendering="crispEdges">
+                    <rect width="100" height="100" fill="#fff"/>
+                    <path fill="#141416" d="M6,6 h26 v26 h-26 z M11,11 v16 h16 v-16 z M15,15 h8 v8 h-8 z M68,6 h26 v26 h-26 z M73,11 v16 h16 v-16 z M77,15 h8 v8 h-8 z M6,68 h26 v26 h-26 z M11,73 v16 h16 v-16 z M15,77 h8 v8 h-8 z M38,8 h6 v6 h-6 z M48,8 h8 v6 h-8 z M38,20 h10 v6 h-10 z M54,20 h6 v10 h-6 z M8,40 h8 v8 h-8 z M22,38 h10 v6 h-10 z M38,38 h22 v22 h-22 z M44,44 v10 h10 v-10 z M66,40 h8 v10 h-8 z M80,38 h14 v6 h-14 z M72,54 h12 v8 h-12 z M38,66 h8 v12 h-8 z M52,68 h10 v8 h-10 z M68,68 h10 v10 h-10 z M84,68 h10 v14 h-10 z M44,84 h16 v10 h-16 z M68,84 h10 v10 h-10 z M84,88 h10 v6 h-10 z"/>
+                  </svg>
+                </div>
+                <div style="margin-top:12px; display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
+                  <span class="badge badge-warn">Next QR in <span id="countdownPreview">07s</span></span>
+                  <span class="badge badge-accent">42 / 180 Marked (FCFS)</span>
+                </div>
+                <div style="margin-top:10px; height:6px; border-radius:99px; background:var(--surface); overflow:hidden;">
+                  <div style="width:23%; height:100%; background:var(--accent);"></div>
+                </div>
+              </div>
+
+              <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--muted); border-top:1px solid var(--border-muted); padding-top:10px;">
+                <span>Latest: <strong style="color:var(--ink);">Aarav S. (22CS014)</strong> · just now</span>
+                <button type="button" class="zap-btn" style="height:28px; font-size:11px;">End Session</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Fullscreen QR Projector Mockup -->
+      <div id="adminPanelFullscreen" class="mockup-frame" style="display:none;">
+        <div class="mockup-chrome">
+          <span class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+          <span>Fullscreen Classroom Projector View</span>
+          <button type="button" class="zap-btn" style="height:24px; font-size:11px;" id="exitFullscreenBtn">✕ Exit Full Page</button>
+        </div>
+        <div style="padding:28px 20px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:16px; background:var(--inset);">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px;">
+            <span class="badge badge-accent" style="font-size:12px; padding:4px 10px;">LIVE ATTENDANCE</span>
+            <span class="badge" style="font-size:12px; padding:4px 10px;">CSE-A (2026) · DSA · 2026-12-08</span>
+          </div>
+          <div style="width:220px; height:220px; padding:14px; border-radius:18px; background:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 14px 36px rgba(0,0,0,0.3);">
+            <svg viewBox="0 0 100 100" width="192" height="192" shape-rendering="crispEdges">
+              <rect width="100" height="100" fill="#fff"/>
+              <path fill="#141416" d="M6,6 h26 v26 h-26 z M11,11 v16 h16 v-16 z M15,15 h8 v8 h-8 z M68,6 h26 v26 h-26 z M73,11 v16 h16 v-16 z M77,15 h8 v8 h-8 z M6,68 h26 v26 h-26 z M11,73 v16 h16 v-16 z M15,77 h8 v8 h-8 z M38,8 h6 v6 h-6 z M48,8 h8 v6 h-8 z M38,20 h10 v6 h-10 z M54,20 h6 v10 h-6 z M8,40 h8 v8 h-8 z M22,38 h10 v6 h-10 z M38,38 h22 v22 h-22 z M44,44 v10 h10 v-10 z M66,40 h8 v10 h-8 z M80,38 h14 v6 h-14 z M72,54 h12 v8 h-12 z M38,66 h8 v12 h-8 z M52,68 h10 v8 h-10 z M68,68 h10 v10 h-10 z M84,68 h10 v14 h-10 z M44,84 h16 v10 h-16 z M68,84 h10 v10 h-10 z M84,88 h10 v6 h-10 z"/>
+            </svg>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:14px;">
+            <div class="card" style="padding:10px 18px;">
+              <div style="font-size:11px; color:var(--muted);">QR Rotates Every 10s</div>
+              <div class="mono" style="font-size:20px; font-weight:700; color:var(--med);">07s remaining</div>
+            </div>
+            <div class="card" style="padding:10px 18px;">
+              <div style="font-size:11px; color:var(--muted);">First-Come, First-Served</div>
+              <div class="mono" style="font-size:20px; font-weight:700; color:var(--accent);">42 / 180 Present</div>
+            </div>
+          </div>
+          <p style="margin:0; font-size:12px; color:var(--muted);">Students: Tap <strong>Scan QR</strong> near your profile icon in ZAP to mark attendance instantly.</p>
+        </div>
+      </div>
+
+      <!-- Admin Tab 2: Dashboard + Interactive Filter Preview -->
+      <div id="adminPanelDashboard" class="mockup-frame" style="display:none;">
+        <div class="mockup-chrome">
+          <span class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+          <span>ZAP Admin · Attendance Dashboard &amp; Reports</span>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-size:11px; color:var(--muted);">Compare Filter Design:</span>
+            <button type="button" class="chip active" data-admin-filter-preview="A">Option A (Toolbar)</button>
+            <button type="button" class="chip" data-admin-filter-preview="B">Option B (Facet Rail)</button>
+            <button type="button" class="chip" data-admin-filter-preview="C">Option C (Session Scope)</button>
+          </div>
+        </div>
+        <div style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div class="chip-strip">
+              <span class="chip active">Real-time Records (184)</span>
+              <span class="chip">Student-wise Report (180)</span>
+              <span class="chip">Session History (12)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="badge badge-accent">42 / 180 Live</span>
+              <button type="button" class="zap-btn">Export CSV</button>
+            </div>
+          </div>
+
+          <!-- Admin Filter Option A -->
+          <div id="adminFilterPreviewA" class="card" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+              <input class="zap-input" style="flex:1 1 220px;" placeholder="Search name, email ID, or college ID..." />
+              <select class="zap-select"><option>All Batches</option><option>CSE-A (2026)</option><option>CSE-B (2026)</option></select>
+              <select class="zap-select"><option>All Subjects</option><option>DSA</option><option>DBMS</option></select>
+              <div class="tab-bar" style="padding:3px;">
+                <button type="button" class="tab-btn" aria-selected="true" style="padding:4px 9px; font-size:11px;">Today</button>
+                <button type="button" class="tab-btn" aria-selected="false" style="padding:4px 9px; font-size:11px;">7d</button>
+                <button type="button" class="tab-btn" aria-selected="false" style="padding:4px 9px; font-size:11px;">30d</button>
+                <button type="button" class="tab-btn" aria-selected="false" style="padding:4px 9px; font-size:11px;">Date</button>
+              </div>
+              <select class="zap-select"><option>Status: All</option><option>Present</option><option>Rejected (Expired/Full)</option></select>
+              <button type="button" class="zap-btn" style="font-size:11px;">Reset</button>
+            </div>
+          </div>
+
+          <!-- Admin Filter Option B -->
+          <div id="adminFilterPreviewB" style="display:none; gap:12px;" class="grid-2">
+            <div class="card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size:12px;">Facet Filters</strong>
+                <span class="badge">3 active</span>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <input type="date" class="zap-input" value="2026-12-01" style="flex:1;" />
+                <input type="date" class="zap-input" value="2026-12-08" style="flex:1;" />
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:11.5px;">
+                <label class="chip active"><input type="checkbox" checked style="margin-right:4px;" />CSE-A</label>
+                <label class="chip"><input type="checkbox" style="margin-right:4px;" />CSE-B</label>
+                <label class="chip active"><input type="checkbox" checked style="margin-right:4px;" />DSA</label>
+                <label class="chip"><input type="checkbox" style="margin-right:4px;" />DBMS</label>
+              </div>
+            </div>
+            <div class="card-inset" style="display:flex; flex-direction:column; gap:8px;">
+              <div style="font-size:11.5px; color:var(--muted);">Active Chips &amp; Quick Search:</div>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <span class="badge badge-accent">Batch: CSE-A ×</span>
+                <span class="badge badge-accent">Subject: DSA ×</span>
+                <span class="badge badge-info">Dec 01 – Dec 08 ×</span>
+              </div>
+              <input class="zap-input" placeholder="Search student name, email, or college ID..." />
+            </div>
+          </div>
+
+          <!-- Admin Filter Option C -->
+          <div id="adminFilterPreviewC" class="card" style="display:none; padding:12px; flex-direction:column; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-bottom:8px; border-bottom:1px solid var(--border-muted);">
+              <select class="zap-select" style="min-width:260px;">
+                <option>Session: CSE-A · DSA · 2026-12-08 (42/180)</option>
+                <option>All Sessions (History)</option>
+              </select>
+              <div class="tab-bar" style="padding:3px;">
+                <button type="button" class="tab-btn" aria-selected="true" style="padding:4px 9px; font-size:11px;">Present (42)</button>
+                <button type="button" class="tab-btn" aria-selected="false" style="padding:4px 9px; font-size:11px;">Rejected / Full (3)</button>
+                <button type="button" class="tab-btn" aria-selected="false" style="padding:4px 9px; font-size:11px;">Below 75%</button>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <input class="zap-input" style="flex:1 1 220px;" placeholder="Filter student name, email, or college ID..." />
+              <select class="zap-select"><option>Sort: Latest Check-in</option><option>FCFS Order (#1 → #180)</option></select>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>FCFS #</th>
+                  <th>Student Name</th>
+                  <th>Email ID</th>
+                  <th>College ID</th>
+                  <th>Batch · Subject</th>
+                  <th>Timestamp</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">#42</td>
+                  <td>Aarav Sharma</td>
+                  <td class="mono">aarav.s@college.edu</td>
+                  <td class="mono">22CS014</td>
+                  <td>CSE-A · DSA</td>
+                  <td class="mono">10:14:09</td>
+                  <td><span class="badge badge-accent">Present</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">#41</td>
+                  <td>Diya Nair</td>
+                  <td class="mono">diya.n@college.edu</td>
+                  <td class="mono">22CS029</td>
+                  <td>CSE-A · DSA</td>
+                  <td class="mono">10:14:02</td>
+                  <td><span class="badge badge-accent">Present</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">—</td>
+                  <td>Rohan Kulkarni</td>
+                  <td class="mono">rohan.k@college.edu</td>
+                  <td class="mono">22CS041</td>
+                  <td>CSE-A · DSA</td>
+                  <td class="mono">10:13:48</td>
+                  <td><span class="badge badge-err">Expired QR (-24s)</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Final Student UI Preview -->
+    <section id="student-ui" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">3. Final Student UI (Zero Form · Auto-Mark on Scan)</div>
+          <h2>Top Nav Button Near Profile + Mobile Camera &amp; Attendance History</h2>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span style="font-size:11.5px; color:var(--muted);">Compare History Filter:</span>
+          <button type="button" class="chip active" data-student-filter-preview="A">Option A (Subject Chips)</button>
+          <button type="button" class="chip" data-student-filter-preview="B">Option B (Summary + Selects)</button>
+          <button type="button" class="chip" data-student-filter-preview="C">Option C (7-Day Strip)</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Left: TopNav placement + Mobile 2-Tab App -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <h3>1. Button Near Profile Icon (<code>AppTopNav.tsx</code>)</h3>
+            <p style="margin:0; font-size:12.5px; color:var(--muted);">
+              Placed right beside the Profile pill on desktop and pinned next to the menu icon on mobile headers. Clicking opens the <strong>Scan &amp; History</strong> modal/sheet.
+            </p>
+            <div class="card-inset" style="padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <span class="brand-mark" style="width:24px; height:24px; font-size:12px;">Z</span>
+                <span style="font-size:12px; font-weight:600;">Basic Concepts</span>
+                <span style="font-size:12px; color:var(--muted);">Compiler</span>
+                <span style="font-size:12px; color:var(--muted);">Contests</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button type="button" class="zap-btn zap-btn-soft" style="height:30px; font-size:11.5px; padding:0 10px;">▣ Scan QR</button>
+                <span class="badge" style="height:30px; padding:0 9px; color:var(--ink); background:var(--surface);">A · Aarav ▾</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-frame">
+            <div class="phone-notch"><span class="phone-pill"></span></div>
+            <div style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <strong style="font-size:13px;">Attendance</strong>
+                <div class="tab-bar" style="padding:2px;">
+                  <button type="button" class="tab-btn" aria-selected="true" data-phone-step="scan" style="padding:4px 10px; font-size:11px;">Scan QR</button>
+                  <button type="button" class="tab-btn" aria-selected="false" data-phone-step="marked" style="padding:4px 10px; font-size:11px;">Instant Result</button>
+                  <button type="button" class="tab-btn" aria-selected="false" data-phone-step="history" style="padding:4px 10px; font-size:11px;">History</button>
+                </div>
+              </div>
+
+              <!-- Mobile Tab 1: Camera Scan (Auto-submits immediately) -->
+              <div id="phoneStepScan" style="display:flex; flex-direction:column; gap:10px;">
+                <div style="background:#0d0e11; border:1px solid var(--border-strong); border-radius:14px; padding:18px; text-align:center;">
+                  <div style="width:154px; height:154px; margin:0 auto; border:2px dashed var(--accent); border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:#f4f5f7;">
+                    <span style="font-size:24px;">⌖</span>
+                    <span style="font-size:11px; color:var(--accent); font-weight:600;">Auto-marks on scan</span>
+                    <span style="font-size:10px; color:var(--muted);">No form · No button click</span>
+                  </div>
+                  <div style="margin-top:10px; display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
+                    <span class="badge badge-accent">Rear Camera Ready</span>
+                    <span class="badge">jsQR Fallback</span>
+                  </div>
+                </div>
+                <div class="card-inset" style="padding:10px; font-size:11.5px; color:var(--muted);">
+                  Scanning as: <strong style="color:var(--ink);">Aarav Sharma</strong> · <code>aarav.s@college.edu</code> · <code>22CS014</code>
+                </div>
+              </div>
+
+              <!-- Instant Marked Confirmation (Zero Form) -->
+              <div id="phoneStepMarked" style="display:none; flex-direction:column; gap:10px;">
+                <div class="card-inset" style="text-align:center; padding:18px; border-color:var(--accent-border);">
+                  <div style="width:44px; height:44px; margin:0 auto 8px; border-radius:99px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700;">✓</div>
+                  <strong style="font-size:15px; color:var(--accent);">Attendance Marked Present!</strong>
+                  <p style="margin:6px 0 0; font-size:12px; color:var(--muted);">CSE-A (2026) · DSA · 2026-12-08</p>
+                </div>
+                <div class="card-inset" style="padding:10px; display:flex; flex-direction:column; gap:5px; font-size:12px;">
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">Name</span><strong>Aarav Sharma</strong></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">Email</span><code style="font-size:11px;">aarav.s@college.edu</code></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">College ID</span><code>22CS014</code></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--muted);">FCFS Slot</span><span class="badge badge-accent">#42 of 180</span></div>
+                </div>
+              </div>
+
+              <!-- Mobile Tab 2: Student Attendance History + Filters -->
+              <div id="phoneStepHistory" style="display:none; flex-direction:column; gap:8px;">
+                <div id="studentFilterPreviewA" style="display:flex; flex-direction:column; gap:8px;">
+                  <div class="chip-strip">
+                    <span class="chip active">All (24)</span>
+                    <span class="chip">DSA (10)</span>
+                    <span class="chip">DBMS (8)</span>
+                    <span class="chip">OS (6)</span>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <input class="zap-input" style="flex:1;" placeholder="Search subject or date..." />
+                    <select class="zap-select"><option>Dec 2026</option><option>Nov 2026</option></select>
+                  </div>
+                </div>
+
+                <div id="studentFilterPreviewB" style="display:none; flex-direction:column; gap:8px;">
+                  <div class="card-inset" style="display:flex; justify-content:space-between; align-items:center; padding:10px;">
+                    <div>
+                      <div style="font-size:11px; color:var(--muted);">My Attendance</div>
+                      <strong style="font-size:18px; color:var(--accent);">87.5%</strong>
+                    </div>
+                    <span class="badge badge-accent">21 / 24 Present</span>
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <select class="zap-select"><option>Subject: All</option><option>DSA</option></select>
+                    <select class="zap-select"><option>This Month</option><option>All Time</option></select>
+                  </div>
+                </div>
+
+                <div id="studentFilterPreviewC" style="display:none; flex-direction:column; gap:8px;">
+                  <div style="display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; text-align:center; font-size:10.5px;">
+                    <span class="chip active" style="padding:4px 0;">M 02</span>
+                    <span class="chip" style="padding:4px 0;">T 03</span>
+                    <span class="chip active" style="padding:4px 0;">W 04</span>
+                    <span class="chip" style="padding:4px 0;">T 05</span>
+                    <span class="chip active" style="padding:4px 0;">F 06</span>
+                    <span class="chip" style="padding:4px 0;">S 07</span>
+                    <span class="chip active" style="padding:4px 0;">M 08</span>
+                  </div>
+                  <div class="chip-strip">
+                    <span class="chip active">All</span>
+                    <span class="chip">Present</span>
+                    <span class="chip">Missed</span>
+                  </div>
+                </div>
+
+                <div class="card-inset" style="padding:9px; display:flex; justify-content:space-between; align-items:center;">
+                  <div>
+                    <div style="font-size:12px; font-weight:600;">DSA · CSE-A</div>
+                    <div class="mono" style="font-size:10.5px; color:var(--muted);">Dec 08 · 10:14 AM · #42/180</div>
+                  </div>
+                  <span class="badge badge-accent">Present</span>
+                </div>
+                <div class="card-inset" style="padding:9px; display:flex; justify-content:space-between; align-items:center;">
+                  <div>
+                    <div style="font-size:12px; font-weight:600;">DBMS · CSE-A</div>
+                    <div class="mono" style="font-size:10.5px; color:var(--muted);">Dec 06 · 02:05 PM · #98/180</div>
+                  </div>
+                  <span class="badge badge-accent">Present</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Edge Cases + Profile Auto-fetch details -->
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="card">
+            <h3>Auto-Fetched Profile Fields (Zero Manual Entry)</h3>
+            <p style="margin:4px 0 8px; font-size:12.5px; color:var(--muted);">Verified against <code>ZAP-BE/app/auth/models.py</code> (<code>StudentProfile</code>):</p>
+            <ul class="tight">
+              <li><code>name</code> — Student full name from signup profile</li>
+              <li><code>email</code> — Verified email ID from JWT / <code>users</code> collection</li>
+              <li><code>studentId</code> — College ID entered during account creation</li>
+              <li><code>timestamp</code> + <code>sessionId</code> + <code>subject</code> + <code>batch</code> + <code>fcfsRank</code></li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Instant Scan Edge Cases Handled Gracefully</h3>
+            <ul class="tight">
+              <li><strong>Expired / Screenshot QR:</strong> Instant toast + banner: <em>"QR expired — point camera at the latest code on screen"</em> (auto-resumes scanning without closing camera).</li>
+              <li><strong>Capacity Reached (e.g. 180/180):</strong> Instant banner: <em>"Attendance capacity full (180/180) — first-come, first-served limit reached."</em></li>
+              <li><strong>Duplicate Scan:</strong> Returns existing check-in confirmation: <em>"Already marked present at 10:14:09 (#42/180)."</em></li>
+              <li><strong>Camera Permission Denied:</strong> Shows clear one-tap instructions + HTTPS/browser permission tip so mobile users aren't blocked.</li>
+            </ul>
+          </div>
+
+          <div class="card-inset">
+            <div class="eyebrow">Filter Options Summary</div>
+            <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">
+              Use the chips above both previews (Section 2 &amp; Section 3) to compare Options A, B, and C, then lock in your choice below.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Lock In Filter Choices -->
+    <section id="decisions" class="section">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">4. Finalize Filter Designs &amp; Build</div>
+          <h2>Pick Your Filter Layout to Start Implementation</h2>
+        </div>
+        <span class="badge badge-warn">Queue your choice(s) → click "Send to Agent"</span>
+      </div>
+
+      <div class="grid-2">
+        <form class="decision-form" data-lavish-question="admin-filter-design" id="formAdminFilter">
+          <div>
+            <h3>1. Admin Dashboard Filter Design</h3>
+            <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">Previewed in Section 2 → Tab 2: Attendance Dashboard</p>
+          </div>
+          <div class="choice-grid">
+            <label class="choice-label">
+              <input type="radio" name="adminFilter" value="Option A: Compact ZAP FilterToolbar" checked />
+              <span><strong>Option A</strong><br><span style="font-size:11.5px; color:var(--muted);">Compact Toolbar (Recommended)</span></span>
+            </label>
+            <label class="choice-label">
+              <input type="radio" name="adminFilter" value="Option B: Faceted Rail + Active Chips" />
+              <span><strong>Option B</strong><br><span style="font-size:11.5px; color:var(--muted);">Facet Rail + Chips</span></span>
+            </label>
+            <label class="choice-label">
+              <input type="radio" name="adminFilter" value="Option C: Session-Scoped Bar" />
+              <span><strong>Option C</strong><br><span style="font-size:11.5px; color:var(--muted);">Session Scope + Pills</span></span>
+            </label>
+          </div>
+          <div class="form-footer">
+            <span class="queue-status" data-status-for="admin-filter-design">Not queued yet</span>
+            <button type="submit" class="zap-btn zap-btn-primary">Queue Admin Filter</button>
+          </div>
+        </form>
+
+        <form class="decision-form" data-lavish-question="student-filter-design" id="formStudentFilter">
+          <div>
+            <h3>2. Student History Filter Design</h3>
+            <p style="margin:4px 0 0; font-size:12.5px; color:var(--muted);">Previewed in Section 3 → Phone Preview → History tab</p>
+          </div>
+          <div class="choice-grid">
+            <label class="choice-label">
+              <input type="radio" name="studentFilter" value="Option A: Subject Chips + Month Picker" checked />
+              <span><strong>Option A</strong><br><span style="font-size:11.5px; color:var(--muted);">Subject Chips + Month (Recommended)</span></span>
+            </label>
+            <label class="choice-label">
+              <input type="radio" name="studentFilter" value="Option B: Summary % + Dual Selects" />
+              <span><strong>Option B</strong><br><span style="font-size:11.5px; color:var(--muted);">Summary % + Dual Selects</span></span>
+            </label>
+            <label class="choice-label">
+              <input type="radio" name="studentFilter" value="Option C: 7-Day Strip + Pills" />
+              <span><strong>Option C</strong><br><span style="font-size:11.5px; color:var(--muted);">7-Day Strip + Pills</span></span>
+            </label>
+          </div>
+          <div class="form-footer">
+            <span class="queue-status" data-status-for="student-filter-design">Not queued yet</span>
+            <button type="submit" class="zap-btn zap-btn-primary">Queue Student Filter</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const htmlEl = document.documentElement;
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      htmlEl.classList.toggle("dark");
+      htmlEl.classList.toggle("light");
+    });
+
+    // Admin tabs
+    const adminTabBtns = document.querySelectorAll("[data-admin-tab]");
+    const adminPanels = {
+      studio: document.getElementById("adminPanelStudio"),
+      fullscreen: document.getElementById("adminPanelFullscreen"),
+      dashboard: document.getElementById("adminPanelDashboard"),
+    };
+    function showAdminTab(target) {
+      adminTabBtns.forEach((b) => b.setAttribute("aria-selected", String(b.getAttribute("data-admin-tab") === target)));
+      Object.entries(adminPanels).forEach(([k, el]) => {
+        if (el) el.style.display = k === target ? "block" : "none";
+      });
+    }
+    adminTabBtns.forEach((btn) => btn.addEventListener("click", () => showAdminTab(btn.getAttribute("data-admin-tab"))));
+    document.getElementById("jumpFullscreenBtn")?.addEventListener("click", () => showAdminTab("fullscreen"));
+    document.getElementById("exitFullscreenBtn")?.addEventListener("click", () => showAdminTab("studio"));
+
+    // 5/10/15/20s interactive picker
+    const segBtns = document.querySelectorAll("#refreshPicker .seg-option");
+    segBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        segBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        const sec = btn.getAttribute("data-sec");
+        const lbl = document.getElementById("activeRefreshLabel");
+        const cd = document.getElementById("countdownPreview");
+        if (lbl) lbl.textContent = sec + "s";
+        if (cd) cd.textContent = String(Math.max(1, Number(sec) - 3)).padStart(2, "0") + "s";
+      });
+    });
+
+    // Admin filter preview switcher
+    const adminFilterChips = document.querySelectorAll("[data-admin-filter-preview]");
+    const adminPreviews = {
+      A: document.getElementById("adminFilterPreviewA"),
+      B: document.getElementById("adminFilterPreviewB"),
+      C: document.getElementById("adminFilterPreviewC"),
+    };
+    adminFilterChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const key = chip.getAttribute("data-admin-filter-preview");
+        adminFilterChips.forEach((c) => c.classList.toggle("active", c === chip));
+        Object.entries(adminPreviews).forEach(([k, el]) => {
+          if (!el) return;
+          el.style.display = k === key ? (k === "B" ? "grid" : "flex") : "none";
+        });
+      });
+    });
+
+    // Phone step switcher
+    const phoneStepBtns = document.querySelectorAll("[data-phone-step]");
+    const phoneSteps = {
+      scan: document.getElementById("phoneStepScan"),
+      marked: document.getElementById("phoneStepMarked"),
+      history: document.getElementById("phoneStepHistory"),
+    };
+    phoneStepBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const step = btn.getAttribute("data-phone-step");
+        phoneStepBtns.forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        Object.entries(phoneSteps).forEach(([k, el]) => {
+          if (el) el.style.display = k === step ? "flex" : "none";
+        });
+      });
+    });
+
+    // Student filter preview switcher
+    const studentFilterChips = document.querySelectorAll("[data-student-filter-preview]");
+    const studentPreviews = {
+      A: document.getElementById("studentFilterPreviewA"),
+      B: document.getElementById("studentFilterPreviewB"),
+      C: document.getElementById("studentFilterPreviewC"),
+    };
+    studentFilterChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const key = chip.getAttribute("data-student-filter-preview");
+        studentFilterChips.forEach((c) => c.classList.toggle("active", c === chip));
+        document.querySelector('[data-phone-step="history"]')?.click();
+        Object.entries(studentPreviews).forEach(([k, el]) => {
+          if (el) el.style.display = k === key ? "flex" : "none";
+        });
+      });
+    });
+
+    // Lavish Input Playbook queue handlers
+    function queueChoice(questionId, promptText, summaryText, formEl, dataObj) {
+      const statusEl = formEl.querySelector(`[data-status-for="${questionId}"]`);
+      if (window.lavish && typeof window.lavish.queuePrompt === "function") {
+        window.lavish.queuePrompt(promptText, {
+          tag: "decision",
+          text: summaryText,
+          queueKey: questionId,
+          element: formEl,
+          data: dataObj,
+        });
+      }
+      if (statusEl) {
+        statusEl.textContent = "Queued: " + summaryText;
+        statusEl.classList.add("queued");
+      }
+    }
+
+    document.getElementById("formAdminFilter").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const choice = new FormData(e.currentTarget).get("adminFilter");
+      queueChoice("admin-filter-design", `Use ${choice} for the Admin Attendance Dashboard filter design, and start full implementation.`, String(choice), e.currentTarget, { question: "admin-filter-design", choice });
+    });
+
+    document.getElementById("formStudentFilter").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const choice = new FormData(e.currentTarget).get("studentFilter");
+      queueChoice("student-filter-design", `Use ${choice} for the Student Attendance History filter design, and start full implementation.`, String(choice), e.currentTarget, { question: "student-filter-design", choice });
+    });
+  </script>
+</body>
+</html>

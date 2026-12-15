@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # Two-step attendance face recognition feature flag (toggleable on/off)
     ENABLE_FACE_AUTH: bool = True
 
+    # Isolated Live Quiz feature flag (toggleable on/off without affecting other modules)
+    ENABLE_LIVE_QUIZ: bool = True
+
     model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
     def get_environment_config(self, env: str) -> EnvironmentConfig:

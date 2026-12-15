@@ -9,6 +9,8 @@ import { StudentAuthView } from "@/features/auth/StudentAuthView";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { ProblemCatalog } from "@/features/catalog/ProblemCatalog";
+import { LiveQuizArena } from "@/components/quiz/LiveQuizArena";
+import { LiveQuizCatalog } from "@/components/quiz/LiveQuizCatalog";
 import { VanillaCompiler } from "@/features/compiler/VanillaCompiler";
 import { ContestArena } from "@/features/contest/ContestArena";
 import type { QuestionData } from "@/features/workspace/QuestionPane";
@@ -19,7 +21,9 @@ import { activityApi } from "@/services/activityApi";
 import { contestApi } from "@/services/contestApi";
 import { ENVIRONMENT_CHANGE_EVENT } from "@/services/environment";
 import { questionsApi } from "@/services/questionsApi";
+import { quizApi } from "@/services/quizApi";
 import type { Contest, ContestStartResponse, ContestSummary } from "@/types/contest";
+import type { LiveQuizStudentStateResponse, LiveQuizSummary } from "@/types/quiz";
 import type { Question, QuestionSummary } from "@/types/question";
 
 const toQuestionData = (q: Question): QuestionData => ({
@@ -81,6 +85,12 @@ export default function Home() {
   const [deepLinkedContest, setDeepLinkedContest] = useState<ContestSummary | null>(null);
   const [activeContestSession, setActiveContestSession] = useState<ContestStartResponse | null>(null);
 
+  const [quizzes, setQuizzes] = useState<LiveQuizSummary[]>([]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+  const [quizzesError, setQuizzesError] = useState<string | null>(null);
+  const [joiningQuizId, setJoiningQuizId] = useState<string | null>(null);
+  const [activeQuizState, setActiveQuizState] = useState<LiveQuizStudentStateResponse | null>(null);
+
   const inFlightProblemRef = useRef<string | null>(null);
 
   const openQuestion = useCallback(async (idOrSlug: string, pushUrl = true) => {
@@ -112,6 +122,20 @@ export default function Home() {
       setAttemptedIds(summary?.attemptedQuestionIds ?? []);
     } catch { setSolvedIds([]); setAttemptedIds([]); }
   }, [student]);
+
+  const loadQuizzes = useCallback(async () => {
+    if (!isTabEnabled("quiz")) return;
+    setLoadingQuizzes(true);
+    setQuizzesError(null);
+    try {
+      const list = await quizApi.listStudentQuizzes();
+      setQuizzes(list);
+    } catch (err: unknown) {
+      setQuizzesError(err instanceof Error ? err.message : "Failed to load live quizzes.");
+    } finally {
+      setLoadingQuizzes(false);
+    }
+  }, []);
 
   const loadQuestions = useCallback(async () => {
     setLoadingQuestions(true);
@@ -197,7 +221,7 @@ export default function Home() {
   }, [loadContests]);
 
   useEffect(() => {
-    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setSolvedIds([]); setAttemptedIds([]); return; }
+    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); setSolvedIds([]); setAttemptedIds([]); return; }
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const problemParam = params.get("problem") || params.get("id");
@@ -209,20 +233,22 @@ export default function Home() {
     void loadQuestions();
     void loadUserActivity();
     void loadContests();
-    const onEnvChange = () => { void loadQuestions(); void loadContests(); };
+    void loadQuizzes();
+    const onEnvChange = () => { void loadQuestions(); void loadContests(); void loadQuizzes(); };
     window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
-  }, [student, openQuestion, loadQuestions, loadUserActivity, loadContests]);
+  }, [student, openQuestion, loadQuestions, loadUserActivity, loadContests, loadQuizzes]);
 
   const handleTabChange = useCallback((newTab: NavigationTopic) => {
     if (!isTabEnabled(newTab)) return;
     setActiveTab(newTab); setSelectedQuestion(null); setDeepLinkedContest(null);
     if (newTab === "contest") void loadContests();
+    if (newTab === "quiz") void loadQuizzes();
     updateBrowserUrl((u) => { u.searchParams.set("tab", newTab); u.searchParams.delete("problem"); u.searchParams.delete("id"); u.searchParams.delete("contest"); });
-  }, [loadContests]);
+  }, [loadContests, loadQuizzes]);
 
   const handleBrandClick = useCallback(() => {
-    setSelectedQuestion(null); setActiveContestSession(null); setDeepLinkedContest(null); setActiveTab(DEFAULT_TAB);
+    setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); setDeepLinkedContest(null); setActiveTab(DEFAULT_TAB);
     updateBrowserUrl((u) => { u.searchParams.delete("tab"); u.searchParams.delete("problem"); u.searchParams.delete("id"); u.searchParams.delete("contest"); });
   }, []);
 
@@ -242,6 +268,25 @@ export default function Home() {
     } catch (err: unknown) {
       toast.error("Failed to enter contest", err instanceof Error ? err.message : "Could not initialize contest session.");
     } finally { setEnteringContestId(null); }
+  }, [student, toast]);
+
+  const handleJoinQuiz = useCallback(async (quiz: LiveQuizSummary) => {
+    if (!student) return;
+    setJoiningQuizId(quiz.id);
+    try {
+      const sid = student.id || student._id || student.studentId || student.email;
+      const joined = await quizApi.joinQuiz(quiz.id, {
+        studentId: sid,
+        studentEmail: student.email,
+        studentName: student.name,
+        collegeName: student.collegeName,
+      });
+      setActiveQuizState(joined);
+    } catch (err: unknown) {
+      toast.error("Failed to join quiz", err instanceof Error ? err.message : "Could not enter live quiz.");
+    } finally {
+      setJoiningQuizId(null);
+    }
   }, [student, toast]);
 
   const topicQuestions = useMemo(() => {
@@ -265,6 +310,16 @@ export default function Home() {
       />
     );
   }
+  if (activeQuizState && isTabEnabled("quiz")) {
+    return (
+      <LiveQuizArena
+        quizId={activeQuizState.quizId}
+        studentId={student.id || student._id || student.studentId || student.email}
+        initialState={activeQuizState}
+        onExit={() => { setActiveQuizState(null); void loadQuizzes(); }}
+      />
+    );
+  }
 
   return (
     <div className={cn("bg-[var(--bg)] text-[var(--ink)] flex flex-col", activeTab === "compiler" ? "h-screen overflow-hidden" : "min-h-screen")}>
@@ -285,6 +340,16 @@ export default function Home() {
             entering={Boolean(deepLinkedContest) && (enteringContestId === deepLinkedContest?.id || enteringContestId === deepLinkedContest?.slug)}
           />
         </>
+      )}
+      {activeTab === "quiz" && isTabEnabled("quiz") && (
+        <LiveQuizCatalog
+          quizzes={quizzes}
+          loading={loadingQuizzes}
+          error={quizzesError}
+          joiningQuizId={joiningQuizId}
+          onRefresh={() => void loadQuizzes()}
+          onJoinQuiz={(q) => void handleJoinQuiz(q)}
+        />
       )}
     </div>
   );

@@ -17,7 +17,7 @@
  * - Basic Concepts, Compiler, and Contests tabs are ENABLED (enabled: true)
  */
 
-export type NavigationTopic = "dsa" | "basic" | "compiler" | "contest";
+export type NavigationTopic = "dsa" | "basic" | "compiler" | "contest" | "quiz";
 
 export interface TabConfig {
   id: NavigationTopic;
@@ -64,6 +64,13 @@ export const TAB_CONFIG: Record<NavigationTopic, TabConfig> = {
     enabled: getEnvOverride("NEXT_PUBLIC_ENABLE_TAB_CONTEST", true),
     description: "Timed technical assessments and competitions",
   },
+  // Live Quiz tab: enabled (isolated feature flag)
+  quiz: {
+    id: "quiz",
+    label: "Live Quiz",
+    enabled: getEnvOverride("NEXT_PUBLIC_ENABLE_TAB_QUIZ", true),
+    description: "Real-time admin-controlled interactive quiz arena",
+  },
 };
 
 /**
@@ -77,7 +84,7 @@ export function isTabEnabled(tab: NavigationTopic): boolean {
  * List of currently enabled tab keys in display order.
  */
 export const ENABLED_TABS: NavigationTopic[] = (
-  ["dsa", "basic", "compiler", "contest"] as NavigationTopic[]
+  ["dsa", "basic", "compiler", "contest", "quiz"] as NavigationTopic[]
 ).filter((tab) => isTabEnabled(tab));
 
 /**
