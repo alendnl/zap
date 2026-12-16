@@ -175,9 +175,10 @@ export const FinalQuizLeaderboard: React.FC<FinalQuizLeaderboardProps> = ({
   const second = top3[1];
   const third = top3[2];
 
+  // On mobile (< sm), render #1 first, #2 second, #3 third; on sm+ render classic podium (#2, #1, #3)
   const podiumOrder = [
-    second ? { entry: second, place: 2 as const } : null,
     first ? { entry: first, place: 1 as const } : null,
+    second ? { entry: second, place: 2 as const } : null,
     third ? { entry: third, place: 3 as const } : null,
   ].filter(Boolean) as Array<{ entry: LeaderboardEntry; place: 1 | 2 | 3 }>;
 

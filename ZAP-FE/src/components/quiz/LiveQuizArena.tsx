@@ -7,7 +7,6 @@ import {
   Clock,
   Flame,
   Lock,
-  Radio,
   Trophy,
   Users,
   XCircle,
@@ -47,6 +46,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
   const [submittingIndex, setSubmittingIndex] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [remainingMs, setRemainingMs] = useState<number>(0);
+  const [practiceKey, setPracticeKey] = useState<number | null>(null);
 
   const serverOffsetRef = useRef<number>(
     new Date(initialState.serverNow).getTime() - Date.now()
@@ -158,8 +158,17 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
     [quizId, remainingMs, state.activeQuestion, state.myAnswer, state.status, studentId, submittingIndex, syncServerOffset]
   );
 
-  // Keyboard shortcuts (1-4 or A-D) for instant lock-on-click
+  // Keyboard shortcuts (1-4 or A-D) for instant lock-on-click (and lobby practice)
   useEffect(() => {
+    if (state.status === "WAITING") {
+      const onLobbyKey = (e: KeyboardEvent) => {
+        const key = e.key.toUpperCase();
+        const idxMap: Record<string, number> = { "1": 0, A: 0, "2": 1, B: 1, "3": 2, C: 2, "4": 3, D: 3 };
+        if (key in idxMap) setPracticeKey(idxMap[key]);
+      };
+      window.addEventListener("keydown", onLobbyKey);
+      return () => window.removeEventListener("keydown", onLobbyKey);
+    }
     if (state.status !== "QUESTION_ACTIVE" || !state.activeQuestion || state.myAnswer) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toUpperCase();
@@ -227,51 +236,95 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {/* 1. WAITING ROOM */}
         {state.status === "WAITING" && (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 sm:p-10 text-center max-w-2xl mx-auto mt-4 space-y-6 shadow-xl">
-            <div className="relative w-16 h-16 mx-auto">
-              <span className="absolute inset-0 rounded-2xl bg-[var(--accent)]/20 animate-ping" />
-              <div className="relative w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/40 flex items-center justify-center">
-                <Radio className="w-8 h-8 text-[var(--accent)]" />
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-8 lg:p-10 max-w-3xl mx-auto mt-2 sm:mt-4 space-y-6 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border-muted)]">
+              <div className="flex items-center gap-4 min-w-0">
+                {/* Custom SVG Live Signal Ring (replaces generic icon) */}
+                <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+                  <svg className="w-12 h-12" viewBox="0 0 48 48" fill="none">
+                    <circle cx="24" cy="24" r="21" stroke="var(--accent)" strokeOpacity="0.2" strokeWidth="1.5" strokeDasharray="4 4" />
+                    <circle cx="24" cy="24" r="14" stroke="var(--accent)" strokeOpacity="0.45" strokeWidth="1.5" />
+                    <circle cx="24" cy="24" r="5" fill="var(--accent)" />
+                  </svg>
+                  <span className="absolute inset-0 rounded-full border border-[var(--accent)]/40 animate-ping" />
+                </div>
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
+                    Lobby Open · Synced
+                  </div>
+                  <h2 className="text-lg sm:text-2xl font-bold text-[var(--ink)] truncate">
+                    Waiting for Host to Start
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Joined</p>
+                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.participantCount}</p>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Questions</p>
+                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.questionCount}</p>
+                </div>
               </div>
             </div>
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-[var(--ink)]">You&apos;re in the Waiting Room</h2>
-              <p className="text-sm text-[var(--muted)] max-w-md mx-auto">
-                Stay on this page. As soon as the admin starts the assessment, Question 1 will
-                appear automatically.
-              </p>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
                 <p className="text-xs font-bold text-[var(--accent)] flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5" /> 10 pts Max / Q
+                  <Zap className="w-3.5 h-3.5 shrink-0" /> 10 pts Max / Q
                 </p>
                 <p className="text-[11px] text-[var(--muted)] mt-1">
-                  5 base + up to 5 speed bonus for fast correct answers.
+                  5.0 base + up to 5.0 speed bonus for fast correct answers.
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
                 <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5" /> Instant Lock
+                  <Lock className="w-3.5 h-3.5 shrink-0" /> Instant Lock
                 </p>
                 <p className="text-[11px] text-[var(--muted)] mt-1">
-                  Tap an option (or keys 1–4) to lock immediately — no submit button.
+                  Tap an option or press 1–4 to lock immediately — no submit button.
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
                 <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5" /> Live Top 10
+                  <Trophy className="w-3.5 h-3.5 shrink-0" /> Live Top 10
                 </p>
                 <p className="text-[11px] text-[var(--muted)] mt-1">
-                  Top 10 leaderboard updates after every single question!
+                  Top 10 standings appear after every question.
                 </p>
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-medium text-[var(--ink)]">
-              <Users className="w-4 h-4 text-[var(--accent)]" />
-              <span>{state.participantCount} participants waiting</span>
+            {/* Interactive Keybind / Tap Warmup Pad */}
+            <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface)]/70 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[var(--ink)]">
+                  Speed Warm-Up: Test your tap or keys <kbd className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border)] text-[10px]">1–4</kbd>
+                </p>
+                <span className="text-[11px] text-[var(--muted)]">
+                  {practiceKey !== null ? `Key ${OPTION_LABELS[practiceKey]} responsive ✓` : "Ready when you are"}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2.5">
+                {[0, 1, 2, 3].map((idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setPracticeKey(idx)}
+                    className={cn(
+                      "rounded-lg border py-2.5 text-xs font-bold transition-all cursor-pointer",
+                      practiceKey === idx
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] scale-[0.98]"
+                        : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]"
+                    )}
+                  >
+                    {OPTION_LABELS[idx]}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
