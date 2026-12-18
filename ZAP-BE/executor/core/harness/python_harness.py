@@ -166,6 +166,8 @@ if __name__ == "__main__":
 
     def _zap_format_output(val, output_format="JSON", io_type=None):
         if val is None:
+            if io_type in ("TreeNode", "ListNode"):
+                print("[]")
             return
         val = _zap_serialize_value(val, io_type)
         if isinstance(val, bool):

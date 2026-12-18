@@ -532,3 +532,26 @@ def test_schema_nullable_integer_array_python_and_java(lang):
     tcs = [{"id": "tc1", "visibility": "PUBLIC", "input": "[[1, null, 2, null, 3]]", "expectedOutput": "6", "enabled": True}]
     res = JudgeEngine().judge(get_runner(lang), codes[lang], tcs, io_schema=io_schema)
     assert res.verdict == "ACCEPTED"
+
+
+@pytest.mark.parametrize("lang", ["python", "node", "cpp", "c", "java"])
+def test_schema_empty_treenode_roundtrip_all_languages(lang):
+    _skip_if_unavailable(lang)
+    io_schema = {
+        "mode": "FUNCTION",
+        "methodName": "solve",
+        "params": [{"name": "root", "type": "TreeNode"}],
+        "returnType": "TreeNode",
+        "outputFormat": "JSON",
+        "compareMode": "EXACT",
+    }
+    codes = {
+        "python": "class Solution:\n    def solve(self, root):\n        return root\n",
+        "node": "class Solution {\n    solve(root) { return root; }\n}\n",
+        "cpp": "class Solution {\npublic:\n    TreeNode* solve(TreeNode* root) { return root; }\n};\n",
+        "c": "struct TreeNode* solve(struct TreeNode* root) { return root; }\n",
+        "java": "class Solution {\n    public TreeNode solve(TreeNode root) { return root; }\n}\n",
+    }
+    tcs = [{"id": "tc1", "visibility": "PUBLIC", "input": "[[]]", "expectedOutput": "[]", "enabled": True}]
+    res = JudgeEngine().judge(get_runner(lang), codes[lang], tcs, io_schema=io_schema)
+    assert res.verdict == "ACCEPTED"

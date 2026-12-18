@@ -131,6 +131,15 @@ def validate_io_schema_and_testcases(io_schema: Any, test_cases: List[Any]) -> N
             )
         for i, p in enumerate(params):
             _validate_value(parsed[i], p.type, f"Test case '{tc_id}' param '{p.name}'")
+        if ret_type == "TreeNode":
+            raw_exp = tc.get("expectedOutput", "") if isinstance(tc, dict) else getattr(tc, "expectedOutput", "")
+            try:
+                parsed_exp = json.loads(raw_exp)
+            except Exception as exc:
+                raise ValueError(
+                    f"Test case '{tc_id}' expectedOutput must be a valid JSON array for TreeNode: {exc}"
+                ) from exc
+            _validate_value(parsed_exp, "TreeNode", f"Test case '{tc_id}' expectedOutput")
 
 
 def _py_type(io_type: str) -> str:
