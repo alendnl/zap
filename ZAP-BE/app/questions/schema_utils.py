@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 
-SUPPORTED_SCALAR_TYPES = {"int", "long", "double", "bool", "char", "string"}
+SUPPORTED_SCALAR_TYPES = {"int", "Integer", "long", "double", "bool", "char", "string"}
 SUPPORTED_1D_TYPES = {f"{t}[]" for t in SUPPORTED_SCALAR_TYPES}
 SUPPORTED_2D_TYPES = {f"{t}[][]" for t in SUPPORTED_SCALAR_TYPES}
 SUPPORTED_STRUCT_TYPES = {"TreeNode", "ListNode"}
@@ -23,6 +23,10 @@ def _is_number(val: Any) -> bool:
 
 
 def _validate_value(val: Any, io_type: str, context: str) -> None:
+    if io_type == "Integer":
+        if val is not None and not _is_int(val):
+            raise ValueError(f"{context}: expected Integer (int or null), got {type(val).__name__}")
+        return
     if io_type in ("int", "long"):
         if not _is_int(val):
             raise ValueError(f"{context}: expected {io_type}, got {type(val).__name__}")
@@ -132,6 +136,7 @@ def validate_io_schema_and_testcases(io_schema: Any, test_cases: List[Any]) -> N
 def _py_type(io_type: str) -> str:
     mapping = {
         "int": "int",
+        "Integer": "Optional[int]",
         "long": "int",
         "double": "float",
         "bool": "bool",
@@ -152,6 +157,7 @@ def _py_type(io_type: str) -> str:
 def _cpp_type(io_type: str, for_return: bool = False) -> str:
     scalar = {
         "int": "int",
+        "Integer": "int",
         "long": "long long",
         "double": "double",
         "bool": "bool",
@@ -177,6 +183,7 @@ def _cpp_type(io_type: str, for_return: bool = False) -> str:
 def _java_type(io_type: str) -> str:
     mapping = {
         "int": "int",
+        "Integer": "Integer",
         "long": "long",
         "double": "double",
         "bool": "boolean",
@@ -197,6 +204,7 @@ def _java_type(io_type: str) -> str:
 def _c_scalar(io_type: str) -> str:
     return {
         "int": "int",
+        "Integer": "int",
         "long": "long long",
         "double": "double",
         "bool": "bool",
@@ -244,7 +252,7 @@ def _c_return_type(ret_type: str) -> str:
 def _cpp_default_return(ret_type: str) -> str:
     if ret_type in ("void_stdout", "void_inplace"):
         return ""
-    if ret_type in ("int", "long"):
+    if ret_type in ("int", "Integer", "long"):
         return "    return 0;\n"
     if ret_type == "double":
         return "    return 0.0;\n"
@@ -264,6 +272,8 @@ def _cpp_default_return(ret_type: str) -> str:
 def _java_default_return(ret_type: str) -> str:
     if ret_type in ("void_stdout", "void_inplace"):
         return ""
+    if ret_type == "Integer":
+        return "        return null;\n"
     if ret_type in ("int", "long"):
         return "        return 0;\n"
     if ret_type == "double":
@@ -286,7 +296,7 @@ def _java_default_return(ret_type: str) -> str:
 def _c_default_return(ret_type: str) -> str:
     if ret_type in ("void_stdout", "void_inplace"):
         return ""
-    if ret_type in ("int", "long"):
+    if ret_type in ("int", "Integer", "long"):
         return "    return 0;\n"
     if ret_type == "double":
         return "    return 0.0;\n"

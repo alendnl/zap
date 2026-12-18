@@ -317,7 +317,8 @@ def prepare_java_harness(source: str, io_schema: Optional[Dict[str, Any]] = None
         if (ioType.equals("ListNode") || cls.getSimpleName().equals("ListNode")) {
             return _zapBuildList((List<Object>) val);
         }
-        if (cls == int.class || cls == Integer.class) return ((Number) val).intValue();
+        if (cls == int.class) return ((Number) val).intValue();
+        if (cls == Integer.class) return val == null ? null : ((Number) val).intValue();
         if (cls == long.class || cls == Long.class) return ((Number) val).longValue();
         if (cls == double.class || cls == Double.class) return ((Number) val).doubleValue();
         if (cls == boolean.class || cls == Boolean.class) return (Boolean) val;
@@ -331,6 +332,12 @@ def prepare_java_harness(source: str, io_schema: Optional[Dict[str, Any]] = None
             List<?> arr = (List<?>) val;
             int[] out = new int[arr.size()];
             for (int i = 0; i < arr.size(); i++) out[i] = ((Number) arr.get(i)).intValue();
+            return out;
+        }
+        if (cls == Integer[].class) {
+            List<?> arr = (List<?>) val;
+            Integer[] out = new Integer[arr.size()];
+            for (int i = 0; i < arr.size(); i++) out[i] = arr.get(i) == null ? null : ((Number) arr.get(i)).intValue();
             return out;
         }
         if (cls == long[].class) {
@@ -370,6 +377,12 @@ def prepare_java_harness(source: str, io_schema: Optional[Dict[str, Any]] = None
             List<?> rows = (List<?>) val;
             int[][] out = new int[rows.size()][];
             for (int i = 0; i < rows.size(); i++) out[i] = (int[]) _zapConvertFromJson(rows.get(i), "", int[].class, null);
+            return out;
+        }
+        if (cls == Integer[][].class) {
+            List<?> rows = (List<?>) val;
+            Integer[][] out = new Integer[rows.size()][];
+            for (int i = 0; i < rows.size(); i++) out[i] = (Integer[]) _zapConvertFromJson(rows.get(i), "", Integer[].class, null);
             return out;
         }
         if (cls == long[][].class) {

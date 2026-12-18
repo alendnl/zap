@@ -512,3 +512,23 @@ def test_outputs_match_compare_modes():
     assert outputs_match("3.1415926", "3.1415930", compare_mode="FLOAT_1E6")
     assert outputs_match("[1.0, 2.5000001]", "[1.0, 2.5]", compare_mode="FLOAT_1E6")
     assert not outputs_match("3.14", "3.15", compare_mode="FLOAT_1E6")
+
+
+@pytest.mark.parametrize("lang", ["python", "java"])
+def test_schema_nullable_integer_array_python_and_java(lang):
+    _skip_if_unavailable(lang)
+    io_schema = {
+        "mode": "FUNCTION",
+        "methodName": "solve",
+        "params": [{"name": "nums", "type": "Integer[]"}],
+        "returnType": "int",
+        "outputFormat": "JSON",
+        "compareMode": "EXACT",
+    }
+    codes = {
+        "python": "class Solution:\n    def solve(self, nums: list[Optional[int]]) -> int:\n        return sum(x for x in nums if x is not None)\n",
+        "java": "class Solution {\n    public int solve(Integer[] nums) {\n        int s = 0; for (Integer x : nums) if (x != null) s += x; return s;\n    }\n}\n",
+    }
+    tcs = [{"id": "tc1", "visibility": "PUBLIC", "input": "[[1, null, 2, null, 3]]", "expectedOutput": "6", "enabled": True}]
+    res = JudgeEngine().judge(get_runner(lang), codes[lang], tcs, io_schema=io_schema)
+    assert res.verdict == "ACCEPTED"
