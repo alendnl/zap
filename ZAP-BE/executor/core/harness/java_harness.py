@@ -529,6 +529,9 @@ def prepare_java_harness(source: str, io_schema: Optional[Dict[str, Any]] = None
 
     private static String _zapFormatJson(Object val) {
         if (val == null) return "null";
+        String simpleName = val.getClass().getSimpleName();
+        if ("TreeNode".equals(simpleName)) return _zapSerializeTree(val);
+        if ("ListNode".equals(simpleName)) return _zapSerializeList(val);
         if (val instanceof Boolean) return ((Boolean) val) ? "true" : "false";
         if (val instanceof Character) return "\"" + val + "\"";
         if (val instanceof String) return _zapEscapeStr((String) val);

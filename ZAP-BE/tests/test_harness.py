@@ -555,3 +555,43 @@ def test_schema_empty_treenode_roundtrip_all_languages(lang):
     tcs = [{"id": "tc1", "visibility": "PUBLIC", "input": "[[]]", "expectedOutput": "[]", "enabled": True}]
     res = JudgeEngine().judge(get_runner(lang), codes[lang], tcs, io_schema=io_schema)
     assert res.verdict == "ACCEPTED"
+
+
+@pytest.mark.parametrize("lang", ["python", "java"])
+def test_schema_object_array_with_treenode_and_int(lang):
+    _skip_if_unavailable(lang)
+    io_schema = {
+        "mode": "FUNCTION",
+        "methodName": "solve",
+        "params": [{"name": "nums", "type": "int[]"}],
+        "returnType": "Object[]",
+        "outputFormat": "JSON",
+        "compareMode": "EXACT",
+    }
+    codes = {
+        "python": (
+            "class TreeNode:\n"
+            "    def __init__(self, val=0, left=None, right=None):\n"
+            "        self.val, self.left, self.right = val, left, right\n\n"
+            "class Solution:\n"
+            "    def solve(self, nums: list[int]) -> list:\n"
+            "        root = TreeNode(nums[0], TreeNode(nums[1]), TreeNode(nums[2]))\n"
+            "        return [root, sum(nums)]\n"
+        ),
+        "java": (
+            "class TreeNode {\n"
+            "    public int val;\n"
+            "    public TreeNode left, right;\n"
+            "    public TreeNode(int v, TreeNode l, TreeNode r) { val = v; left = l; right = r; }\n"
+            "}\n"
+            "class Solution {\n"
+            "    public Object[] solve(int[] nums) {\n"
+            "        TreeNode root = new TreeNode(nums[0], new TreeNode(nums[1], null, null), new TreeNode(nums[2], null, null));\n"
+            "        return new Object[]{ root, nums[0] + nums[1] + nums[2] };\n"
+            "    }\n"
+            "}\n"
+        ),
+    }
+    tcs = [{"id": "tc1", "visibility": "PUBLIC", "input": "[[1, 2, 3]]", "expectedOutput": "[[1,2,3],6]", "enabled": True}]
+    res = JudgeEngine().judge(get_runner(lang), codes[lang], tcs, io_schema=io_schema)
+    assert res.verdict == "ACCEPTED"

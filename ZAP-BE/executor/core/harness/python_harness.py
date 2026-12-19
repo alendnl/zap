@@ -162,6 +162,8 @@ if __name__ == "__main__":
             return _zap_tree_to_list(val)
         if io_type == "ListNode" or (val is not None and type(val).__name__ == "ListNode"):
             return _zap_list_to_list(val)
+        if isinstance(val, (list, tuple)):
+            return [_zap_serialize_value(item) for item in val]
         return val
 
     def _zap_format_output(val, output_format="JSON", io_type=None):

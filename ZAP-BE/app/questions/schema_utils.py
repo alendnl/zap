@@ -9,7 +9,7 @@ SUPPORTED_1D_TYPES = {f"{t}[]" for t in SUPPORTED_SCALAR_TYPES}
 SUPPORTED_2D_TYPES = {f"{t}[][]" for t in SUPPORTED_SCALAR_TYPES}
 SUPPORTED_STRUCT_TYPES = {"TreeNode", "ListNode"}
 SUPPORTED_IO_TYPES = SUPPORTED_SCALAR_TYPES | SUPPORTED_1D_TYPES | SUPPORTED_2D_TYPES | SUPPORTED_STRUCT_TYPES
-SUPPORTED_RETURN_TYPES = SUPPORTED_IO_TYPES | {"void_stdout", "void_inplace"}
+SUPPORTED_RETURN_TYPES = SUPPORTED_IO_TYPES | {"void_stdout", "void_inplace", "Object[]"}
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -143,6 +143,8 @@ def validate_io_schema_and_testcases(io_schema: Any, test_cases: List[Any]) -> N
 
 
 def _py_type(io_type: str) -> str:
+    if io_type == "Object[]":
+        return "list"
     mapping = {
         "int": "int",
         "Integer": "Optional[int]",
@@ -164,6 +166,8 @@ def _py_type(io_type: str) -> str:
 
 
 def _cpp_type(io_type: str, for_return: bool = False) -> str:
+    if io_type == "Object[]":
+        return "void"
     scalar = {
         "int": "int",
         "Integer": "int",
@@ -190,6 +194,8 @@ def _cpp_type(io_type: str, for_return: bool = False) -> str:
 
 
 def _java_type(io_type: str) -> str:
+    if io_type == "Object[]":
+        return "Object[]"
     mapping = {
         "int": "int",
         "Integer": "Integer",
@@ -240,6 +246,10 @@ def _c_param_list(params: List[Any], ret_type: str) -> List[str]:
             parts.append(f"int {n}Size")
         else:
             parts.append(f"{_c_scalar(t)} {n}")
+    if ret_type == "Object[]":
+        return "        return new Object[0];\n"
+    if ret_type == "Object[]":
+        return parts
     if ret_type.endswith("[][]"):
         parts.append("int* returnSize")
         parts.append("int** returnColumnSizes")
@@ -249,8 +259,12 @@ def _c_param_list(params: List[Any], ret_type: str) -> List[str]:
 
 
 def _c_return_type(ret_type: str) -> str:
-    if ret_type in ("void_stdout", "void_inplace"):
+    if ret_type in ("void_stdout", "void_inplace", "Object[]"):
         return "void"
+    if ret_type == "Object[]":
+        return "        return new Object[0];\n"
+    if ret_type == "Object[]":
+        return parts
     if ret_type.endswith("[][]"):
         return f"{_c_scalar(ret_type[:-4])}*" + "*"
     if ret_type.endswith("[]"):
@@ -259,7 +273,7 @@ def _c_return_type(ret_type: str) -> str:
 
 
 def _cpp_default_return(ret_type: str) -> str:
-    if ret_type in ("void_stdout", "void_inplace"):
+    if ret_type in ("void_stdout", "void_inplace", "Object[]"):
         return ""
     if ret_type in ("int", "Integer", "long"):
         return "    return 0;\n"
@@ -295,6 +309,10 @@ def _java_default_return(ret_type: str) -> str:
         return "        return \"\";\n"
     if ret_type in ("TreeNode", "ListNode"):
         return "        return null;\n"
+    if ret_type == "Object[]":
+        return "        return new Object[0];\n"
+    if ret_type == "Object[]":
+        return parts
     if ret_type.endswith("[][]"):
         return f"        return new {_java_type(ret_type[:-4])}[0][0];\n"
     if ret_type.endswith("[]"):
@@ -303,7 +321,7 @@ def _java_default_return(ret_type: str) -> str:
 
 
 def _c_default_return(ret_type: str) -> str:
-    if ret_type in ("void_stdout", "void_inplace"):
+    if ret_type in ("void_stdout", "void_inplace", "Object[]"):
         return ""
     if ret_type in ("int", "Integer", "long"):
         return "    return 0;\n"
@@ -315,6 +333,10 @@ def _c_default_return(ret_type: str) -> str:
         return "    return '\\0';\n"
     if ret_type in ("string", "TreeNode", "ListNode"):
         return "    return NULL;\n"
+    if ret_type == "Object[]":
+        return "        return new Object[0];\n"
+    if ret_type == "Object[]":
+        return parts
     if ret_type.endswith("[][]"):
         return "    *returnSize = 0;\n    *returnColumnSizes = NULL;\n    return NULL;\n"
     if ret_type.endswith("[]"):
