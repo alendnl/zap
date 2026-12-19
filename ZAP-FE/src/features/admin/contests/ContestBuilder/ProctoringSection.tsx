@@ -36,6 +36,11 @@ const PROCTORING_OPTIONS: ToggleOption[] = [
     label: "On-Screen Keyboard",
     description: "Show a mouse-clickable coding keypad in the contest compiler.",
   },
+  {
+    key: "syntaxHelperEnabled",
+    label: "Syntax Helper",
+    description: "Show a language-specific syntax reference tab and quick help button in the contest compiler.",
+  },
 ];
 
 export const ProctoringSection: React.FC<ProctoringSectionProps> = ({

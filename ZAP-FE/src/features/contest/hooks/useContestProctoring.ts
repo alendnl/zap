@@ -31,6 +31,7 @@ export function useContestProctoring({
     copyPasteInterceptionEnabled: initialSession?.proctoringConfig?.copyPasteInterceptionEnabled ?? contest.proctoringConfig?.copyPasteInterceptionEnabled ?? true,
     fullscreenExitEnabled: initialSession?.proctoringConfig?.fullscreenExitEnabled ?? contest.proctoringConfig?.fullscreenExitEnabled ?? true,
     onScreenKeyboardEnabled: initialSession?.proctoringConfig?.onScreenKeyboardEnabled ?? contest.proctoringConfig?.onScreenKeyboardEnabled ?? false,
+    syntaxHelperEnabled: initialSession?.proctoringConfig?.syntaxHelperEnabled ?? contest.proctoringConfig?.syntaxHelperEnabled ?? false,
   }));
 
   const [hasEnteredFullscreen, setHasEnteredFullscreen] = useState(false);

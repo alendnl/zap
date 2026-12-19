@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
-import { CheckCircle2, ChevronDown, ChevronUp, Code2, History, Keyboard, Terminal } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronDown, ChevronUp, Code2, History, Keyboard, Terminal } from "lucide-react";
 import { AuthModal } from "@/components/AuthModal";
 import { EditorPane } from "@/components/EditorPane";
 import { ConvertToJavaButton } from "@/components/editor/ConvertToJavaButton";
@@ -22,6 +22,7 @@ import { submissionsApi, type Submission, type SubmissionMode, type SubmissionSu
 import { QuestionPane, type QuestionData } from "./QuestionPane";
 import { SubmissionDetailsModal } from "./SubmissionDetailsModal";
 import { SubmissionsTab } from "./SubmissionsTab";
+import { SyntaxHelperPanel } from "./SyntaxHelperPanel";
 import { TestResultsViewer } from "./TestResultsViewer";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
@@ -40,6 +41,7 @@ export interface StudentWorkspaceProps {
   onSubmissionComplete?: (sub: Submission) => void;
   preventCopyPaste?: boolean;
   enableOnScreenKeyboard?: boolean;
+  enableSyntaxHelper?: boolean;
 }
 
 const draftKey = (qId: string, lang: string) => `zap.practice.draft.${qId}.${lang}`;
@@ -71,7 +73,7 @@ function dispatchEditorKeyboardAction(editor: Parameters<OnMount>[0] | null, act
 export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   question, initialSubmissions, onBackToCatalog, contestMode = false, hideHeader = false,
   contestId, initialCodes, initialLanguage, onCodeChange, onExecute, onExecuteCode,
-  onSubmissionComplete, preventCopyPaste = false, enableOnScreenKeyboard = false,
+  onSubmissionComplete, preventCopyPaste = false, enableOnScreenKeyboard = false, enableSyntaxHelper = false,
 }) => {
   const isPractice = !contestMode && !contestId;
   const shouldHideHeader = Boolean(contestMode || hideHeader);
@@ -97,7 +99,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [restoredNotice, setRestoredNotice] = useState<string | null>(null);
   const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
-  const [bottomTab, setBottomTab] = useState<"console" | "submissions" | "converted" | "keyboard">("console");
+  const [bottomTab, setBottomTab] = useState<"console" | "submissions" | "syntax" | "converted" | "keyboard">("console");
   const { isConverting, conversionResult, convert, resetConversion } = usePythonToJava();
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [mobileTab, setMobileTab] = useState<"problem" | "code" | "results">("problem");
@@ -271,12 +273,21 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
     convert(currentCode);
   }, [canUsePythonToJava, convert, currentCode]);
 
+  const handleOpenSyntaxHelper = useCallback(() => {
+    if (!enableSyntaxHelper) return;
+    setBottomTab("syntax");
+    setIsDrawerOpen(true);
+    setMobileTab("results");
+  }, [enableSyntaxHelper]);
+
   const isSolved = submissionsHistory.some((s) => s.verdict === "ACCEPTED");
   const verdictMeta = getVerdictStyle(polling.currentSubmission?.verdict || polling.currentSubmission?.status);
+  const activeLangConfig = getLanguageConfig(language);
 
   const drawerTabItems = [
     { id: "console" as const, label: "Test results", icon: Terminal, badge: polling.currentSubmission?.status ? `(${polling.currentSubmission.verdict ? verdictMeta.label : polling.currentSubmission.status})` : null },
     { id: "submissions" as const, label: "Submissions", icon: History, count: submissionsLoaded ? submissionsHistory.length : "•", solved: isSolved },
+    ...(enableSyntaxHelper ? [{ id: "syntax" as const, label: "Syntax", icon: BookOpen, badge: `(${activeLangConfig.shortLabel})` }] : []),
     ...(canUsePythonToJava ? [{ id: "converted" as const, label: "Converted Java", icon: Code2, badge: isConverting ? "(Converting…)" : conversionResult ? (conversionResult.ok ? "(Java)" : "(Error)") : null }] : []),
     ...(enableOnScreenKeyboard ? [{ id: "keyboard" as const, label: "Keyboard", icon: Keyboard }] : []),
   ];
@@ -311,6 +322,9 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       {bottomTab === "submissions" && (
         <SubmissionsTab submissions={submissionsHistory} loading={loadingSubmissions} loadingDetailsSubId={loadingDetailsSubId} onRefresh={() => void loadSubmissions()} onViewDetails={(id) => void fetchFullSub(id, setViewingSubmission, "Failed to load submission details.")} onRestore={(sub) => void fetchFullSub(sub.id, restoreSubmissionToEditor, "Failed to restore submission.")} />
       )}
+      {bottomTab === "syntax" && enableSyntaxHelper && (
+        <SyntaxHelperPanel language={language} />
+      )}
       {bottomTab === "converted" && canUsePythonToJava && (
         <ConvertedJavaViewer isConverting={isConverting} result={conversionResult} />
       )}
@@ -327,6 +341,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       onRun={() => void triggerExecution("RUN")} onSubmit={() => void triggerExecution("SUBMIT")} onCancel={() => void polling.cancel()} onReset={() => setResetConfirmOpen(true)}
       isRunning={polling.isRunning} isCancelling={polling.isCancelling} statusText={polling.isRunning ? polling.currentSubmission?.status : undefined}
       warningNotice={polling.rateLimitWarning} onDismissWarning={polling.clearWarning} preventCopyPaste={preventCopyPaste}
+      onOpenSyntaxHelper={enableSyntaxHelper ? handleOpenSyntaxHelper : undefined}
       controlsExtra={canUsePythonToJava && normalizeLanguageId(language) === "python" ? <ConvertToJavaButton onClick={handleConvertToJava} isConverting={isConverting} disabled={polling.isRunning} /> : undefined}
       onEditorMount={(ed) => { editorRef.current = ed; }}
     />

@@ -53,6 +53,7 @@ class ProctoringConfig(BaseModel):
     copyPasteInterceptionEnabled: bool = True
     fullscreenExitEnabled: bool = True
     onScreenKeyboardEnabled: bool = False
+    syntaxHelperEnabled: bool = False
 
 
 def _normalize_email_list(value: Any) -> List[str]:

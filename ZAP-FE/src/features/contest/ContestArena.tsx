@@ -244,6 +244,7 @@ export function ContestArena({
           codingState={sessionSync.codingState} onCodeChange={handleCodingCodeChange} onExecute={handleCodingExecute}
           onSubmissionComplete={handleCodingSubmissionComplete} preventCopyPaste={proctoring.proctoringConfig.copyPasteInterceptionEnabled}
           enableOnScreenKeyboard={Boolean(proctoring.proctoringConfig.onScreenKeyboardEnabled)}
+          enableSyntaxHelper={Boolean(proctoring.proctoringConfig.syntaxHelperEnabled)}
           onBackToMcq={mcqQuestions.length > 0 ? () => setActiveSection("mcq") : undefined}
         />
       )}

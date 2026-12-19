@@ -3,6 +3,7 @@
 import React from "react";
 import {
   AlertTriangle,
+  BookOpen,
   ChevronRight,
   EyeOff,
   Keyboard,
@@ -103,6 +104,20 @@ export const ContestGroundRulesGate: React.FC<ContestGroundRulesGateProps> = ({
                 </strong>
                 <p className="text-[var(--muted)]">
                   A clickable coding keypad is available in the bottom workspace drawer during coding challenges.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {proctoringConfig.syntaxHelperEnabled && (
+            <div className="p-3.5 rounded-xl bg-[var(--inset)] border border-[var(--border)] flex gap-3">
+              <BookOpen className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+              <div>
+                <strong className="block text-[var(--ink)] mb-0.5">
+                  Syntax Helper Enabled
+                </strong>
+                <p className="text-[var(--muted)]">
+                  A language-specific syntax reference tab is available in the coding compiler for quick lookup.
                 </p>
               </div>
             </div>

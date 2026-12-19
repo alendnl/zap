@@ -40,6 +40,7 @@ export interface ProctoringConfig {
   copyPasteInterceptionEnabled: boolean;
   fullscreenExitEnabled: boolean;
   onScreenKeyboardEnabled?: boolean;
+  syntaxHelperEnabled?: boolean;
 }
 
 export interface Contest {

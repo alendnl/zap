@@ -61,7 +61,7 @@ export function createInitialContestFormData(): ContestBuilderFormData {
       totalQuestions: 3,
       pointsPerQuestion: 10,
     },
-    proctoringConfig: { tabSwitchEnabled: true, copyPasteInterceptionEnabled: true, fullscreenExitEnabled: true, onScreenKeyboardEnabled: false },
+    proctoringConfig: { tabSwitchEnabled: true, copyPasteInterceptionEnabled: true, fullscreenExitEnabled: true, onScreenKeyboardEnabled: false, syntaxHelperEnabled: false },
     status: "PUBLISHED",
     revealPoolAfterCompletion: false,
     targetCollege: null,

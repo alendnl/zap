@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import type { OnMount } from "@monaco-editor/react";
-import { AlertTriangle, Play, RotateCcw, Send, X, XCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, Play, RotateCcw, Send, X, XCircle } from "lucide-react";
 import {
   MonacoCodeEditor,
   type CopyPasteBlockedAction,
@@ -31,6 +31,7 @@ export interface EditorPaneProps {
   onDismissWarning?: () => void;
   preventCopyPaste?: boolean;
   onCopyPasteBlocked?: (action: CopyPasteBlockedAction) => void;
+  onOpenSyntaxHelper?: () => void;
   controlsExtra?: React.ReactNode;
   onEditorMount?: OnMount;
 }
@@ -52,6 +53,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   onDismissWarning,
   preventCopyPaste = false,
   onCopyPasteBlocked,
+  onOpenSyntaxHelper,
   controlsExtra,
   onEditorMount,
 }) => {
@@ -91,6 +93,18 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
               </option>
             ))}
           </select>
+
+          {onOpenSyntaxHelper && (
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={onOpenSyntaxHelper}
+              title={`Open ${normalizedLang.toUpperCase()} syntax reference`}
+              leftIcon={<BookOpen className="w-3 h-3 text-[var(--accent)]" />}
+            >
+              <span>Syntax</span>
+            </Button>
+          )}
 
           {statusText && (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--info-bg)] border border-[var(--info)]/30 text-[11px] font-mono text-[var(--info)]">

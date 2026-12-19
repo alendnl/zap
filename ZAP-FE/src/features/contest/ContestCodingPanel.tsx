@@ -25,6 +25,7 @@ export interface ContestCodingPanelProps {
   onSubmissionComplete: (sub: Submission) => void;
   preventCopyPaste: boolean;
   enableOnScreenKeyboard: boolean;
+  enableSyntaxHelper: boolean;
   onBackToMcq?: () => void;
 }
 
@@ -61,6 +62,7 @@ export const ContestCodingPanel: React.FC<ContestCodingPanelProps> = ({
   onSubmissionComplete,
   preventCopyPaste,
   enableOnScreenKeyboard,
+  enableSyntaxHelper,
   onBackToMcq,
 }) => {
   const currentCoding = questions[currentIdx];
@@ -151,6 +153,7 @@ export const ContestCodingPanel: React.FC<ContestCodingPanelProps> = ({
             onSubmissionComplete={onSubmissionComplete}
             preventCopyPaste={preventCopyPaste}
             enableOnScreenKeyboard={enableOnScreenKeyboard}
+            enableSyntaxHelper={enableSyntaxHelper}
             onBackToCatalog={onBackToMcq}
           />
         ) : (

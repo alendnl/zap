@@ -65,6 +65,7 @@ function getProctoringRules(config?: ProctoringConfig) {
     { label: "Tab switching and window focus monitored", enabled: config?.tabSwitchEnabled ?? true, icon: Eye },
     { label: "Copy, cut, and paste intercepted in code editor", enabled: config?.copyPasteInterceptionEnabled ?? true, icon: ShieldCheck },
     { label: "On-screen virtual keyboard enabled in coding view", enabled: config?.onScreenKeyboardEnabled ?? false, icon: Keyboard },
+    { label: "Language syntax helper enabled in coding view", enabled: config?.syntaxHelperEnabled ?? false, icon: BookOpen },
   ];
 }
 
