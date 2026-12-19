@@ -455,6 +455,63 @@ def test_submission_summary_includes_memory_used_bytes():
     assert mem_items[0].memoryUsedBytes == 2097152
 
 
+def test_custom_input_run_mode_only_and_ignored_on_submit():
+    from app.submissions.models import SubmissionCreateRequest, SubmissionMode
+    from app.submissions.service import SubmissionService
+
+    svc = SubmissionService(None)
+    run_sub = svc.create_submission(
+        SubmissionCreateRequest(
+            questionId="two-sum",
+            language="python",
+            mode=SubmissionMode.RUN,
+            sourceCode="print(int(input()) * 2)",
+            userId="custom-run-user",
+            customInput="42\n",
+        )
+    )
+    assert run_sub.customInput == "42\n"
+
+    submit_sub = svc.create_submission(
+        SubmissionCreateRequest(
+            questionId="two-sum",
+            language="python",
+            mode=SubmissionMode.SUBMIT,
+            sourceCode="print(int(input()) * 2)",
+            userId="custom-submit-user",
+            customInput="42\n",
+        )
+    )
+    assert submit_sub.customInput is None
+
+
+def test_judge_engine_custom_input_produces_output_without_affecting_official_verdict():
+    from executor.judge.judge import JudgeEngine
+    from executor.languages import get_runner
+
+    runner = get_runner("python")
+    judge = JudgeEngine()
+    code = "n = int(input())\nprint(n * 2)\n"
+    test_cases = [
+        {"id": "tc-pub", "visibility": "PUBLIC", "input": "5\n", "expectedOutput": "10", "enabled": True},
+        {"id": "custom-input", "visibility": "CUSTOM", "input": "99\n", "expectedOutput": "", "enabled": True},
+    ]
+    result = judge.judge(runner, code, test_cases)
+    assert result.verdict == "ACCEPTED"
+    assert result.total_tests == 1
+    assert result.passed_tests == 1
+    assert result.failed_tests == 0
+    assert len(result.test_results) == 2
+
+    custom_tr = next(tr for tr in result.test_results if tr.visibility == "CUSTOM")
+    assert custom_tr.status == "CUSTOM"
+    assert custom_tr.passed is True
+    assert custom_tr.input == "99\n"
+    assert custom_tr.actual_output == "198"
+    assert custom_tr.expected_output is None
+
+
+
 
 
 

@@ -99,6 +99,8 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [restoredNotice, setRestoredNotice] = useState<string | null>(null);
   const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
+  const [customInputEnabled, setCustomInputEnabled] = useState(false);
+  const [customInput, setCustomInput] = useState("");
   const [bottomTab, setBottomTab] = useState<"console" | "submissions" | "syntax" | "converted" | "keyboard">("console");
   const { isConverting, conversionResult, convert, resetConversion } = usePythonToJava();
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
@@ -249,14 +251,32 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const triggerExecution = useCallback(async (mode: SubmissionMode) => {
     if (polling.isRunning) return;
     if (!student) { toast.warning("Sign in required", "Please sign in to execute code."); setAuthModalOpen(true); return; }
-    setSelectedCaseIdx(0); setBottomTab("console"); setIsDrawerOpen(true); setMobileTab("results");
+    const useCustom = mode === "RUN" && customInputEnabled;
+    if (!useCustom || selectedCaseIdx !== -1) {
+      setSelectedCaseIdx(0);
+    }
+    setBottomTab("console"); setIsDrawerOpen(true); setMobileTab("results");
     const now = Date.now();
     const timeSpentSeconds = Math.max(0, Math.round((now - problemOpenedAtRef.current) / 1000));
     const submittedAt = new Date(now).toISOString();
     executeCbRef.current?.(mode, language, currentCode, submittedAt, timeSpentSeconds);
     const userId = student.id || student._id || student.email || student.studentId;
-    await polling.execute({ questionId: question.id, language, mode, sourceCode: currentCode, userId, contestId, submittedAt, timeSpentSeconds });
-  }, [contestId, currentCode, language, polling, question.id, student, toast]);
+    const completed = await polling.execute({
+      questionId: question.id,
+      language,
+      mode,
+      sourceCode: currentCode,
+      userId,
+      contestId,
+      submittedAt,
+      timeSpentSeconds,
+      ...(useCustom ? { customInput } : {}),
+    });
+    if (useCustom && completed?.testResults) {
+      const customIdx = completed.testResults.findIndex((tc) => tc.visibility === "CUSTOM");
+      if (customIdx >= 0) setSelectedCaseIdx(customIdx);
+    }
+  }, [contestId, currentCode, customInput, customInputEnabled, language, polling, question.id, selectedCaseIdx, student, toast]);
 
   const fetchFullSub = useCallback(async (subId: string, onSuccess: (sub: Submission) => void, failMsg: string) => {
     setLoadingDetailsSubId(subId);
@@ -317,7 +337,21 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const drawerBody = (
     <div className="flex-1 min-h-0 bg-[var(--bg)] px-4 py-3 overflow-y-auto">
       {bottomTab === "console" && (
-        <TestResultsViewer submission={polling.currentSubmission} isRunning={polling.isRunning} isCancelling={polling.isCancelling} onCancel={() => void polling.cancel()} selectedCaseIdx={selectedCaseIdx} onSelectCaseIdx={setSelectedCaseIdx} rateLimitWarning={polling.rateLimitWarning} errorNotice={polling.error} />
+        <TestResultsViewer
+          submission={polling.currentSubmission}
+          isRunning={polling.isRunning}
+          isCancelling={polling.isCancelling}
+          onCancel={() => void polling.cancel()}
+          selectedCaseIdx={selectedCaseIdx}
+          onSelectCaseIdx={setSelectedCaseIdx}
+          rateLimitWarning={polling.rateLimitWarning}
+          errorNotice={polling.error}
+          allowCustomInput
+          customInputEnabled={customInputEnabled}
+          customInput={customInput}
+          onToggleCustomInput={setCustomInputEnabled}
+          onCustomInputChange={setCustomInput}
+        />
       )}
       {bottomTab === "submissions" && (
         <SubmissionsTab submissions={submissionsHistory} loading={loadingSubmissions} loadingDetailsSubId={loadingDetailsSubId} onRefresh={() => void loadSubmissions()} onViewDetails={(id) => void fetchFullSub(id, setViewingSubmission, "Failed to load submission details.")} onRestore={(sub) => void fetchFullSub(sub.id, restoreSubmissionToEditor, "Failed to restore submission.")} />

@@ -54,6 +54,8 @@ class JudgeEngine:
         """Executes a single test case in its own isolated run context and returns the TestCaseResult."""
         tc_id = tc.get("id", "tc-anon")
         visibility = tc.get("visibility", "PUBLIC")
+        is_custom = visibility == "CUSTOM"
+        is_visible = visibility in ("PUBLIC", "CUSTOM")
         stdin_input = tc.get("input", "")
         expected_output = tc.get("expectedOutput", "")
 
@@ -66,10 +68,10 @@ class JudgeEngine:
                 passed=False,
                 status="RUNTIME_ERROR",
                 execution_time_ms=0,
-                input=stdin_input if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
                 expected_output=self.normalize_output(expected_output) if visibility == "PUBLIC" else None,
                 actual_output=None,
-                error=f"Execution exception: {exc}" if visibility == "PUBLIC" else None
+                error=f"Execution exception: {exc}" if is_visible else None
             )
 
         # Check timeouts
@@ -80,10 +82,10 @@ class JudgeEngine:
                 passed=False,
                 status="TIME_LIMIT_EXCEEDED",
                 execution_time_ms=run_res.execution_time_ms,
-                input=stdin_input if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
                 expected_output=self.normalize_output(expected_output) if visibility == "PUBLIC" else None,
-                actual_output=self.normalize_output(run_res.stdout) if visibility == "PUBLIC" else None,
-                error="Execution timed out." if visibility == "PUBLIC" else None
+                actual_output=self.normalize_output(run_res.stdout) if is_visible else None,
+                error="Execution timed out." if is_visible else None
             )
 
         # Check output limit
@@ -94,10 +96,10 @@ class JudgeEngine:
                 passed=False,
                 status="OUTPUT_LIMIT_EXCEEDED",
                 execution_time_ms=run_res.execution_time_ms,
-                input=stdin_input if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
                 expected_output=self.normalize_output(expected_output) if visibility == "PUBLIC" else None,
-                actual_output=self.normalize_output(run_res.stdout) if visibility == "PUBLIC" else None,
-                error="Output size limit exceeded." if visibility == "PUBLIC" else None
+                actual_output=self.normalize_output(run_res.stdout) if is_visible else None,
+                error="Output size limit exceeded." if is_visible else None
             )
 
         # Check runtime error
@@ -108,14 +110,26 @@ class JudgeEngine:
                 passed=False,
                 status="RUNTIME_ERROR",
                 execution_time_ms=run_res.execution_time_ms,
-                input=stdin_input if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
                 expected_output=self.normalize_output(expected_output) if visibility == "PUBLIC" else None,
-                actual_output=self.normalize_output(run_res.stdout) if visibility == "PUBLIC" else None,
-                error=(run_res.stderr or f"Non-zero exit code: {run_res.exit_code}") if visibility == "PUBLIC" else None
+                actual_output=self.normalize_output(run_res.stdout) if is_visible else None,
+                error=(run_res.stderr or f"Non-zero exit code: {run_res.exit_code}") if is_visible else None
             )
 
-        # Output comparison
+        # Output comparison (custom input has no expected output to compare against)
         actual_norm = self.normalize_output(run_res.stdout)
+        if is_custom:
+            return TestCaseResult(
+                id=tc_id,
+                visibility=visibility,
+                passed=True,
+                status="CUSTOM",
+                execution_time_ms=run_res.execution_time_ms,
+                input=stdin_input,
+                actual_output=actual_norm,
+                expected_output=None
+            )
+
         expected_norm = self.normalize_output(expected_output)
 
         is_match = outputs_match(actual_norm, expected_norm, compare_mode=compare_mode)
@@ -126,8 +140,8 @@ class JudgeEngine:
                 passed=True,
                 status="PASSED",
                 execution_time_ms=run_res.execution_time_ms,
-                input=stdin_input if visibility == "PUBLIC" else None,
-                actual_output=actual_norm if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
+                actual_output=actual_norm if is_visible else None,
                 expected_output=expected_norm if visibility == "PUBLIC" else None
             )
         else:
@@ -137,8 +151,8 @@ class JudgeEngine:
                 passed=False,
                 status="WRONG_ANSWER",
                 execution_time_ms=run_res.execution_time_ms,
-                input=stdin_input if visibility == "PUBLIC" else None,
-                actual_output=actual_norm if visibility == "PUBLIC" else None,
+                input=stdin_input if is_visible else None,
+                actual_output=actual_norm if is_visible else None,
                 expected_output=expected_norm if visibility == "PUBLIC" else None
             )
 
@@ -208,15 +222,18 @@ class JudgeEngine:
                         ]
                         test_results.extend(f.result() for f in futures)
 
-            passed = sum(1 for tr in test_results if tr.passed)
-            failed = sum(1 for tr in test_results if not tr.passed)
+            official_results = [tr for tr in test_results if tr.visibility != "CUSTOM"]
+            scoring_results = official_results if official_results else test_results
+            total = len(scoring_results)
+            passed = sum(1 for tr in scoring_results if tr.passed)
+            failed = sum(1 for tr in scoring_results if not tr.passed)
             max_exec_time = max((tr.execution_time_ms for tr in test_results), default=0)
 
             if failed == 0 and total > 0:
                 final_verdict = "ACCEPTED"
             elif failed > 0:
                 final_verdict = max(
-                    (tr.status for tr in test_results if not tr.passed),
+                    (tr.status for tr in scoring_results if not tr.passed),
                     key=lambda s: verdict_severity.get(s, 1),
                     default="ACCEPTED"
                 )

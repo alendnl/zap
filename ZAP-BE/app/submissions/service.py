@@ -48,6 +48,8 @@ class SubmissionService:
 
         now_iso = datetime.now(timezone.utc).isoformat()
         submitted_at = req.submittedAt or now_iso
+        # Custom input is strictly restricted to RUN mode; SUBMIT must only evaluate official test cases.
+        custom_input = req.customInput if req.mode == SubmissionMode.RUN else None
 
         submission = Submission(
             userId=user_id,
@@ -57,6 +59,7 @@ class SubmissionService:
             language=req.language,
             mode=req.mode,
             sourceCode=req.sourceCode,
+            customInput=custom_input,
             status=SubmissionStatus.QUEUED,
             createdAt=now_iso,
             submittedAt=submitted_at,

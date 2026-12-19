@@ -309,13 +309,23 @@ def _run_judge(submission_id: str, submission, environment: str = "production") 
         ]
         if not tests_to_judge:
             tests_to_judge = enabled_test_cases
+        serialized_tests = [tc.model_dump() for tc in tests_to_judge]
+        custom_input = getattr(submission, "customInput", None)
+        if custom_input is not None:
+            serialized_tests.append({
+                "id": "custom-input",
+                "visibility": "CUSTOM",
+                "input": custom_input,
+                "expectedOutput": "",
+                "enabled": True,
+            })
     else:
-        tests_to_judge = enabled_test_cases
+        serialized_tests = [tc.model_dump() for tc in enabled_test_cases]
 
     return judge.judge(
         runner=runner,
         source_code=submission.sourceCode,
-        test_cases=[tc.model_dump() for tc in tests_to_judge],
+        test_cases=serialized_tests,
         limits=limits,
         submission_id=submission_id,
         fail_fast=False,

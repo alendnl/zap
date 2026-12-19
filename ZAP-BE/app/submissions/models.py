@@ -56,6 +56,7 @@ class SubmissionCreateRequest(BaseModel):
     contestId: Optional[str] = None
     submittedAt: Optional[str] = None
     timeSpentSeconds: Optional[int] = None
+    customInput: Optional[str] = Field(default=None, max_length=50_000)
 
 
 class SubmissionCreateResponse(BaseModel):
@@ -74,6 +75,7 @@ class Submission(BaseModel):
     languageVersion: Optional[str] = None
     mode: SubmissionMode = SubmissionMode.SUBMIT
     sourceCode: str
+    customInput: Optional[str] = None
     status: SubmissionStatus = SubmissionStatus.QUEUED
     verdict: Optional[SubmissionVerdict] = None
     executionTimeMs: Optional[int] = None

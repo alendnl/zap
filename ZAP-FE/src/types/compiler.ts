@@ -22,6 +22,7 @@ export interface SubmissionCreateRequest {
   contestId?: string;
   submittedAt?: string;
   timeSpentSeconds?: number;
+  customInput?: string;
 }
 
 export interface SubmissionCreateResponse {
@@ -63,6 +64,7 @@ export interface SubmissionSummary {
   createdAt: string;
   submittedAt?: string;
   timeSpentSeconds?: number;
+  customInput?: string;
 }
 
 export interface Submission {
@@ -74,6 +76,7 @@ export interface Submission {
   language: string;
   mode: SubmissionMode;
   sourceCode: string;
+  customInput?: string;
   status: SubmissionStatus;
   verdict?: SubmissionVerdict;
   executionTimeMs?: number;
