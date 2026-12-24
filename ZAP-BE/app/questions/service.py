@@ -161,6 +161,61 @@ class QuestionService:
         if coll is not None:
             total = coll.count_documents(query) if page is not None and limit is not None else 0
 
+            if summary:
+                # Project lightweight summary fields BEFORE $sort so MongoDB never
+                # exceeds the 32 MB in-memory sort limit on full documents.
+                pipeline = [
+                    {"$match": query},
+                    _tc_counts_stage(),
+                    {
+                        "$project": {
+                            "_id": 1,
+                            "id": 1,
+                            "slug": 1,
+                            "title": 1,
+                            "difficulty": 1,
+                            "tags": 1,
+                            "status": 1,
+                            "version": 1,
+                            "supportedLanguages": 1,
+                            "executionLimits": 1,
+                            "createdAt": 1,
+                            "updatedAt": 1,
+                            "publicTestCasesCount": 1,
+                            "hiddenTestCasesCount": 1,
+                            "testCasesCount": (
+                                {"$size": {"$ifNull": ["$testCases", []]}}
+                                if include_hidden
+                                else "$publicTestCasesCount"
+                            ),
+                        }
+                    },
+                    {"$sort": {"createdAt": -1}},
+                ]
+                if page is not None and limit is not None:
+                    skip = (page - 1) * limit
+                    pipeline.append({"$skip": skip})
+                    pipeline.append({"$limit": limit})
+
+                cursor = coll.aggregate(pipeline, allowDiskUse=True)
+                for doc in cursor:
+                    if not doc.get("id") and "_id" in doc:
+                        doc["id"] = str(doc["_id"])
+                    doc.pop("_id", None)
+                    doc.pop("createdAt", None)
+                    doc.pop("testCases", None)
+                    questions.append(QuestionSummary(**doc))
+
+                if page is not None and limit is not None:
+                    return {
+                        "items": questions,
+                        "total": total,
+                        "page": page,
+                        "limit": limit,
+                        "totalPages": max(1, (total + limit - 1) // limit),
+                    }
+                return questions
+
             pipeline = [
                 {"$match": query},
                 {"$sort": {"createdAt": -1}},
@@ -175,44 +230,7 @@ class QuestionService:
             if not include_hidden:
                 pipeline.append(_strip_hidden_tc_stage())
 
-            if summary:
-                pipeline.append({
-                    "$project": {
-                        "_id": 1,
-                        "id": 1,
-                        "slug": 1,
-                        "title": 1,
-                        "difficulty": 1,
-                        "tags": 1,
-                        "status": 1,
-                        "version": 1,
-                        "supportedLanguages": 1,
-                        "executionLimits": 1,
-                        "updatedAt": 1,
-                        "publicTestCasesCount": 1,
-                        "hiddenTestCasesCount": 1,
-                        "testCasesCount": {"$size": {"$ifNull": ["$testCases", []]}},
-                    }
-                })
-                cursor = coll.aggregate(pipeline)
-                for doc in cursor:
-                    if not doc.get("id") and "_id" in doc:
-                        doc["id"] = str(doc["_id"])
-                    doc.pop("_id", None)
-                    doc.pop("testCases", None)
-                    questions.append(QuestionSummary(**doc))
-
-                if page is not None and limit is not None:
-                    return {
-                        "items": questions,
-                        "total": total,
-                        "page": page,
-                        "limit": limit,
-                        "totalPages": max(1, (total + limit - 1) // limit),
-                    }
-                return questions
-
-            cursor = coll.aggregate(pipeline)
+            cursor = coll.aggregate(pipeline, allowDiskUse=True)
             for doc in cursor:
                 if not doc.get("id") and "_id" in doc:
                     doc["id"] = str(doc["_id"])

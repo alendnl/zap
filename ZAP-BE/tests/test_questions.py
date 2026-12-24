@@ -326,4 +326,68 @@ def test_question_summary_and_detail_counts_preserve_hidden_stripping():
     client.delete(f"/api/v1/questions/{qid}")
 
 
+def test_list_questions_projects_before_sort_and_allows_disk_use():
+    """Regression test: avoid MongoDB 32 MB in-memory sort limit when listing questions."""
+    from unittest.mock import MagicMock
+    from app.questions.service import QuestionService
+
+    recorded = []
+
+    class RecordingCollection:
+        def count_documents(self, query):
+            return 1
+
+        def aggregate(self, pipeline, **kwargs):
+            recorded.append((pipeline, kwargs))
+            return [
+                {
+                    "_id": "q-1",
+                    "id": "q-1",
+                    "slug": "sort-safety",
+                    "title": "Sort Safety",
+                    "difficulty": "MEDIUM",
+                    "tags": [],
+                    "status": "DRAFT",
+                    "version": 1,
+                    "supportedLanguages": ["python"],
+                    "executionLimits": {"timeMs": 2000, "memoryMb": 256, "outputKb": 1024},
+                    "createdAt": "2026-12-24T10:00:00+00:00",
+                    "updatedAt": "2026-12-24T10:00:00+00:00",
+                    "publicTestCasesCount": 3,
+                    "hiddenTestCasesCount": 7,
+                    "testCasesCount": 3,
+                    "statement": "Required only for full listing",
+                    "testCases": [],
+                }
+            ]
+
+    mock_db = MagicMock()
+    mock_db.questions = RecordingCollection()
+    svc = QuestionService(mock_db)
+
+    # summary=True must $project before $sort and pass allowDiskUse=True
+    svc.list_questions(summary=True, page=2, limit=100, include_hidden=False)
+    pipeline, kwargs = recorded[-1]
+    stage_names = [next(iter(stage.keys())) for stage in pipeline]
+    assert kwargs.get("allowDiskUse") is True
+    assert stage_names.index("$project") < stage_names.index("$sort")
+    assert "$skip" in stage_names and "$limit" in stage_names
+    project_spec = pipeline[stage_names.index("$project")]["$project"]
+    assert project_spec["createdAt"] == 1
+    assert project_spec["testCasesCount"] == "$publicTestCasesCount"
+
+    # summary=True with include_hidden=True counts all test cases
+    svc.list_questions(summary=True, include_hidden=True)
+    pipeline_hid, kwargs_hid = recorded[-1]
+    assert kwargs_hid.get("allowDiskUse") is True
+    project_hid = next(s["$project"] for s in pipeline_hid if "$project" in s)
+    assert project_hid["testCasesCount"] == {"$size": {"$ifNull": ["$testCases", []]}}
+
+    # summary=False also passes allowDiskUse=True
+    svc.list_questions(summary=False, page=2, limit=100)
+    _, kwargs_full = recorded[-1]
+    assert kwargs_full.get("allowDiskUse") is True
+
+
+
 
