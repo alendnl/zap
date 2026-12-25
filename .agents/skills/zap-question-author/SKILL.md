@@ -1,107 +1,220 @@
 ---
 name: zap-question-author
 description: >-
-  Author or convert DSA and competitive-programming problems into validated ZAP Question JSON
-  payloads (with rich story-based statements, detailed explanations, ioSchema, solver-verified
-  testCases, and 5-language starterCode) and optionally upload them via the ZAP admin API.
-  Activate whenever a user provides a problem statement, problem gists/list, or test cases to
-  author, format, convert, prepare for /admin/questions, or upload to ZAP.
+  Author original university-level DSA / competitive-programming contest questions
+  (single or bulk, any topic, any count) or convert raw problem descriptions into
+  validated ZAP Question JSON payloads for /api/v1/questions and /admin/questions.
+  Activate whenever the user asks to generate coding/contest/assessment questions,
+  create story-based DSA problems, produce 10-testcase ZAP JSON batches, format or
+  convert an existing problem into ZAP's ioSchema + 5-language starterCode format,
+  or upload questions to ZAP.
 ---
 
 # ZAP Question Author (`zap-question-author`)
 
-Author story-based DSA problems or convert raw problem descriptions into validated ZAP Question JSON payloads ready for `/admin/questions` or direct API upload.
+Generate original, contest-grade DSA problems — or convert raw problem statements — into validated ZAP Question JSON payloads ready for `/admin/questions` or `POST /api/v1/questions`.
 
-## Mode Selection
+This skill targets ZAP's **function-based** execution engine (`mode: "FUNCTION"`, `methodName: "solve"`), not stdin/stdout `PROGRAM` mode unless the user explicitly asks for `main()` stdin/stdout parsing.
 
-1. **Conversion Mode** (user supplies a complete statement, constraints, and raw test cases):
-   - **Preserve Original Content Faithfully**: Never alter, simplify, or invent problem requirements, constraints, test case input values, or `expectedOutput` values. Only structure them into ZAP's JSON + `ioSchema` format.
-   - **JSON-Only Output When Ready**: Return **only** the single valid JSON object unless the user asked for a file, summary, or API upload.
+## Modes & Clarification Rule
 
-2. **Story-Based Authoring & Upload Mode** (user supplies problem gists, topics, or asks to create scenario/story-based questions, generate test cases, and/or upload):
-   - Follow all **Story & Clarity Standards**, **Test Case & Solver Verification**, and **API Upload Workflow** rules below.
-
-## Non-Negotiable Rules
-
-1. **Ask Only If Absolutely Necessary**: Do NOT ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `methodName`, or `PUBLIC`/`HIDDEN` split). ONLY ask a short, targeted question if there is genuine ambiguity that cannot be resolved from the prompt (e.g., contradictory expected outputs or unclear target environment).
-2. **Never Guess Outputs**: Every generated test case's `expectedOutput` MUST be verified by executing a reference solver against `testCase.input`.
-3. **Always Validate Before Finalizing or Uploading**: Run `validate_question_json.py` (with `--fill-starter` when generating `starterCode`) and confirm exit code `0`.
+1. **Authoring Mode (default)** — User asks to generate 1 or N questions on a topic (e.g., "generate 5 medium hashing questions", "create contest problems on trees"). Follow every authoring, story, no-leakage, test-case, and validation rule below.
+2. **Conversion Mode** — User supplies a complete problem statement, constraints, and raw test cases to format for ZAP. Preserve the original requirements, constraints, test-case inputs, and `expectedOutput` values faithfully — do not invent, simplify, or alter them. Structure them into ZAP JSON + `ioSchema`, align `starterCode`, and validate (skip `--strict-contest` if the supplied problem doesn't have 10 test cases / 3 examples).
+3. **Ask Only on Genuine Ambiguity** — Never ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
 
 ---
 
-## Story & Clarity Standards (Scenario-Based Questions)
+## Input Configuration & Defaults
 
-When authoring scenario/story-based questions, students must be able to read the problem once, understand every rule, and break it down cleanly without guessing hidden requirements:
+Authoring Mode accepts:
+- Number of questions
+- Primary DSA topic(s) — distribute meaningfully if multiple are given (do not assume any default topic)
+- Allowed secondary topics (optional)
+- Difficulty: `EASY`, `MEDIUM`, or `HARD`
+- Story theme, additional restrictions, or previously generated questions to avoid (optional)
 
-1. **Rich, Grounded Narrative (5–10 Lines)**:
-   - Write a coherent **5–10 line** story (1–2 well-structured paragraphs) set in a realistic, everyday or domain-grounded context (e.g., transit, retail, logistics, scheduling, finance, agriculture, manufacturing, hospitality, publishing).
-   - Never write a 2–3 line stub or "dummy" scenario.
-   - Vary settings across a batch and avoid repetitive sci-fi clichés (do not reuse words like *telemetry*, *beacon*, *orbital*, *cipher*, *sensor*, *relay* across problems).
-2. **Complete, Unambiguous Specification**:
-   - Explicitly explain **every input parameter** and what its elements represent in the story.
-   - State **all rules, boundary conditions, and edge cases** clearly:
-     - Indexing (`0`-based vs `1`-based), inclusive vs exclusive ranges, empty/single-element behavior, and what to return when no valid answer exists (e.g., `-1`, `0`, `""`, `[]`).
-     - Tie-breakers (e.g., earliest index, largest sum, lexicographically smallest).
-     - Modulo requirements (e.g., `10^9 + 7`) if sums/counts can overflow.
-     - Deterministic ordering rules when returning arrays/groups under `compareMode: "EXACT"` (e.g., preserve relative order, or sort inner/outer lists).
-   - Keep the problem balanced: clear and self-contained for students to break down, without leaking the implementation code in the statement.
-3. **Clear `examples` & Detailed `explanation`**:
-   - Provide **2–3 `examples`**, each with a step-by-step `explanation` that traces *why* the input produces that output in terms of the story.
-   - Write a thorough, student-friendly `explanation` (editorial) covering:
-     - The core intuition / pattern (why brute force is slow or what invariant the optimal approach maintains).
-     - Step-by-step walkthrough of the algorithm.
-     - Key edge cases to watch out for.
-     - Time and space complexity.
+Defaults (unless explicitly overridden):
+- `difficulty`: `"MEDIUM"`
+- Test cases per question: **10** (**3 `PUBLIC`** + **7 `HIDDEN`**)
+- Examples per question: **3** (matching the 3 `PUBLIC` test cases)
+- `supportedLanguages`: `["python", "c", "cpp", "java", "node"]`
+- `executionLimits`: `{ "timeMs": 2000, "memoryMb": 256, "outputKb": 1024 }`
+- `ioSchema`: `{ "mode": "FUNCTION", "methodName": "solve", "outputFormat": "JSON", "compareMode": "EXACT", "mutateParamIndex": 0 }`
+- `status`: `"DRAFT"` (keeps contest questions off the public catalog; use `"PUBLISHED"` only when explicitly requested)
 
 ---
 
-## Test Case & Solver Verification Standards
+## Problem Quality, Story & No-Leakage Standards
 
-1. **Count & Split**:
-   - Keep total test cases `<= 10` per question unless the user asks for more (typically **2–3 `PUBLIC`** matching the examples + **7–8 `HIDDEN`** = **9–10 total**).
-2. **Edge-Case Coverage**:
-   - Include minimum-size/empty inputs, single-element inputs, all-identical elements, strictly sorted/reverse inputs, boundary thresholds (`k = 0`, `k >= n`, exact equality vs strict inequality), and impossible/not-found cases.
-3. **Programmatic Reference-Solver Check**:
-   - Run a Python reference solver over every `(input, expectedOutput)` pair and assert exact equality before running the schema validator or uploading.
+### Quality Bar
+Act as a university-level / ICPC / Codeforces problem setter. Students should have to understand an unfamiliar scenario, identify the underlying pattern, derive logical relationships, and implement an efficient solution. Every problem must:
+- Be original (or a substantially original variation), deterministic, independently solvable, and technically sound within the execution limits.
+- Contain at least one non-obvious observation for `MEDIUM` and multiple interacting observations for `HARD`.
+- Have constraints that justify the intended efficient algorithm (brute force must be too slow for max constraints on `MEDIUM`/`HARD`).
+- Avoid bare textbook exercises (e.g., "count frequencies", "reverse a linked list", "find tree height", "implement binary search", "find max", "check palindrome") unless explicitly requested — embed those mechanics inside a meaningful logical challenge.
+
+### Story & Problem Statement (~250–500 words)
+Write an immersive, contest-style problem statement so students can read it once and break down every rule without guessing hidden requirements:
+- Naturally cover: background/setting, characters or system, the specific challenge and why it matters, available input data, rules, restrictions/exceptional conditions, and the exact value the function must return.
+- **Meaningful, not decorative**: every rule in the story must map to an actual computational requirement — never paste a long intro onto an unrelated standard prompt.
+- **Diverse themes across a batch**: rotate through varied real-world or fictional settings (e.g., campus festivals, archaeology, detective investigations, railways, hospitals, wildlife conservation, museums, digital banking, airports, film production, disaster response, scientific experiments, sports, fantasy kingdoms, space missions). Avoid repeatedly using generic companies, employees, warehouses, or inventory systems, and avoid recycling the same sci-fi vocabulary across problems.
+
+### Naturally Embedded Edge Cases
+Weave important edge cases seamlessly into the story rather than calling them out as a checklist, while keeping every rule unambiguous:
+- Instead of "You cannot remove the entire array", write: "The depot must retain at least one shipment for the scheduled delivery, so the entire collection cannot be discarded."
+- Instead of "Duplicates are allowed", write: "Multiple students may share the same identification number because it represents an assigned room rather than a unique student ID."
+- Instead of "Return -1 if impossible", write: "If no arrangement satisfies the inspection requirements, return `-1` to indicate that the plan cannot be approved."
+
+Explicitly cover indexing (`0`-based vs `1`-based), inclusive vs exclusive bounds, empty/single-element behavior, tie-breaking rules (e.g., earliest index, lexicographically smallest), modulo rules (if sums/counts can overflow), and deterministic output ordering under `compareMode: "EXACT"`.
+
+### Zero Algorithm Leakage
+Student-facing text (`title`, `statement`, `examples`) must **never** reveal the intended algorithm, data structure, or solution logic. Do not write hints like "use a HashMap/HashSet", "apply prefix sum", "use sliding window/two pointers", "perform BFS/DFS", "use DP/binary search/monotonic stack/priority queue", "store previous indices", or "maintain a frequency map". Algorithm names belong **only** in metadata `tags`. Avoid complexity requirements that directly give away the approach unless strictly required to define the problem.
+
+### Diversity & Anti-Repetition
+Every question in a batch must test a distinct underlying logical challenge, state transition, mathematical relationship, or optimization condition — never repeat the same algorithm with swapped character names, story settings, input values, or return formats. Compare against any user-provided list of previously generated questions before drafting.
+
+### Difficulty Calibration
+- **EASY**: One primary observation, direct application of the topic, limited edge cases.
+- **MEDIUM**: At least one non-obvious observation, interacting conditions, brute force works on small cases but fails max constraints, meaningful edge cases, optionally combines 1–2 secondary techniques.
+- **HARD**: Multiple interacting observations, richer state relationships, advanced optimization or multi-technique composition, careful complexity and overflow analysis.
+
+Difficulty must come from the computational problem — never from confusing wording, contrived input formats, or bloated prose.
 
 ---
 
-## Schema & Starter Code Workflow
+## Constraints & Data Structure Representations
 
-1. **Read the Schema Reference (if needed)**: See [`references/schema-contract.md`](./references/schema-contract.md) for the exact `IOType` table, 5-language type mappings, and worked examples.
-2. **Infer `ioSchema`**:
-   - `mode`: `"FUNCTION"` (default) or `"PROGRAM"` (only when full `main()` stdin/stdout parsing is explicitly required).
-   - `methodName`: `"solve"` by default.
-   - Map parameters in order using supported `IOType`s (`int`, `long`, `double`, `bool`, `char`, `string`, `1D[]`, `2D[][]`, `TreeNode`, `ListNode`). Prefer `long` / `long[]` / `long[][]` when constraints exceed 32-bit signed integers (`> 2e9`).
-   - `returnType`: prefer returning the answer directly (`int`, `long`, `string`, `int[]`, etc.). Use `"void_stdout"` only for multi-token custom stdout, or `"void_inplace"` (with `mutateParamIndex`) for in-place mutations.
-   - `outputFormat`: `"JSON"` (default) or `"LINES"`.
-   - `compareMode`: `"EXACT"` (default), `"UNORDERED"`, or `"FLOAT_1E6"`.
-3. **Convert `testCases`**:
-   - In `"FUNCTION"` mode, serialize every `testCase.input` as a JSON array string matching `ioSchema.params` in exact order and type.
-   - Serialize `expectedOutput` cleanly (JSON-encoded for arrays/booleans/ints/strings; preserve raw strings when converting).
-4. **Generate & Align `starterCode`**:
-   - Include all 5 languages (`python`, `node`, `cpp`, `java`, `c`).
-   - Use `--fill-starter` in the validator (or `ZAP-BE/app/questions/schema_utils.py:generate_starter_code`) so C's `Size`/`returnSize`/`returnColumnSizes` signatures always match `ioSchema`.
-5. **Validate Programmatically**:
+- Tailor constraints to the specific problem and intended algorithm (never copy-paste identical constraints across questions). Cover applicable bounds: array/string lengths, node/edge counts, numeric ranges, allowed characters, duplicates, negatives/zeros, empty-input allowance, graph properties (directed/undirected, weighted/unweighted, connected, cycles, self-loops, parallel edges), and tree properties.
+- Every example and test case must strictly obey the constraints.
+- **Overflow safety**: confirm the return type holds every valid answer; otherwise tighten constraints, apply a clearly specified modulo, or use `long`.
+- **Compiler-compatible representations**: for complex structures, default to supported flat arrays with explicit definitions (do **not** assume `null` values inside `int[]` or custom node classes unless explicitly requested):
+  - **Trees**: level-order, parent, or edge array — define root identification, missing-child representation, value uniqueness, node vs index identity, and tree validity.
+  - **Graphs**: separate `u`, `v` (and optional `w`) arrays or a clearly defined flattened edge format — define numbering, direction, weights, connectivity, duplicate edges, and self-loops.
+  - **Linked lists**: value arrays (or explicit next-index arrays when pointer structure matters).
+  - **Queries**: supported 1D arrays with clearly documented order and meaning (avoid assuming 2D arrays unless confirmed).
+
+---
+
+## Function-Based Compiler & Schema Contract
+
+Preserve ZAP's function-based execution model. Every problem must follow:
+- `ioSchema.mode`: `"FUNCTION"`, `ioSchema.methodName`: `"solve"`, `ioSchema.mutateParamIndex`: `0`, `ioSchema.outputFormat`: `"JSON"`, `ioSchema.compareMode`: `"EXACT"`.
+- **Default portable parameter/return types**: `int`, `bool`, `string`, `int[]`, `string[]`.
+  - Always use `bool` — the live `/api/v1/questions` API **rejects** `boolean`.
+  - Never use `void_stdout` for value-returning functions or leave `params` empty when arguments exist.
+  - Avoid custom node/object/HashMap/Set parameters and avoid `Object[]`.
+  - Need `long`, `double`, `char`, `2D[][]`, `TreeNode`, `ListNode`, `LINES`, `UNORDERED`, `FLOAT_1E6`, `void_inplace`, `void_stdout`, or `PROGRAM`? Read [`references/schema-contract.md`](./references/schema-contract.md) for the exact cross-language mapping and rules.
+- **No I/O or solutions in `starterCode`**: all 5 languages (`python`, `c`, `cpp`, `java`, `node`) must define `solve` with identical logical parameter names, order, and return type (`class Solution` for Python/Node/C++/Java; standalone function with harness-generated `Size`/`returnSize` params in C), valid placeholder returns, and **no** `main()`, `Scanner`, `input()`, `stdin`, print statements, test runners, or solution logic. Always generate/align `starterCode` via `--fill-starter` in the validator so C signatures never drift.
+
+### Naming Conventions
+- **`slug`**: unique lowercase kebab-case tied to the story (e.g., `midnight-railway-platform-allocation`).
+- **`title`**: creative, professional, story-related, and free of algorithm names.
+- **`tags`**: lowercase DSA topic tags (primary + relevant secondary techniques only).
+
+### Exact JSON Structure (Authoring Default)
+Populate every field below and omit undocumented fields. Do **not** include top-level `explanation` or `solutions` unless the user explicitly asks for them (ZAP's model accepts them as optional fields, while contest-bank payloads omit them to avoid leaking solutions).
+
+```json
+{
+  "slug": "",
+  "title": "",
+  "difficulty": "MEDIUM",
+  "tags": [],
+  "statement": "",
+  "examples": [
+    {
+      "input": "",
+      "output": "",
+      "explanation": "",
+      "image": null
+    }
+  ],
+  "constraints": [],
+  "testCases": [
+    {
+      "id": "",
+      "visibility": "PUBLIC",
+      "input": "",
+      "expectedOutput": "",
+      "enabled": true
+    }
+  ],
+  "executionLimits": {
+    "timeMs": 2000,
+    "memoryMb": 256,
+    "outputKb": 1024
+  },
+  "supportedLanguages": ["python", "c", "cpp", "java", "node"],
+  "starterCode": {
+    "python": "",
+    "c": "",
+    "cpp": "",
+    "java": "",
+    "node": ""
+  },
+  "ioSchema": {
+    "mode": "FUNCTION",
+    "methodName": "solve",
+    "params": [],
+    "returnType": "",
+    "mutateParamIndex": 0,
+    "outputFormat": "JSON",
+    "compareMode": "EXACT"
+  },
+  "status": "DRAFT"
+}
+```
+
+---
+
+## Test Cases, Examples & Serialization
+
+### Test Case Distribution (Authoring Mode)
+Generate **exactly 10** test cases per question — **3 `PUBLIC`** and **7 `HIDDEN`** — each with a unique UUID `id` and `enabled: true`:
+- **3 `PUBLIC` cases**: (1) basic operation, (2) important rule/condition, (3) less obvious scenario.
+- **7 `HIDDEN` cases**: non-redundant, constraint-valid cases tailored to the problem — choose from minimum/maximum boundaries, single-element (or empty, if allowed), duplicate-heavy/all-identical/all-distinct, negative/zero (if allowed), impossible/no-answer, multiple-valid (verifying tie-break), already-valid, repeated patterns, large/overflow-risk values, off-by-one boundaries, anti-greedy traps, anti-brute-force stress cases, and special-restriction edge cases. Never make all cases pass with a constant return value.
+
+### Sample Explanations
+Generate **exactly 3 `examples`** matching the 3 `PUBLIC` test cases (`image: null`). Each `explanation` must clearly trace which elements, positions, paths, or operations produce the output, why rules are satisfied, and why a better answer is impossible (when relevant) — without naming or explaining the optimized algorithm.
+
+### Input & Output Encoding
+- `testCases[i].input`: a JSON-encoded array of the logical function arguments matching `ioSchema.params` order. Array parameters stay nested inside the outer array, and C array size parameters are **never** included.
+  - `solve(int[] nums, int p)` → `"[[3, 1, 4, 2], 6]"`
+  - `solve(string s1, string s2)` → `"[\"ab\", \"eidbaooo\"]"`
+  - `solve(int[] nums)` → `"[[1, 2, 3, 4]]"`
+  - `solve(int n)` → `"[5]"`
+- `expectedOutput`: string containing the serialized result matching `returnType`:
+  - `int` → `"5"`, `bool` → `"true"`, `int[]` → `"[1,2,3]"`, `string` → `"\"result\""`
+
+---
+
+## Solver Verification & Schema Validation (Required)
+
+Never guess an expected output. Before finalizing or uploading:
+
+1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Never include the solver or its analysis in the final JSON output.
+2. **Deterministic Schema & Starter Code Validation**:
    ```bash
+   # Authoring Mode (strict 10-case / 3-example / DRAFT / solve checks + starterCode generation):
+   .venv/bin/python .agents/skills/zap-question-author/scripts/validate_question_json.py --fill-starter --strict-contest <path-to-question-or-batch.json>
+
+   # Conversion Mode (flexible count/status/methodName):
    .venv/bin/python .agents/skills/zap-question-author/scripts/validate_question_json.py --fill-starter <path-to-question.json>
    ```
-   Fix any schema, JSON-arity, or starter-signature mismatch before finalizing or uploading.
+   The validator supports both a single JSON object and a JSON array of questions. Fix every reported error and confirm exit code `0` before outputting or uploading.
+
+---
+
+## Output Rules
+
+- **Authoring Mode (JSON output)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, intro/outro, solution explanations, algorithm hints, or complexity analysis.
+- **Conversion Mode (JSON output)**: Return **only** the single valid JSON object unless the user asked for a file, summary, or upload.
+- **Large batches**: If the batch is too large for a single response, write a complete `.json` file with every question intact — never truncate JSON, shrink test cases, shorten statements, omit starter code, or drop example explanations.
 
 ---
 
 ## API Upload Workflow (When Requested)
 
-When the user asks to upload questions to ZAP:
-
-1. **Resolve API Base URL**:
-   - Read `NEXT_PUBLIC_API_URL` from `ZAP-FE/.env.local` (e.g., `https://zap-api-394729648143.us-central1.run.app` or local `http://localhost:8000`).
-2. **Set Visibility & Tags**:
-   - `difficulty`: `"EASY"`, `"MEDIUM"`, or `"HARD"`.
-   - `tags`: include topic and data-structure tags (e.g., `["two-pointers", "array"]`, `["sliding-window", "string"]`, `["hashing"]`, `["prefix-sum"]`, `["stack", "monotonic-stack"]`). Do **not** add `"basic-programming"` for DSA/contest questions.
-   - `status`: use `"DRAFT"` when the user wants questions kept off the main student home page for later contest use; use `"PUBLISHED"` only when explicitly requested for the public catalog.
-3. **Check Slug Uniqueness**:
-   - Query `GET <API_BASE>/api/v1/questions?summary=true&status=PUBLISHED`, `DRAFT`, and `ARCHIVED` to ensure no slug collides (`409 Conflict`).
-4. **Upload & Verify**:
-   - `POST <API_BASE>/api/v1/questions` with `Content-Type: application/json` for each validated question JSON.
-   - Confirm HTTP `201 Created` and report the created `id`, `slug`, `difficulty`, `status`, and test case counts.
+1. **Resolve API Base URL**: read `NEXT_PUBLIC_API_URL` from `ZAP-FE/.env.local` (or local `http://localhost:8000`).
+2. **Check Slug Uniqueness**: query `GET <API_BASE>/api/v1/questions?summary=true&status=PUBLISHED`, `DRAFT`, and `ARCHIVED` so no slug triggers `409 Conflict`.
+3. **Upload & Verify**: `POST <API_BASE>/api/v1/questions` with `Content-Type: application/json` for each validated question object. Confirm HTTP `201 Created` and report each created `id`, `slug`, `difficulty`, `status`, and `PUBLIC`/`HIDDEN` test case counts.

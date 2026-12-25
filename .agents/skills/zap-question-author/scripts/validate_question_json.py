@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic validator for ZAP Question JSON payloads."""
+"""Deterministic validator for ZAP Question JSON payloads (single object or batch array)."""
 
 import argparse
 import json
@@ -15,25 +15,39 @@ if str(ZAP_BE_DIR) not in sys.path:
 from app.questions.models import QuestionCreate
 from app.questions.schema_utils import generate_starter_code, validate_io_schema_and_testcases
 
+EXPECTED_LANGUAGES = ["python", "c", "cpp", "java", "node"]
+_FORBIDDEN_STARTER_PATTERNS = [
+    (re.compile(r"\bmain\s*\("), "main()"),
+    (re.compile(r"\bScanner\b"), "Scanner"),
+    (re.compile(r"\binput\s*\("), "input()"),
+    (re.compile(r"\bstdin\b"), "stdin"),
+    (re.compile(r"\bconsole\.log\s*\("), "console.log()"),
+    (re.compile(r"\bprintf\s*\("), "printf()"),
+    (re.compile(r"\bprint\s*\("), "print()"),
+]
+
 
 def _check_starter_signatures(question: QuestionCreate) -> list[str]:
     errors: list[str] = []
     if not question.ioSchema:
         return ["ioSchema is missing"]
     if question.ioSchema.mode.value == "PROGRAM":
-        for lang in ("python", "node", "cpp", "java", "c"):
+        for lang in EXPECTED_LANGUAGES:
             if not question.starterCode.get(lang, "").strip():
                 errors.append(f"starterCode[{lang}] is empty")
         return errors
 
     method = question.ioSchema.methodName
-    for lang in ("python", "node", "cpp", "java", "c"):
+    for lang in EXPECTED_LANGUAGES:
         code = question.starterCode.get(lang, "")
         if not code.strip():
             errors.append(f"starterCode[{lang}] is missing")
             continue
         if not re.search(rf"\b{re.escape(method)}\s*\(", code):
             errors.append(f"starterCode[{lang}] missing method '{method}'")
+        for pattern, label in _FORBIDDEN_STARTER_PATTERNS:
+            if pattern.search(code):
+                errors.append(f"starterCode[{lang}] contains forbidden '{label}' in FUNCTION mode")
 
     # Verify C array size and returnSize parameters
     c_code = question.starterCode.get("c", "")
@@ -62,10 +76,123 @@ def _check_starter_signatures(question: QuestionCreate) -> list[str]:
     return errors
 
 
+def _outputs_equivalent(a: str, b: str) -> bool:
+    if a.strip() == b.strip():
+        return True
+    try:
+        return json.loads(a) == json.loads(b)
+    except Exception:
+        return False
+
+
+def _validate_strict_contest(question: QuestionCreate) -> list[str]:
+    errors: list[str] = []
+    if question.ioSchema is None:
+        return ["ioSchema is missing"]
+    if question.ioSchema.mode.value != "FUNCTION":
+        errors.append(f"expected ioSchema.mode='FUNCTION', got '{question.ioSchema.mode.value}'")
+    if question.ioSchema.methodName != "solve":
+        errors.append(f"expected ioSchema.methodName='solve', got '{question.ioSchema.methodName}'")
+    if question.ioSchema.returnType == "void_stdout":
+        errors.append("returnType 'void_stdout' is not allowed for return-based contest questions")
+    if set(question.supportedLanguages) != set(EXPECTED_LANGUAGES):
+        errors.append(f"supportedLanguages must contain {EXPECTED_LANGUAGES}, got {question.supportedLanguages}")
+    if question.status.value != "DRAFT":
+        errors.append(f"expected status='DRAFT' in strict contest mode, got '{question.status.value}'")
+
+    tcs = question.testCases
+    if len(tcs) != 10:
+        errors.append(f"expected exactly 10 testCases, got {len(tcs)}")
+    public_tcs = [tc for tc in tcs if tc.visibility.value == "PUBLIC"]
+    hidden_tcs = [tc for tc in tcs if tc.visibility.value == "HIDDEN"]
+    if len(public_tcs) != 3 or len(hidden_tcs) != 7:
+        errors.append(f"expected 3 PUBLIC and 7 HIDDEN testCases, got {len(public_tcs)} PUBLIC / {len(hidden_tcs)} HIDDEN")
+    if any(not tc.enabled for tc in tcs):
+        errors.append("all testCases must have enabled=true")
+
+    if len(question.examples) != 3:
+        errors.append(f"expected exactly 3 examples, got {len(question.examples)}")
+    else:
+        for idx, ex in enumerate(question.examples):
+            if ex.image is not None:
+                errors.append(f"examples[{idx}].image must be null")
+            if not (ex.explanation and ex.explanation.strip()):
+                errors.append(f"examples[{idx}].explanation must be non-empty")
+            if idx < len(public_tcs):
+                if not _outputs_equivalent(ex.input, public_tcs[idx].input):
+                    errors.append(f"examples[{idx}].input does not match PUBLIC testCases[{idx}].input")
+                if not _outputs_equivalent(ex.output, public_tcs[idx].expectedOutput):
+                    errors.append(f"examples[{idx}].output does not match PUBLIC testCases[{idx}].expectedOutput")
+
+    if not question.constraints:
+        errors.append("constraints must not be empty")
+    if not question.tags:
+        errors.append("tags must not be empty")
+    return errors
+
+
+def _validate_one(
+    raw_item: dict,
+    *,
+    fill_starter: bool,
+    strict_contest: bool,
+    label: str,
+) -> tuple[dict, QuestionCreate | None, list[str]]:
+    errors: list[str] = []
+    try:
+        question = QuestionCreate(**raw_item)
+    except Exception as exc:
+        return raw_item, None, [f"{label}: PYDANTIC VALIDATION FAILED: {exc}"]
+
+    if fill_starter and question.ioSchema is not None:
+        raw_item["starterCode"] = generate_starter_code(question.ioSchema)
+        question = QuestionCreate(**raw_item)
+
+    if question.ioSchema is None:
+        return raw_item, question, [f"{label}: VALIDATION FAILED: ioSchema is required"]
+
+    try:
+        validate_io_schema_and_testcases(question.ioSchema, question.testCases)
+    except ValueError as exc:
+        errors.append(f"{label}: IOSCHEMA / TESTCASE VALIDATION FAILED: {exc}")
+
+    if not question.testCases:
+        errors.append(f"{label}: VALIDATION FAILED: testCases must not be empty")
+    else:
+        seen_ids: set[str] = set()
+        for tc in question.testCases:
+            if not tc.id or not tc.id.strip():
+                errors.append(f"{label}: testCase id must be non-empty")
+            elif tc.id in seen_ids:
+                errors.append(f"{label}: duplicate testCase id '{tc.id}'")
+            else:
+                seen_ids.add(tc.id)
+
+    for err in _check_starter_signatures(question):
+        errors.append(f"{label}: STARTER CODE ERROR: {err}")
+
+    if strict_contest:
+        for err in _validate_strict_contest(question):
+            errors.append(f"{label}: CONTEST CHECK FAILED: {err}")
+
+    return raw_item, question, errors
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate ZAP Question JSON against ioSchema and testCases.")
+    parser = argparse.ArgumentParser(
+        description="Validate ZAP Question JSON (single object or batch array) against ioSchema and testCases."
+    )
     parser.add_argument("json_path", help="Path to question JSON file (or '-' for stdin)")
-    parser.add_argument("--fill-starter", action="store_true", help="Regenerate starterCode from ioSchema and rewrite file")
+    parser.add_argument(
+        "--fill-starter",
+        action="store_true",
+        help="Regenerate starterCode from ioSchema and rewrite file",
+    )
+    parser.add_argument(
+        "--strict-contest",
+        action="store_true",
+        help="Enforce authoring-mode checks (10 testCases: 3 PUBLIC + 7 HIDDEN, 3 matching examples, DRAFT, solve)",
+    )
     args = parser.parse_args()
 
     raw = sys.stdin.read() if args.json_path == "-" else Path(args.json_path).read_text(encoding="utf-8")
@@ -75,42 +202,57 @@ def main() -> int:
         print(f"INVALID JSON: {exc}", file=sys.stderr)
         return 1
 
-    try:
-        question = QuestionCreate(**data)
-    except Exception as exc:
-        print(f"PYDANTIC VALIDATION FAILED: {exc}", file=sys.stderr)
+    is_batch = isinstance(data, list)
+    if not is_batch and not isinstance(data, dict):
+        print("INVALID JSON: root must be a question object or an array of question objects", file=sys.stderr)
+        return 1
+    if is_batch and not data:
+        print("INVALID JSON: question array must not be empty", file=sys.stderr)
         return 1
 
-    if args.fill_starter and question.ioSchema is not None and args.json_path != "-":
-        data["starterCode"] = generate_starter_code(question.ioSchema)
-        Path(args.json_path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        question = QuestionCreate(**data)
+    items = data if is_batch else [data]
+    all_errors: list[str] = []
+    validated: list[QuestionCreate] = []
+    seen_slugs: set[str] = set()
+    updated_items: list[dict] = []
 
-    if question.ioSchema is None:
-        print("VALIDATION FAILED: ioSchema is required", file=sys.stderr)
+    for idx, item in enumerate(items):
+        label = f"question[{idx}]" if is_batch else "question"
+        if not isinstance(item, dict):
+            all_errors.append(f"{label}: expected JSON object, got {type(item).__name__}")
+            updated_items.append(item)
+            continue
+        new_item, q, errs = _validate_one(
+            item,
+            fill_starter=args.fill_starter and args.json_path != "-",
+            strict_contest=args.strict_contest,
+            label=label,
+        )
+        updated_items.append(new_item)
+        all_errors.extend(errs)
+        if q is not None:
+            if q.slug in seen_slugs:
+                all_errors.append(f"{label}: duplicate slug '{q.slug}' in batch")
+            else:
+                seen_slugs.add(q.slug)
+            validated.append(q)
+
+    if args.fill_starter and args.json_path != "-":
+        out_payload = updated_items if is_batch else updated_items[0]
+        Path(args.json_path).write_text(json.dumps(out_payload, indent=2) + "\n", encoding="utf-8")
+
+    if all_errors:
+        for err in all_errors:
+            print(err, file=sys.stderr)
         return 1
 
-    try:
-        validate_io_schema_and_testcases(question.ioSchema, question.testCases)
-    except ValueError as exc:
-        print(f"IOSCHEMA / TESTCASE VALIDATION FAILED: {exc}", file=sys.stderr)
-        return 1
-
-    if not question.testCases:
-        print("VALIDATION FAILED: testCases must not be empty", file=sys.stderr)
-        return 1
-
-    sig_errors = _check_starter_signatures(question)
-    if sig_errors:
-        for err in sig_errors:
-            print(f"STARTER CODE ERROR: {err}", file=sys.stderr)
-        return 1
-
-    print(
-        f"OK: slug={question.slug} method={question.ioSchema.methodName} "
-        f"params={len(question.ioSchema.params)} return={question.ioSchema.returnType} "
-        f"testCases={len(question.testCases)}"
-    )
+    for q in validated:
+        assert q.ioSchema is not None
+        print(
+            f"OK: slug={q.slug} method={q.ioSchema.methodName} "
+            f"params={len(q.ioSchema.params)} return={q.ioSchema.returnType} "
+            f"testCases={len(q.testCases)} status={q.status.value}"
+        )
     return 0
 
 

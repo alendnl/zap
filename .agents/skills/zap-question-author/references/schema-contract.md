@@ -5,9 +5,17 @@
 - `methodName`: identifier (default `"solve"`)
 - `params`: `[{ "name": "<ident>", "type": "<IOType>" }]`
 - `returnType`: `<IOType>` | `"void_stdout"` | `"void_inplace"`
-- `mutateParamIndex`: integer index into `params` (used when `returnType == "void_inplace"`)
+- `mutateParamIndex`: integer index into `params` (keep `0` by default; used when `returnType == "void_inplace"`)
 - `outputFormat`: `"JSON"` (default) | `"LINES"`
 - `compareMode`: `"EXACT"` (default) | `"UNORDERED"` | `"FLOAT_1E6"`
+
+> **API constraint:** Always use `bool` (never `boolean` — `/api/v1/questions` rejects `boolean`). For portable contest problems, prefer `int`, `bool`, `string`, `int[]`, `string[]` (use `long` / `double` / `2D[][]` / `TreeNode` / `ListNode` only when needed or requested). Avoid `Object[]`.
+
+## `expectedOutput` Serialization (`JSON` Mode)
+- `int` / `long`: `"5"`
+- `bool`: `"true"` / `"false"`
+- `int[]`: `"[1,2,3]"`
+- `string`: `"\"result\""` (the judge's `matcher.py` also accepts unquoted `"result"` when converting raw cases)
 
 ## Cross-Language Type Mapping
 
