@@ -10,8 +10,8 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 |---|---|
 | **Project ID** | `zap-platform-prod` |
 | **Project Number** | `394729648143` |
-| **Primary Region** | `us-central1` |
-| **Artifact Registry** | `zap-images` (`us-central1-docker.pkg.dev/zap-platform-prod/zap-images`) |
+| **Primary Region** | `asia-south1` |
+| **Artifact Registry** | `zap-images` (`asia-south1-docker.pkg.dev/zap-platform-prod/zap-images`) |
 | **Secret Manager Secret** | `zap-mongodb-uri` (MongoDB Atlas connection string) |
 
 ---
@@ -21,7 +21,7 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 ### 2.1 `zap-api` (Public Backend Gateway)
 - **Role**: Handles REST requests, question CRUD, auth, user profiles, and submission enqueuing.
 - **Access**: Public (`--allow-unauthenticated`).
-- **URL**: `https://zap-api-394729648143.us-central1.run.app`
+- **URL**: `https://zap-api-394729648143.asia-south1.run.app`
 - **Sizing & Scaling**:
   - CPU: `2`
   - Memory: `2Gi`
@@ -36,7 +36,7 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 ### 2.2 `zap-executor` (Private Sandbox Execution Subsystem)
 - **Role**: Executes untrusted code inside isolated child processes with memory and CPU boundaries.
 - **Access**: Strictly private (`--no-allow-unauthenticated`). Invocable only via authenticated OIDC tokens from Cloud Tasks.
-- **URL**: `https://zap-executor-394729648143.us-central1.run.app`
+- **URL**: `https://zap-executor-394729648143.asia-south1.run.app`
 - **Sizing & Scaling**:
   - CPU: `4`
   - Memory: `4Gi`

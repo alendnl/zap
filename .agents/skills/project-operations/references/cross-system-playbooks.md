@@ -138,12 +138,12 @@ flowchart TD
 
 3. **Verify Updated Settings**:
    ```bash
-   gcloud run services describe zap-executor --project=zap-platform-prod --region=us-central1 --format="table(spec.template.spec.containers[0].resources.limits,spec.template.metadata.annotations['autoscaling.knative.dev/minScale'],spec.template.metadata.annotations['autoscaling.knative.dev/maxScale'])"
+   gcloud run services describe zap-executor --project=zap-platform-prod --region=asia-south1 --format="table(spec.template.spec.containers[0].resources.limits,spec.template.metadata.annotations['autoscaling.knative.dev/minScale'],spec.template.metadata.annotations['autoscaling.knative.dev/maxScale'])"
    ```
 
 4. **Verify Endpoint Health**:
    ```bash
-   curl -s https://zap-api-394729648143.us-central1.run.app/health
+   curl -s https://zap-api-394729648143.asia-south1.run.app/health
    ```
 
 ---

@@ -1,5 +1,5 @@
 {
-  "server_url": "https://zap-api-394729648143.us-central1.run.app",
+  "server_url": "https://zap-api-394729648143.asia-south1.run.app",
   "env_header": "qa",
   "lower_db_name": "zap_platform_lower",
   "prod_db_name": "zap_platform_prod",

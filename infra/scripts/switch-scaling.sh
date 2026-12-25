@@ -30,7 +30,7 @@ fi
 source "$PROFILE_FILE"
 
 PROJECT_ID="${GCP_PROJECT_ID:-zap-platform-prod}"
-REGION="${GCP_LOCATION:-us-central1}"
+REGION="${GCP_LOCATION:-asia-south1}"
 API_SERVICE="zap-api"
 EXECUTOR_SERVICE="zap-executor"
 QUEUE="zap-submissions"

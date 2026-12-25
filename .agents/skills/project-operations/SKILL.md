@@ -40,7 +40,7 @@ flowchart TD
         GH_REL["Releases, PRs & Commits"]
     end
 
-    subgraph GCP["Google Cloud Platform (zap-platform-prod / us-central1)"]
+    subgraph GCP["Google Cloud Platform (zap-platform-prod / asia-south1)"]
         API["zap-api (Cloud Run)<br/>Public REST Gateway"]
         EXEC["zap-executor (Cloud Run)<br/>Private Sandboxed Runner"]
         QP["zap-submissions (Cloud Tasks)"]

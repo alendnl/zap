@@ -50,8 +50,8 @@ To keep context token-efficient and informative for both AI agents and engineers
 ## ⚡ Quick Reference
 
 - **Frontend Host**: Vercel (`codezap-arena.vercel.app`, `run.codezap.in`, `codezap.in`)
-- **Backend API**: GCP Cloud Run (`https://zap-api-394729648143.us-central1.run.app`)
-- **Executor Service**: GCP Cloud Run (`https://zap-executor-394729648143.us-central1.run.app` - Private/OIDC only)
+- **Backend API**: GCP Cloud Run (`https://zap-api-394729648143.asia-south1.run.app`)
+- **Executor Service**: GCP Cloud Run (`https://zap-executor-394729648143.asia-south1.run.app` - Private/OIDC only)
 - **Supported Languages**: Python 3.14 (`python`), JavaScript (`node`), Java 21 (`java`), C++23 (`cpp`), C (`c`)
 - **Database**: MongoDB Atlas (`zap_platform_prod` for Production, `zap_platform_lower` for QA)
 - **Queue**: Google Cloud Tasks (`zap-submissions` for Production, `zap-submissions-lower` for QA)

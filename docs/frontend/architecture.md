@@ -87,5 +87,5 @@ Because code execution is asynchronous:
 
 | Variable | Description | Example |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Base URL of the backend API | `https://zap-api-394729648143.us-central1.run.app` |
+| `NEXT_PUBLIC_API_URL` | Base URL of the backend API | `https://zap-api-394729648143.asia-south1.run.app` |
 | `NEXT_PUBLIC_ENABLE_QA_ENV` | Enable or disable the QA environment switcher in UI | `true` or `false` |

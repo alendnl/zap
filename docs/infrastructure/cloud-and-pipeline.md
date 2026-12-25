@@ -14,12 +14,12 @@ flowchart LR
         Deploy[gcloud run deploy]
     end
 
-    subgraph AR["GCP Artifact Registry (us-central1)"]
+    subgraph AR["GCP Artifact Registry (asia-south1)"]
         IMG_API[zap-be-api:sha]
         IMG_EXEC[zap-be-executor:sha]
     end
 
-    subgraph CR["GCP Cloud Run (us-central1)"]
+    subgraph CR["GCP Cloud Run (asia-south1)"]
         API["zap-api<br/>(Public, concurrency 40, CPU 2, 2Gi)"]
         EXEC["zap-executor<br/>(Private, concurrency 8, CPU 4, 4Gi)"]
     end
@@ -48,8 +48,8 @@ flowchart LR
 ### 2.1 GCP Project & Identity
 - **Project ID**: `zap-platform-prod`
 - **Project Number**: `394729648143`
-- **Region**: `us-central1`
-- **Artifact Registry**: `zap-images` (`us-central1-docker.pkg.dev/zap-platform-prod/zap-images`)
+- **Region**: `asia-south1`
+- **Artifact Registry**: `zap-images` (`asia-south1-docker.pkg.dev/zap-platform-prod/zap-images`)
 
 ### 2.2 Service Accounts & IAM Roles
 | Service Account | Identifier | Responsibilities |
@@ -75,8 +75,8 @@ ZAP uses a dual-profile configuration system (`infra/profiles/normal.env` and `i
 | **`zap-executor` Concurrency** | 4 concurrent test runs | 8 concurrent test runs |
 | **`zap-submissions` Queue** | 5.0 dispatches/sec, max 10 concurrent | 10.0 dispatches/sec, max 40 concurrent |
 
-- **`zap-api` Endpoint**: `https://zap-api-394729648143.us-central1.run.app` (Public, `--allow-unauthenticated`).
-- **`zap-executor` Endpoint**: `https://zap-executor-394729648143.us-central1.run.app` (Private, `--no-allow-unauthenticated`, invocable only by `zap-tasks-invoker`).
+- **`zap-api` Endpoint**: `https://zap-api-394729648143.asia-south1.run.app` (Public, `--allow-unauthenticated`).
+- **`zap-executor` Endpoint**: `https://zap-executor-394729648143.asia-south1.run.app` (Private, `--no-allow-unauthenticated`, invocable only by `zap-tasks-invoker`).
 
 ### 2.4 Cloud Tasks Queues
 - **Production Queue**: `zap-submissions` (configured dynamically via scaling profile, max 3 attempts, min backoff 3s, max backoff 60s)

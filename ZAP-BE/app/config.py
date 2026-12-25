@@ -32,7 +32,7 @@ class Settings(BaseSettings):
 
     # Shared Cloud Tasks / executor config (single API + single executor)
     GCP_PROJECT_ID: str = ""
-    GCP_LOCATION: str = "us-central1"
+    GCP_LOCATION: str = "asia-south1"
     EXECUTOR_TASK_URL: str = "http://localhost:8080/internal/tasks/execute"
     EXECUTOR_COMPILER_URL: str = ""
     TASKS_OIDC_AUDIENCE: str = "http://localhost:8080"

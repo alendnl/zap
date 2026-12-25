@@ -72,7 +72,7 @@ find_and_load_env()
 
 # Project Configuration Constants
 DEFAULT_GCP_PROJECT = os.getenv("GCP_PROJECT_ID", "zap-platform-prod")
-DEFAULT_GCP_REGION = os.getenv("GCP_LOCATION", "us-central1")
+DEFAULT_GCP_REGION = os.getenv("GCP_LOCATION", "asia-south1")
 DEFAULT_REPO = "alendnl/zap"
 
 DB_NAMES = {
