@@ -121,6 +121,7 @@ sequenceDiagram
      - `submittedAt: <ISO Timestamp>` (client-provided timestamp or server UTC default)
      - `timeSpentSeconds: <int>` (time spent by user on the coding problem prior to submission)
      - `mode`, `language`, `sourceCode`, `questionId`, `userId`
+  - **Run retention**: a new `mode: "RUN"` document replaces that user's earlier finished Run for the same question and contest (abandoned ones older than 10 minutes too). `SUBMIT` documents are never deleted, and only `SUBMIT` documents count towards contest scores and admin totals. The shared `guest-playground` user is exempt.
   3. **Cloud Tasks Enqueue**: `CloudTasksQueue.enqueue()` submits an HTTP task to Google Cloud Tasks (`zap-submissions` in prod, `zap-submissions-lower` in QA):
      - **Target URL**: `https://<zap-executor-host>/internal/tasks/execute`
      - **Auth**: Google OIDC Bearer Token signed for `TASKS_SERVICE_ACCOUNT` with audience `TASKS_OIDC_AUDIENCE`.

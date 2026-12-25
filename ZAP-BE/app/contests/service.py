@@ -1,3 +1,4 @@
+import logging
 import random
 import uuid
 import re
@@ -34,7 +35,10 @@ from app.contests.models import (
 )
 from app.mcq.service import MCQService
 from app.questions.service import QuestionService
+from app.submissions.models import SubmissionMode, SubmissionVerdict
 from app.submissions.service import SubmissionService
+
+logger = logging.getLogger(__name__)
 
 
 def slugify(text: str) -> str:
@@ -1793,35 +1797,39 @@ class ContestService:
             has_test_results = False
             sub_doc = None
 
-            # Look up submission in database
+            # Only Submit records count towards marks. A Run has no hidden tests.
             if sub_id:
                 sub_doc = sub_service.get_submission(sub_id)
-            else:
+                if sub_doc and sub_doc.mode == SubmissionMode.RUN:
+                    sub_id, sub_doc = None, None
+            if not sub_id:
                 # Query submissions collection if candidate submitted during contest
                 try:
                     user_subs = sub_service.list_submissions(
                         user_id=submit_data.studentId,
                         question_id=qid,
                         contest_id=contest.id,
-                        limit=5
+                        mode=SubmissionMode.SUBMIT,
+                        limit=50
                     )
                     if not user_subs and submit_data.studentEmail:
                         user_subs = sub_service.list_submissions(
                             user_id=submit_data.studentEmail,
                             question_id=qid,
                             contest_id=contest.id,
-                            limit=5
+                            mode=SubmissionMode.SUBMIT,
+                            limit=50
                         )
                     if user_subs:
-                        best_sub = next(
-                            (s for s in user_subs if str(getattr(s, "verdict", "")).upper() == "ACCEPTED"),
-                            user_subs[0]
+                        # Best result wins: accepted first, then most tests passed.
+                        best_sub = max(
+                            user_subs,
+                            key=lambda s: (s.verdict == SubmissionVerdict.ACCEPTED, s.tests.passed),
                         )
-                        sub_id = getattr(best_sub, "id", None) or getattr(best_sub, "submissionId", None)
-                        if sub_id:
-                            sub_doc = sub_service.get_submission(sub_id) or best_sub
+                        sub_id = best_sub.id
+                        sub_doc = sub_service.get_submission(sub_id) or best_sub
                 except Exception:
-                    pass
+                    logger.warning("Could not look up contest submissions", exc_info=True)
 
             if sub_doc:
                 test_results = getattr(sub_doc, "testResults", None) or []

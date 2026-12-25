@@ -50,6 +50,9 @@ def _group_upper_counts(coll, field_name: str) -> Dict[str, int]:
     return counts
 
 
+# Run clicks are scratch executions, not submissions.
+_NOT_RUN = {"mode": {"$ne": "RUN"}}
+
 DEFAULT_ADMIN_EMAILS: set[str] = {
     "alendnl@gmail.com",
     "admin@codezap.in",
@@ -190,9 +193,9 @@ class AdminService:
         accepted_subs_count = 0
         if submissions_coll is not None:
             try:
-                total_submissions_cohort = int(submissions_coll.count_documents({}))
+                total_submissions_cohort = int(submissions_coll.count_documents(_NOT_RUN))
                 accepted_subs_count = int(
-                    submissions_coll.count_documents({"verdict": {"$in": ["ACCEPTED", "accepted"]}})
+                    submissions_coll.count_documents({**_NOT_RUN, "verdict": {"$in": ["ACCEPTED", "accepted"]}})
                 )
             except Exception:
                 pass
@@ -425,7 +428,7 @@ class AdminService:
                 if user_emails:
                     sub_or_clauses.append({"userEmail": {"$in": user_emails}})
                 if sub_or_clauses:
-                    sub_query = {"$or": sub_or_clauses} if len(sub_or_clauses) > 1 else sub_or_clauses[0]
+                    sub_query = {"$or": sub_or_clauses, **_NOT_RUN}
                     for sub in submissions_coll.find(
                         sub_query,
                         {"_id": 1, "id": 1, "userId": 1, "userEmail": 1, "questionId": 1, "verdict": 1, "createdAt": 1}
@@ -696,7 +699,8 @@ class AdminService:
                             {"userId": email.lower()},
                             {"userEmail": email.lower()},
                             {"userId": student_id},
-                        ]
+                        ],
+                        **_NOT_RUN,
                     },
                     {
                         "_id": 1,

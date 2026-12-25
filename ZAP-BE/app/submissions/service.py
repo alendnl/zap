@@ -10,9 +10,13 @@ from app.submissions.models import (
     SubmissionSummary,
     SubmissionTestsSummary,
 )
+import logging
 import uuid
 from app.submissions.queue import get_queue_for_env
 from app.config import get_settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class SubmissionService:
@@ -74,6 +78,9 @@ class SubmissionService:
         else:
             self._memory_store[submission.id] = doc
 
+        if submission.mode == SubmissionMode.RUN and coll is not None:
+            self._discard_older_runs(coll, submission)
+
         # Hand off to async queue (Cloud Tasks in production, memory locally).
         # The environment is included so the executor selects the correct DB.
         try:
@@ -99,6 +106,35 @@ class SubmissionService:
             raise
 
         return submission
+
+    # Shared by every caller of the playground fallback, so it is not one user's history.
+    _SHARED_USER_IDS = {"guest-playground"}
+    _ABANDONED_RUN_AGE = timedelta(minutes=10)
+
+    def _discard_older_runs(self, coll, latest: Submission) -> None:
+        """Delete this user's earlier Run records; Submit records are never touched.
+
+        A Run that is still queued or executing is kept until it looks abandoned,
+        so an in-flight poll does not suddenly receive a 404.
+        """
+        if latest.userId in self._SHARED_USER_IDS:
+            return
+        abandoned_before = (datetime.now(timezone.utc) - self._ABANDONED_RUN_AGE).isoformat()
+        try:
+            coll.delete_many({
+                "userId": latest.userId,
+                "questionId": latest.questionId,
+                "contestId": latest.contestId,
+                "mode": SubmissionMode.RUN.value,
+                "_id": {"$ne": latest.id},
+                "$or": [
+                    {"status": {"$in": [SubmissionStatus.COMPLETED.value, SubmissionStatus.FAILED.value]}},
+                    {"createdAt": {"$lt": abandoned_before}},
+                ],
+            })
+        except Exception:
+            # Housekeeping must never block the student's Run.
+            logger.warning("Could not discard older runs", exc_info=True)
 
     def get_submission(self, submission_id: str, include_hidden: bool = False) -> Optional[Submission]:
         coll = self._get_collection()
@@ -224,7 +260,7 @@ class SubmissionService:
                         {"id": raw_qid},
                         {"slug": raw_qid},
                     ]
-                })
+                }, {"_id": 1, "id": 1, "slug": 1})  # never pull test cases here
                 if q_doc:
                     canonical_qid = str(q_doc.get("id") or q_doc.get("_id"))
                     slug = q_doc.get("slug")

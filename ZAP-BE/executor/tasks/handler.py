@@ -213,7 +213,7 @@ def execute_task(
                 "task_retry_count": retry_count_value,
             },
         )
-        max_retries = 5
+        max_retries = 3  # must match TASKS_MAX_ATTEMPTS in infra/profiles/*.env
         if retry_count_value >= max_retries - 1:
             service.update_submission_status(
                 submission_id=submission_id,
