@@ -3,6 +3,7 @@ from typing import Any, List, Optional, Dict
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from datetime import datetime, timezone
 import uuid
+from app.questions.limits import limits_by_language
 from app.questions.schema_utils import SUPPORTED_IO_TYPES, SUPPORTED_RETURN_TYPES
 
 
@@ -134,7 +135,8 @@ class QuestionBase(BaseModel):
 
 
 class QuestionCreate(QuestionBase):
-    pass
+    # Checked by the service, like the test cases. Languages and numbers may be left out.
+    languageLimits: Optional[Dict[str, Any]] = None
 
 
 class QuestionUpdate(BaseModel):
@@ -149,13 +151,20 @@ class QuestionUpdate(BaseModel):
     solutions: Optional[List[Solution]] = None
     testCases: Optional[List[TestCase]] = None
     executionLimits: Optional[ExecutionLimits] = None
+    languageLimits: Optional[Dict[str, Any]] = None  # what is left out stays as it is
     supportedLanguages: Optional[List[str]] = None
     starterCode: Optional[Dict[str, str]] = None
     ioSchema: Optional[IOSchema] = None
     status: Optional[QuestionStatus] = None
 
 
+def _fill_language_limits(data: Any) -> Any:
+    return {**data, "languageLimits": limits_by_language(data)} if isinstance(data, dict) else data
+
+
 class Question(QuestionBase):
+    # The limits that the new judge applies, always all of them, whatever is saved.
+    languageLimits: Dict[str, ExecutionLimits]
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     version: int = 1
     hiddenTestCasesCount: int = 0
@@ -163,6 +172,8 @@ class Question(QuestionBase):
     updatedBy: Optional[str] = "faculty-default"
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updatedAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    _fill_limits = model_validator(mode="before")(_fill_language_limits)
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -179,10 +190,13 @@ class QuestionSummary(BaseModel):
     publicTestCasesCount: int = 0
     hiddenTestCasesCount: int = 0
     executionLimits: Optional[ExecutionLimits] = None
+    languageLimits: Dict[str, ExecutionLimits]
     updatedAt: Optional[datetime] = None
     supportedLanguages: List[str] = Field(
         default_factory=lambda: ["python", "c", "cpp", "java", "node"]
     )
+
+    _fill_limits = model_validator(mode="before")(_fill_language_limits)
 
     @field_validator("updatedAt", mode="before")
     @classmethod

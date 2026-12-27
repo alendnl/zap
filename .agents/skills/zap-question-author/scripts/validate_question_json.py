@@ -12,6 +12,7 @@ ZAP_BE_DIR = REPO_ROOT / "ZAP-BE"
 if str(ZAP_BE_DIR) not in sys.path:
     sys.path.insert(0, str(ZAP_BE_DIR))
 
+from app.questions.limits import check_language_limits
 from app.questions.models import QuestionCreate
 from app.questions.schema_utils import generate_starter_code, validate_io_schema_and_testcases
 
@@ -97,6 +98,9 @@ def _validate_strict_contest(question: QuestionCreate) -> list[str]:
         errors.append("returnType 'void_stdout' is not allowed for return-based contest questions")
     if set(question.supportedLanguages) != set(EXPECTED_LANGUAGES):
         errors.append(f"supportedLanguages must contain {EXPECTED_LANGUAGES}, got {question.supportedLanguages}")
+    without_limits = [lang for lang in EXPECTED_LANGUAGES if not (question.languageLimits or {}).get(lang)]
+    if without_limits:
+        errors.append(f"languageLimits is missing for {without_limits}")
     if question.status.value != "DRAFT":
         errors.append(f"expected status='DRAFT' in strict contest mode, got '{question.status.value}'")
 
@@ -148,8 +152,13 @@ def _validate_one(
         raw_item["starterCode"] = generate_starter_code(question.ioSchema)
         question = QuestionCreate(**raw_item)
 
+    try:
+        check_language_limits(question.languageLimits or {})
+    except ValueError as exc:
+        errors.append(f"{label}: LIMITS VALIDATION FAILED: {exc}")
+
     if question.ioSchema is None:
-        return raw_item, question, [f"{label}: VALIDATION FAILED: ioSchema is required"]
+        return raw_item, question, [*errors, f"{label}: VALIDATION FAILED: ioSchema is required"]
 
     try:
         validate_io_schema_and_testcases(question.ioSchema, question.testCases)

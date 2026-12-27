@@ -60,6 +60,9 @@ export interface ExecutionLimits {
   outputKb: number;
 }
 
+/** Language id -> its limits. The new judge uses them, today's executor uses executionLimits. */
+export type LanguageLimits = Record<string, ExecutionLimits>;
+
 export interface QuestionExample {
   input: string;
   output: string;
@@ -79,6 +82,8 @@ export interface Question {
   explanation?: string;
   testCases: TestCase[];
   executionLimits: ExecutionLimits;
+  /** Always complete in a response. Missing from an API before December 2026. */
+  languageLimits?: LanguageLimits;
   supportedLanguages: string[];
   starterCode?: Record<string, string>;
   ioSchema?: IOSchema;
@@ -103,6 +108,7 @@ export interface QuestionSummary {
   publicTestCasesCount?: number;
   hiddenTestCasesCount?: number;
   executionLimits?: ExecutionLimits;
+  languageLimits?: LanguageLimits;
   supportedLanguages?: string[];
   updatedAt?: string;
 }
@@ -157,6 +163,17 @@ class Solution {
 `,
 };
 
+/** For new questions. The same as DEFAULT_LANGUAGE_LIMITS in the API. */
+export const DEFAULT_LANGUAGE_LIMITS: LanguageLimits = {
+  python: { timeMs: 1000, memoryMb: 256, outputKb: 1024 },
+  node: { timeMs: 1000, memoryMb: 512, outputKb: 1024 },
+  java: { timeMs: 1000, memoryMb: 512, outputKb: 1024 },
+  cpp: { timeMs: 1000, memoryMb: 256, outputKb: 1024 },
+  c: { timeMs: 1000, memoryMb: 256, outputKb: 1024 },
+};
+
+// Without languageLimits as long as the form has no inputs for them: the API then uses the
+// executionLimits that the admin sees and changes.
 export const EMPTY_QUESTION_FORM: QuestionFormData = {
   slug: "",
   title: "",

@@ -17,6 +17,12 @@
 - `int[]`: `"[1,2,3]"`
 - `string`: `"\"result\""` (the judge's `matcher.py` also accepts unquoted `"result"` when converting raw cases)
 
+## Limits
+- `languageLimits.<language>` with `timeMs` (100 to 30000), `memoryMb` (16 to 1536) and `outputKb` (1 to 16384). Languages: `python`, `node` (JavaScript), `java`, `cpp`, `c`.
+- Languages and numbers may be left out. Each missing number comes from `executionLimits` if the JSON has it there, otherwise from the default: 1000 ms, 1024 KB, and 256 MB or 512 MB for `java` and `node`.
+- If the original problem has one limit for all languages, use it in `executionLimits` and for every language.
+- `--strict-contest` requires an entry for every language.
+
 ## Cross-Language Type Mapping
 
 | `IOType` | Python | Node.js | C++23 | Java 21 | C17 Parameters |

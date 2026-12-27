@@ -34,6 +34,7 @@ from app.contests.models import (
     CandidateSubmissionItem,
 )
 from app.mcq.service import MCQService
+from app.questions.limits import limits_by_language
 from app.questions.service import QuestionService
 from app.submissions.models import SubmissionMode, SubmissionVerdict
 from app.submissions.service import SubmissionService
@@ -1589,6 +1590,7 @@ class ContestService:
             "points": 10,
             "supportedLanguages": list(supported_langs),
             "executionLimits": exec_limits,
+            "languageLimits": limits_by_language({f: _safe_get(question, f) for f in ("languageLimits", "executionLimits")}),
         }
 
     def submit_contest(self, contest_id_or_slug: str, submit_data: ContestSubmitRequest) -> ContestSubmitResponse:

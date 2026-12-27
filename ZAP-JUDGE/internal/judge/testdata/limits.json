@@ -1,0 +1,69 @@
+{
+  "about": "Which limits apply to a question: [timeMs, memoryMb, outputKb] for each language. Read by TestSharedLimits here and by ZAP-BE/tests/test_question_limits.py, so that the judge and the API agree.",
+  "cases": [
+    {
+      "name": "the defaults",
+      "question": {},
+      "want": {"python": [1000, 256, 1024], "node": [1000, 512, 1024], "java": [1000, 512, 1024], "cpp": [1000, 256, 1024], "c": [1000, 256, 1024]}
+    },
+    {
+      "name": "only executionLimits",
+      "question": {"executionLimits": {"timeMs": 2000, "memoryMb": 128, "outputKb": 64}},
+      "want": {"python": [2000, 128, 64], "node": [2000, 128, 64], "java": [2000, 128, 64], "cpp": [2000, 128, 64], "c": [2000, 128, 64]}
+    },
+    {
+      "name": "executionLimits without memory",
+      "question": {"executionLimits": {"timeMs": 2000}},
+      "want": {"python": [2000, 256, 1024], "java": [2000, 512, 1024]}
+    },
+    {
+      "name": "each language has its own",
+      "question": {
+        "executionLimits": {"timeMs": 2000, "memoryMb": 256, "outputKb": 1024},
+        "languageLimits": {
+          "python": {"timeMs": 5000, "memoryMb": 300, "outputKb": 2048},
+          "node": {"timeMs": 4000, "memoryMb": 600, "outputKb": 10},
+          "java": {"timeMs": 3000, "memoryMb": 700, "outputKb": 20},
+          "cpp": {"timeMs": 700, "memoryMb": 64, "outputKb": 30},
+          "c": {"timeMs": 500, "memoryMb": 32, "outputKb": 40}
+        }
+      },
+      "want": {"python": [5000, 300, 2048], "node": [4000, 600, 10], "java": [3000, 700, 20], "cpp": [700, 64, 30], "c": [500, 32, 40]}
+    },
+    {
+      "name": "one language and one number",
+      "question": {"executionLimits": {"timeMs": 2000, "memoryMb": 128}, "languageLimits": {"java": {"timeMs": 3000}}},
+      "want": {"java": [3000, 128, 1024], "python": [2000, 128, 1024]}
+    },
+    {
+      "name": "only one language and nothing else",
+      "question": {"languageLimits": {"java": {"memoryMb": 1024}}},
+      "want": {"java": [1000, 1024, 1024], "node": [1000, 512, 1024]}
+    },
+    {
+      "name": "too small and too big",
+      "question": {"languageLimits": {"c": {"timeMs": 1, "memoryMb": 1, "outputKb": 1}, "cpp": {"timeMs": 90000, "memoryMb": 1099511627776, "outputKb": 1073741824}}},
+      "want": {"c": [1, 16, 1], "cpp": [90000, 1536, 16384]}
+    },
+    {
+      "name": "zero and negative numbers are no limits",
+      "question": {"executionLimits": {"timeMs": -5, "memoryMb": 128, "outputKb": 0}, "languageLimits": {"c": {"timeMs": 0, "memoryMb": -1, "outputKb": -1}}},
+      "want": {"c": [1000, 128, 1024]}
+    },
+    {
+      "name": "null everywhere",
+      "question": {"executionLimits": null, "languageLimits": null},
+      "want": {"python": [1000, 256, 1024]}
+    },
+    {
+      "name": "null inside",
+      "question": {"executionLimits": {"timeMs": null, "memoryMb": 300}, "languageLimits": {"python": null, "node": {}, "java": {"timeMs": null, "memoryMb": 400}}},
+      "want": {"python": [1000, 300, 1024], "node": [1000, 300, 1024], "java": [1000, 400, 1024]}
+    },
+    {
+      "name": "unknown names and whole decimals",
+      "question": {"languageLimits": {"rust": {"timeMs": 9}, "javascript": {"timeMs": 9}, "node": {"time": 9, "timeMs": 1500.0}}},
+      "want": {"node": [1500, 512, 1024], "python": [1000, 256, 1024]}
+    }
+  ]
+}

@@ -15,6 +15,19 @@ Managed by faculty or administrators to configure problem statements, code templ
 - `PUT /api/v1/questions/{question_id}` — Update question metadata, templates, or test cases.
 - `DELETE /api/v1/questions/{question_id}` — Remove a question.
 
+**Limits.** `executionLimits` is one set of `timeMs`, `memoryMb` and `outputKb` for all languages. Today's executor uses only this. `languageLimits` has the same three numbers for each of `python`, `node`, `java`, `cpp` and `c`, and the new judge uses it. The rule is in `ZAP-BE/app/questions/limits.py`:
+
+| Case | What happens to `languageLimits` |
+|---|---|
+| Read (list, single question, contest) | Always complete: each number comes from `languageLimits`, then `executionLimits`, then the default (1000 ms, 1024 KB, 256 MB, or 512 MB for `java` and `node`). Missing or odd saved values never cause an error |
+| Create | All five languages are saved. Numbers that were not sent follow the same rule |
+| Edit without limits | Not touched |
+| Edit of `languageLimits` | Only the languages and numbers sent change |
+| Edit of `executionLimits` | A number that differs from the saved one is set for every language. An unchanged number changes nothing, because the admin page always sends all of them |
+| Edit of both | First `executionLimits`, then `languageLimits` |
+
+Allowed: `timeMs` 100 to 30000, `memoryMb` 16 to 1536, `outputKb` 1 to 16384. A number that is saved already may stay.
+
 ### 1.2 Submissions (`/api/v1/submissions`)
 Handles student code submissions and run requests:
 

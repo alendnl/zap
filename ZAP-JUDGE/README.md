@@ -48,7 +48,8 @@ nothing else uses it. 401 means a wrong caller and 400 no submission id.
 1. **Claim** it: QUEUED becomes RUNNING, in one operation that also returns it.
 2. **Read the question** again each time, only the fields and tests needed. Run takes the public tests and the
    student's own input, Submit takes all enabled ones. Limits come from `languageLimits`, then
-   `executionLimits`, then the defaults, each one by itself.
+   `executionLimits`, then the defaults, each one by itself. The API shows them by the same rule
+   (`ZAP-BE/app/questions/limits.py`); both are tested with `internal/judge/testdata/limits.json`.
 3. **Compile once** while big tests are downloaded.
 4. **Run every test**, also after one failed.
 5. **Save**, only if it is still RUNNING and still ours, and then count it in the student's activity record.

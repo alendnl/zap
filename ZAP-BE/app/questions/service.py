@@ -1,6 +1,7 @@
 from typing import Optional, Dict, Any, List, Union
 import re
 from datetime import datetime, timezone
+from app.questions.limits import check_language_limits, edited_limits, limits_by_language
 from app.questions.models import Question, QuestionCreate, QuestionUpdate, QuestionSummary, IOSchema
 from app.questions.schema_utils import validate_io_schema_and_testcases
 from app.questions.stored_tests import load_tests, save_tests
@@ -93,7 +94,10 @@ class QuestionService:
         return None
 
     def create_question(self, data: QuestionCreate) -> Question:
-        question = Question(**data.model_dump())
+        check_language_limits(data.languageLimits or {})
+        # Without the default executionLimits, which are only for today's executor.
+        limits = limits_by_language(data.model_dump(include={"executionLimits", "languageLimits"}, exclude_unset=True))
+        question = Question(**{**data.model_dump(), "languageLimits": limits})
         _, hidden_count = _split_testcase_counts(question.testCases)
         question.hiddenTestCasesCount = hidden_count
         if question.ioSchema is not None:
@@ -214,6 +218,7 @@ class QuestionService:
                             "version": 1,
                             "supportedLanguages": 1,
                             "executionLimits": 1,
+                            "languageLimits": 1,
                             "createdAt": 1,
                             "updatedAt": 1,
                             "publicTestCasesCount": 1,
@@ -353,6 +358,12 @@ class QuestionService:
         merged_tcs = update_data.get("testCases") if "testCases" in update_data else existing.testCases
         if merged_schema is not None:
             validate_io_schema_and_testcases(merged_schema, merged_tcs)
+        if "executionLimits" in update_data or "languageLimits" in update_data:
+            before = existing.executionLimits.model_dump()
+            after = {**before, **update_data.get("executionLimits", {})}
+            update_data["languageLimits"] = edited_limits(doc, before, after, update_data.get("languageLimits", {}))
+            if "executionLimits" in update_data:
+                update_data["executionLimits"] = after
         if "testCases" in update_data:
             update_data["testCases"] = save_tests(update_data["testCases"], known={tc["stored"].get("object") for tc in stored})
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()

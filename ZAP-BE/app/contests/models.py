@@ -2,7 +2,9 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+
+from app.questions.limits import limits_by_language
 
 
 class ContestStatus(str, Enum):
@@ -201,6 +203,13 @@ class ContestCodingQuestion(BaseModel):
         default_factory=lambda: ["python", "node", "java", "cpp", "c"]
     )
     executionLimits: Optional[Dict[str, int]] = None
+    # Copies made before this field existed have only executionLimits.
+    languageLimits: Dict[str, Dict[str, int]]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_language_limits(cls, data: Any) -> Any:
+        return {**data, "languageLimits": limits_by_language(data)} if isinstance(data, dict) else data
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 

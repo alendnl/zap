@@ -1,5 +1,5 @@
 import { Difficulty } from "./mcq";
-import { ExecutionLimits } from "./question";
+import { ExecutionLimits, LanguageLimits } from "./question";
 
 export type ContestStatus = "PUBLISHED" | "COMPLETED" | "DRAFT" | "ARCHIVED";
 export type SelectionMode = "MANUAL" | "RANDOM";
@@ -144,6 +144,7 @@ export interface ContestCodingQuestion {
   starterCode?: Record<string, string>;
   supportedLanguages?: string[];
   executionLimits?: ExecutionLimits;
+  languageLimits?: LanguageLimits;
   points: number;
 }
 

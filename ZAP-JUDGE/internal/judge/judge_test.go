@@ -3,6 +3,7 @@ package judge
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"zap-judge/internal/harness"
@@ -476,6 +478,31 @@ func TestLimits(t *testing.T) {
 	db.question.LanguageLimits = map[string]limits{"python": {TimeMs: 700}}
 	if j.Handle(t.Context(), Job{}); db.asked != "python" || p.limits.Time != 700*time.Millisecond {
 		t.Errorf("asked %q, %+v", db.asked, p.limits)
+	}
+}
+
+//go:embed testdata/limits.json
+var sharedLimits []byte
+
+// The API shows limits by the same rule and reads the same examples.
+func TestSharedLimits(t *testing.T) {
+	var file struct {
+		Cases []struct {
+			Name     string
+			Question store.Question
+			Want     map[string][3]int64
+		}
+	}
+	if err := bson.UnmarshalExtJSON(sharedLimits, false, &file); err != nil || len(file.Cases) == 0 {
+		t.Fatal(len(file.Cases), err)
+	}
+	for _, c := range file.Cases {
+		for name, want := range c.Want {
+			l, err := limitsFor(&c.Question, name)
+			if got := [3]int64{l.Time.Milliseconds(), l.Memory >> 20, l.Output >> 10}; got != want || err != nil {
+				t.Errorf("%s, %s: %v, want %v (%v)", c.Name, name, got, want, err)
+			}
+		}
 	}
 }
 

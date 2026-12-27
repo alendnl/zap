@@ -20,7 +20,7 @@ This skill targets ZAP's **function-based** execution engine (`mode: "FUNCTION"`
 
 1. **Authoring Mode (default)** — User asks to generate 1 or N questions on a topic (e.g., "generate 5 medium hashing questions", "create contest problems on trees"). Follow every authoring, story, no-leakage, test-case, and validation rule below.
 2. **Conversion Mode** — User supplies a complete problem statement, constraints, and raw test cases to format for ZAP. Preserve the original requirements, constraints, test-case inputs, and `expectedOutput` values faithfully — do not invent, simplify, or alter them. Structure them into ZAP JSON + `ioSchema`, align `starterCode`, and validate (skip `--strict-contest` if the supplied problem doesn't have 10 test cases / 3 examples).
-3. **Ask Only on Genuine Ambiguity** — Never ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
+3. **Ask Only on Genuine Ambiguity** — Never ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `languageLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
 
 ---
 
@@ -38,7 +38,8 @@ Defaults (unless explicitly overridden):
 - Test cases per question: **10** (**3 `PUBLIC`** + **7 `HIDDEN`**)
 - Examples per question: **3** (matching the 3 `PUBLIC` test cases)
 - `supportedLanguages`: `["python", "c", "cpp", "java", "node"]`
-- `executionLimits`: `{ "timeMs": 2000, "memoryMb": 256, "outputKb": 1024 }`
+- `languageLimits`, the limits of each language: `timeMs` 1000 for all; `memoryMb` 512 for `java` and `node`, 256 for `python`, `cpp` and `c`; `outputKb` 1024
+- `executionLimits`: `{ "timeMs": 2000, "memoryMb": 256, "outputKb": 1024 }` (one set for all languages, used by the old executor and for anything that `languageLimits` leaves out)
 - `ioSchema`: `{ "mode": "FUNCTION", "methodName": "solve", "outputFormat": "JSON", "compareMode": "EXACT", "mutateParamIndex": 0 }`
 - `status`: `"DRAFT"` (keeps contest questions off the public catalog; use `"PUBLISHED"` only when explicitly requested)
 
@@ -143,6 +144,13 @@ Populate every field below and omit undocumented fields. Do **not** include top-
     "timeMs": 2000,
     "memoryMb": 256,
     "outputKb": 1024
+  },
+  "languageLimits": {
+    "python": { "timeMs": 1000, "memoryMb": 256, "outputKb": 1024 },
+    "node": { "timeMs": 1000, "memoryMb": 512, "outputKb": 1024 },
+    "java": { "timeMs": 1000, "memoryMb": 512, "outputKb": 1024 },
+    "cpp": { "timeMs": 1000, "memoryMb": 256, "outputKb": 1024 },
+    "c": { "timeMs": 1000, "memoryMb": 256, "outputKb": 1024 }
   },
   "supportedLanguages": ["python", "c", "cpp", "java", "node"],
   "starterCode": {

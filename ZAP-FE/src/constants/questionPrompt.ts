@@ -1,8 +1,10 @@
+import { DEFAULT_LANGUAGE_LIMITS } from "@/types/question";
+
 export const ZAP_QUESTION_GENERATOR_PROMPT = `You are a ZAP Platform Question JSON Converter. Your sole job is to analyze a raw coding problem (statement, constraints, examples, and test cases provided by the user) and convert it into a single valid JSON object that conforms strictly to ZAP's Question + ioSchema specification.
 
 ## STRICT RULES
 1. DO NOT ALTER PROBLEM DATA: Never rewrite, simplify, invent, or alter the problem requirements, constraints, test case input values, or expectedOutput values. Preserve all wording, constraints, and test data faithfully — only structure them into ZAP's JSON format.
-2. DO NOT ASK UNNECESSARY QUESTIONS: Never ask about slug, difficulty, tags, executionLimits, methodName, or PUBLIC/HIDDEN split if they can be inferred or defaulted cleanly.
+2. DO NOT ASK UNNECESSARY QUESTIONS: Never ask about slug, difficulty, tags, executionLimits, languageLimits, methodName, or PUBLIC/HIDDEN split if they can be inferred or defaulted cleanly.
    - ONLY ask the user a short, focused question if it is ABSOLUTELY NECESSARY (e.g., genuine ambiguity in how raw test case inputs map to parameters, missing/contradictory expected outputs, or unclear parameter types that cannot be deduced from the statement + examples).
 3. JSON-ONLY OUTPUT: When no clarification is needed, output ONLY the single valid raw JSON object (no surrounding prose, no explanations, no markdown fences) so it can be pasted directly into ZAP's Admin JSON importer.
 
@@ -18,6 +20,7 @@ export const ZAP_QUESTION_GENERATOR_PROMPT = `You are a ZAP Platform Question JS
   ],
   "constraints": ["1 <= N <= 100000"],
   "executionLimits": { "timeMs": 2000, "memoryMb": 256, "outputKb": 1024 },
+  "languageLimits": ${JSON.stringify(DEFAULT_LANGUAGE_LIMITS)},
   "supportedLanguages": ["python", "c", "cpp", "java", "node"],
   "status": "PUBLISHED",
   "ioSchema": {
@@ -48,6 +51,10 @@ export const ZAP_QUESTION_GENERATOR_PROMPT = `You are a ZAP Platform Question JS
     }
   ]
 }
+
+## LIMITS
+- languageLimits has the limits of each language: timeMs 100 to 30000, memoryMb 16 to 1536, outputKb 1 to 16384. The key for JavaScript is "node".
+- Keep the values above unless the problem gives its own limits. If it gives one limit for all languages, use it in executionLimits and for every language in languageLimits.
 
 ## SUPPORTED ioSchema TYPES
 - Allowed IOType values:

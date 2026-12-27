@@ -59,6 +59,10 @@ The platform database comprises 9 primary collections:
     "timeMs": 2000,
     "memoryMb": 256
   },
+  "languageLimits": {
+    "python": { "timeMs": 1000, "memoryMb": 256, "outputKb": 1024 },
+    "java": { "timeMs": 1000, "memoryMb": 512, "outputKb": 1024 }
+  },
   "testCases": [
     {
       "id": "tc-1",
@@ -80,6 +84,9 @@ The platform database comprises 9 primary collections:
   "updatedAt": "2026-10-09T15:21:01.692821+00:00"
 }
 ```
+
+- `executionLimits` is one set of limits for all languages, used by the old executor (`zap-executor`).
+- `languageLimits` has the limits of each language (`python`, `node`, `java`, `cpp`, `c`), used by the new judge. What it leaves out comes from `executionLimits`, then from the defaults. The rule is in `ZAP-BE/app/questions/limits.py`. If you change a limit directly in the database, change both fields.
 
 ### 3.2 `submissions` Collection
 ```json
