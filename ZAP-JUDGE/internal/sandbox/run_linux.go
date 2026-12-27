@@ -156,6 +156,7 @@ func (s *Sandbox) Run(ctx context.Context, spec Spec) (Result, error) {
 		PollMemory:    group == nil,
 		GroupFile:     group.fileForInit(),
 		SyscallFilter: !spec.withoutSyscallFilter,
+		AnyCPU:        spec.onAnyCPU,
 	})
 	if err != nil {
 		p.cmd.Process.Kill()
@@ -168,7 +169,7 @@ func (s *Sandbox) Run(ctx context.Context, spec Spec) (Result, error) {
 	tooMuch := make(chan struct{}, 2)
 	exceeded := func() { tooMuch <- struct{}{} }
 	readers.Go(func() { stdout = capture(p.stdout, spec.Limits.Output, spec.Limits.Output, exceeded) })
-	readers.Go(func() { stderr = capture(p.stderr, keepStderr, spec.Limits.Output, exceeded) })
+	readers.Go(func() { stderr = capture(p.stderr, spec.Limits.Output, spec.Limits.Output, exceeded) })
 	readers.Go(func() { reportErr = json.NewDecoder(p.report).Decode(&report) })
 
 	// The pipes end when init is gone, and the kernel kills the whole run with it.

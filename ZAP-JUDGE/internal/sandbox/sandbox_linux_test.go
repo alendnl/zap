@@ -197,7 +197,7 @@ func TestOutput(t *testing.T) {
 		t.Errorf("stdout: %q, kept %d", r.Exceeded, len(r.Stdout))
 	}
 	r = run(t, hostile(limits, "flood", "2"))
-	if r.Exceeded != Output || len(r.Stderr) != keepStderr {
+	if r.Exceeded != Output || len(r.Stderr) != 100_000 {
 		t.Errorf("stderr: %q, kept %d", r.Exceeded, len(r.Stderr))
 	}
 	r = run(t, hostile(limits, "print", "100000"))
@@ -564,6 +564,52 @@ func TestRuntimes(t *testing.T) {
 		})
 	}
 }
+
+// TestPinning measures what the pin to one processor costs Java and Node, whose
+// helper threads could otherwise use another one. It checks nothing.
+func TestPinning(t *testing.T) {
+	java := language{"java", "Main.java", pinningJava, []string{"/usr/bin/javac", "-d", ".", "/program/Main.java"},
+		[]string{"/usr/bin/java", "-XX:+UseSerialGC", "-Xmx400m", "-XX:Tier4InvocationThreshold=50000",
+			"-XX:Tier4MinInvocationThreshold=6000", "-XX:Tier4CompileThreshold=150000", "-XX:Tier4BackEdgeThreshold=400000", "-cp", "/program", "Main"}, 512 * MB}
+	node := language{"node", "main.js", pinningNode, nil, []string{"/usr/bin/node", "/program/main.js"}, 512 * MB}
+	for _, l := range []language{java, node} {
+		dir := l.build(t)
+		for _, size := range []string{"1", "60"} {
+			var pinned, free []time.Duration
+			for range 9 {
+				for _, anyCPU := range []bool{false, true} {
+					spec := l.spec(dir)
+					spec.Stdin, spec.onAnyCPU = []byte(size), anyCPU
+					r, err := box.Run(context.Background(), spec)
+					if err != nil || r.ExitCode != 0 || r.Exceeded != None {
+						t.Fatalf("%v %+v", err, r)
+					}
+					if anyCPU {
+						free = append(free, r.WallTime)
+					} else {
+						pinned = append(pinned, r.WallTime)
+					}
+				}
+			}
+			slices.Sort(pinned)
+			slices.Sort(free)
+			t.Logf("%s size %s: one processor %v (worst %v), any processor %v (worst %v)", l.name, size, pinned[4], pinned[8], free[4], free[8])
+		}
+	}
+}
+
+const pinningJava = `import java.util.*; public class Main { public static void main(String[] a) {
+int n = new Scanner(System.in).nextInt(); long s = 0; Map<Integer, List<Integer>> m = new HashMap<>();
+for (int i = 0; i < n * 10000; i++) m.computeIfAbsent(i * 7919 % 50021, k -> new ArrayList<>()).add(i);
+for (List<Integer> l : m.values()) s += l.size(); int[] d = new int[10001];
+for (int i = 0; i < n * 50; i++) for (int j = 10000; j > i % 97; j--) d[j] = Math.max(d[j], d[j - i % 97] + i % 89);
+System.out.println(s + d[10000]); } }`
+
+const pinningNode = `const n = Number(require('fs').readFileSync(0, 'utf8')); const m = new Map(); let s = 0;
+for (let i = 0; i < n * 10000; i++) { const k = 'k' + i * 7919 % 50021; if (!m.has(k)) m.set(k, []); m.get(k).push(i); }
+for (const l of m.values()) s += l.length; const d = new Array(10001).fill(0);
+for (let i = 0; i < n * 50; i++) for (let j = 10000; j > i % 97; j--) d[j] = Math.max(d[j], d[j - i % 97] + i % 89);
+console.log(s + d[10000]);`
 
 // TestOverhead measures what the sandbox adds: total time of Run minus the time the
 // program itself ran, and against the same program started with no sandbox.

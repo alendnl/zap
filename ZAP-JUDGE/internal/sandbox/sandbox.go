@@ -48,9 +48,6 @@ var DefaultLimits = Limits{
 // Smaller limits would stop the sandbox's own start-up step, not the program.
 const minMemory = 16 << 20
 
-// Only this much stderr is kept; writing more is allowed up to Limits.Output.
-const keepStderr = 64 << 10
-
 // Spec describes one run.
 type Spec struct {
 	Args  []string // Args[0] must be an absolute path inside the sandbox
@@ -68,6 +65,7 @@ type Spec struct {
 	Limits Limits
 
 	withoutSyscallFilter bool // for tests that prove the other layers work alone
+	onAnyCPU             bool // for the test that measures what one processor costs
 }
 
 // Exceeded names the limit that ended a run.

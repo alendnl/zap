@@ -46,6 +46,7 @@ type initConfig struct {
 	PollMemory    bool
 	GroupFile     string // version 1 memory group, see memoryGroup.fileForInit
 	SyscallFilter bool
+	AnyCPU        bool // for a test only
 }
 
 type initReport struct {
@@ -251,10 +252,12 @@ func becomeProgram() error {
 	// Cloud Run shows several processors but pays for one. A program busy on all of
 	// them uses up the allowance and freezes the judge with it, for seconds at worst.
 	// One processor for the whole run also makes timing fair.
-	var cpu unix.CPUSet
-	cpu.Set(cfg.CPU)
-	if err := unix.SchedSetaffinity(0, &cpu); err != nil {
-		return fmt.Errorf("choose processor: %w", err)
+	if !cfg.AnyCPU {
+		var cpu unix.CPUSet
+		cpu.Set(cfg.CPU)
+		if err := unix.SchedSetaffinity(0, &cpu); err != nil {
+			return fmt.Errorf("choose processor: %w", err)
+		}
 	}
 	// init must get the processor on time even when 64 busy processes want it too.
 	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, 19); err != nil {

@@ -3,3 +3,4 @@
 !go.sum
 !cmd
 !internal
+!prepare-languages.sh
