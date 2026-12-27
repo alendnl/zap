@@ -26,7 +26,7 @@ Read this reference before implementing changes across backend routes, MongoDB q
 - Fetch heavy candidate dossiers only on demand when inspecting an individual record, and avoid N+1 or unbounded MongoDB queries (always enforce `limit` / `$in` batching).
 
 ## 6. Polling Cadence & Execution Rate Limits
-- Frontend submission polling (`StudentWorkspace.tsx`, `compilerApi.ts`) uses a **5-second sequential latch** (`Math.max(0, 5000 - callDuration)`), never overlapping `setInterval` timers, to prevent API hammering.
+- Frontend submission polling (`StudentWorkspace.tsx`) uses a **5-second sequential latch** (`Math.max(0, 5000 - callDuration)`), never overlapping `setInterval` timers, to prevent API hammering.
 - Code execution (`RUN` + `SUBMIT` combined) is rate-limited to **4 attempts per minute** both preemptively in the client UI and authoritatively at the API gateway (`HTTP 429`). Preserve both layers when modifying submission flows.
 
 ## 7. Contest Scoring, Timeout Lockdown & Timing Metadata

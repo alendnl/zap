@@ -1,7 +1,11 @@
+import logging
 from urllib.parse import urlsplit
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
+from app.compiler.rate_limiter import client_address, compiler_rate_limiter
 from app.config import get_settings
+from app.db.mongodb import get_request_environment
 from executor.compiler_runner import (
     CompilerRunRequest,
     CompilerRunResponse,
@@ -9,6 +13,10 @@ from executor.compiler_runner import (
 )
 
 router = APIRouter(prefix="/api/v1/compiler", tags=["compiler"])
+logger = logging.getLogger(__name__)
+
+# Waiting for a free machine and starting it (up to 20 s), compiling (20 s) and running (5 s).
+PLAY_TIMEOUT_SECONDS = 45.0
 
 
 def _resolve_executor_compiler_url(settings) -> str:
@@ -77,9 +85,60 @@ def _forward_to_executor(payload: CompilerRunRequest, settings) -> CompilerRunRe
     return CompilerRunResponse(**resp.json())
 
 
+async def _run_on_new_judge(payload: CompilerRunRequest, settings) -> CompilerRunResponse:
+    """Runs the code on zap-judge-play. Waiting takes no thread, so a busy playground cannot
+    use up the threads that submissions need."""
+    base = settings.JUDGE_PLAY_URL.rstrip("/")
+    if not base:
+        logger.error("The new judge is on, but JUDGE_PLAY_URL is not set")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The compiler is not set up: JUDGE_PLAY_URL is missing.",
+        )
+    try:
+        headers = {}
+        if settings.GCP_PROJECT_ID:
+            headers["Authorization"] = f"Bearer {await run_in_threadpool(_fetch_executor_oidc_token, base)}"
+        async with httpx.AsyncClient(timeout=PLAY_TIMEOUT_SECONDS) as client:
+            # Only what the caller set: the judge knows the memory each language needs.
+            resp = await client.post(
+                f"{base}/internal/compiler/run",
+                json=payload.model_dump(exclude_unset=True),
+                headers=headers,
+            )
+        if resp.status_code == status.HTTP_200_OK:
+            return CompilerRunResponse(**resp.json())
+        if resp.status_code == status.HTTP_400_BAD_REQUEST:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=resp.json()["detail"])
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Running your code took too long. Please try again.",
+        )
+    except Exception as exc:  # no token, no connection, or an answer that is not from the judge
+        logger.error("zap-judge-play failed: %s", type(exc).__name__)
+    else:
+        if resp.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The compiler is busy. Please try again in a moment.",
+                headers={"Retry-After": "5"},
+            )
+        logger.error("zap-judge-play answered HTTP %s", resp.status_code)
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="The compiler is not available right now. Please try again in a moment.",
+    )
+
+
 @router.post("/run", response_model=CompilerRunResponse)
-def run_compiler_code(payload: CompilerRunRequest):
+async def run_compiler_code(payload: CompilerRunRequest, request: Request):
+    compiler_rate_limiter.check(client_address(request))
     settings = get_settings()
+    if settings.judge_v2_enabled(get_request_environment(request)):
+        return await _run_on_new_judge(payload, settings)
     if settings.GCP_PROJECT_ID:
-        return _forward_to_executor(payload, settings)
-    return execute_compiler_run(payload)
+        return await run_in_threadpool(_forward_to_executor, payload, settings)
+    return await run_in_threadpool(execute_compiler_run, payload)

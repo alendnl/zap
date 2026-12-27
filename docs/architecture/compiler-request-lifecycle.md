@@ -200,6 +200,14 @@ sequenceDiagram
      - Displays explicit sentence feedback summarizing hidden test cases passed/failed (e.g. `X of Y hidden test cases passed (Z failed)`).
      - For hidden test cases, displays pass/fail result and execution status with a privacy notice, strictly omitting test case inputs, expected outputs, and execution stdout.
 
+### Plain compiler (playground): no queue
+- **Source Files**: `ZAP-FE/src/services/compilerApi.ts`, `ZAP-BE/app/compiler/router.py`, `ZAP-BE/app/compiler/rate_limiter.py`, `ZAP-JUDGE/internal/play`
+- One synchronous call: website → `POST /api/v1/compiler/run` on `zap-api` → a private Cloud Run service. It uses no queue, polling, database or question.
+- **Which service**: `Settings.judge_v2_enabled(environment)` decides on every call, from `JUDGE_V2_ENABLED` (production) or `JUDGE_V2_QA_ENABLED` (`X-ZAP-ENV: qa`). Off: `zap-executor`, or the API itself without Google Cloud. On: `zap-judge-play` at `JUDGE_PLAY_URL`. If that address is missing, the call fails with HTTP 500 and never uses the old executor.
+- **Rate limit**: `COMPILER_RATE_LIMIT_PER_MINUTE` (300) runs for each client address, API instance and minute, separate from the submission limit. The address is the last one in `X-Forwarded-For`, which Cloud Run adds itself.
+- **Limits on the new judge**: 5 s, 256 MB (Java and JavaScript 512 MB), 1 MB of output, 256 KB of source, 1 MB of input.
+- **Errors**: 400 bad request or too big, 429 rate limit, 502 not available, 503 all machines busy, 504 no answer in 45 s. The website shows the `detail` text as `ERROR`. It no longer falls back to a submission on the question `vanilla-compiler`.
+
 ---
 
 ## 4. Architectural Invariants & Failure Guards

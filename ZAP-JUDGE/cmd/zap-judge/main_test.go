@@ -29,7 +29,13 @@ func TestConfig(t *testing.T) {
 		c.caller == nil || c.caller.Audience != "a" || c.caller.Email != "s" || c.storage == nil {
 		t.Errorf("all set: %+v, %v", c, err)
 	}
+	c, err = read("JUDGE_MODE=play", "K_SERVICE=zap-judge-play", "TASKS_OIDC_AUDIENCE=a", "API_SERVICE_ACCOUNT=api", "TASKS_SERVICE_ACCOUNT=s")
+	if err != nil || !c.play || c.port != "8080" || c.caller == nil || c.caller.Audience != "a" || c.caller.Email != "api" {
+		t.Errorf("play: %+v, %v", c, err)
+	}
 	for _, bad := range [][]string{
+		{"MONGODB_URI=x", "JUDGE_MODE=Play"},
+		{"JUDGE_MODE=play", "K_SERVICE=zap-judge-play", "TASKS_OIDC_AUDIENCE=a", "TASKS_SERVICE_ACCOUNT=s"},
 		{},
 		{"MONGODB_URI=x", "JUDGE_LEASE_SECONDS=soon"},
 		{"MONGODB_URI=x", "K_SERVICE=zap-judge"},

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"zap-judge/internal/judge"
+	"zap-judge/internal/play"
 )
 
 func TestRoutes(t *testing.T) {
@@ -36,6 +38,7 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/health", "", 405, ""},
 		{"GET", "/", "", 404, ""},
 		{"GET", execute, "", 405, ""},
+		{"POST", "/internal/compiler/run", "{}", 404, ""}, // only in play mode
 		{"POST", execute, "", 400, ""},
 		{"POST", execute, "{}", 400, ""},
 		{"POST", execute, `{"submissionId": 5}`, 400, ""},
@@ -56,6 +59,65 @@ func TestRoutes(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if got != (judge.Job{SubmissionID: "b", Environment: "qa", TaskName: "task", Retry: 2}) {
 		t.Errorf("job: %+v", got)
+	}
+}
+
+func TestPlayRoutes(t *testing.T) {
+	var got play.Request
+	response, failure := play.Response{Status: "SUCCESS", Stdout: "<é>\n", ExecutionTimeMs: 7}, error(nil)
+	h := PlayHandler("cgroup v2", nil, func(_ context.Context, r play.Request) (play.Response, error) {
+		got = r
+		return response, failure
+	})
+	const run = "/internal/compiler/run"
+	call := func(method, path, body string) (int, string) {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		return w.Code, w.Body.String()
+	}
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+	}{
+		{"GET", "/health", "", 200},
+		{"POST", "/internal/tasks/execute", `{"submissionId":"a"}`, 404},
+		{"GET", run, "", 405},
+		{"POST", run, "", 400},
+		{"POST", run, `{"sourceCode": 5}`, 400},
+		{"POST", run, `{"sourceCode": "` + strings.Repeat("a", maxPlayBody) + `"}`, 400},
+	} {
+		if code, body := call(c.method, c.path, c.body); code != c.code {
+			t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
+		}
+	}
+	// What ZAP-BE sends when nothing but the code was given, and with everything.
+	call("POST", run, `{"language":"c","sourceCode":"x","stdin":null,"timeoutMs":null,"memoryMb":null,"submittedAt":null}`)
+	if got != (play.Request{Language: "c", SourceCode: "x"}) {
+		t.Errorf("empty fields: %+v", got)
+	}
+	code, body := call("POST", run, `{"language":"c","sourceCode":"x","stdin":"1","timeoutMs":2,"memoryMb":3}`)
+	if got != (play.Request{Language: "c", SourceCode: "x", Stdin: "1", TimeoutMs: 2, MemoryMB: 3}) {
+		t.Errorf("all fields: %+v", got)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(body), &fields); err != nil || code != 200 || len(fields) != 6 || fields["status"] != "SUCCESS" ||
+		fields["stdout"] != "<é>\n" || fields["stderr"] != "" || fields["exitCode"] != 0.0 || fields["executionTimeMs"] != 7.0 || fields["timedOut"] != false {
+		t.Errorf("response: %d %s", code, body)
+	}
+	failure = &play.RequestError{Text: "Too long."}
+	if code, body := call("POST", run, "{}"); code != 400 || !strings.Contains(body, `{"detail":"Too long."}`) {
+		t.Errorf("bad request: %d %s", code, body)
+	}
+	failure = errors.New("disk /secret/path")
+	if code, body := call("POST", run, "{}"); code != 500 || strings.Contains(body, "secret") {
+		t.Errorf("internal error: %d %s", code, body)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", run, strings.NewReader("{}")))
+	if w.Code != 503 {
+		t.Errorf("stopped: %d", w.Code)
 	}
 }
 
@@ -135,6 +197,15 @@ func TestCaller(t *testing.T) {
 	}
 	if a, b := call(good), call("Bearer x"); a != 200 || b != 401 {
 		t.Errorf("route: %d %d", a, b)
+	}
+	playing := PlayHandler("", c, func(context.Context, play.Request) (play.Response, error) { return play.Response{}, nil })
+	for authorization, want := range map[string]int{good: 200, "": 401} {
+		r := httptest.NewRequest("POST", "/internal/compiler/run", strings.NewReader("{}"))
+		r.Header.Set("Authorization", authorization)
+		w := httptest.NewRecorder()
+		if playing.ServeHTTP(w, r); w.Code != want {
+			t.Errorf("play route: %d, want %d", w.Code, want)
+		}
 	}
 	status = 500
 	c.now = func() time.Time { return now.Add(2 * time.Hour) }

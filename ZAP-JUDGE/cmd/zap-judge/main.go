@@ -1,4 +1,4 @@
-// Command zap-judge is the judge service.
+// Command zap-judge is the judge service, and with JUDGE_MODE=play the plain compiler.
 package main
 
 import (
@@ -14,13 +14,15 @@ import (
 
 	"zap-judge/internal/judge"
 	"zap-judge/internal/language"
+	"zap-judge/internal/play"
 	"zap-judge/internal/sandbox"
 	"zap-judge/internal/server"
 	"zap-judge/internal/store"
 )
 
 // Cloud Run allows 10 seconds between SIGTERM and SIGKILL. A submission that does not end
-// in finishTime is stopped and given back, which must be done by stopTime.
+// in finishTime is stopped and given back, which must be done by stopTime. A run of the
+// plain compiler has the same time.
 const (
 	finishTime = 4 * time.Second
 	stopTime   = 9 * time.Second
@@ -60,13 +62,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(c.store)
-	if err != nil {
-		// Not the error itself, which can quote the address and its password.
-		return errors.New("MONGODB_URI cannot be used, or its host name cannot be found")
+	var db *store.Store // nil for play
+	if !c.play {
+		if db, err = store.Open(c.store); err != nil {
+			// Not the error itself, which can quote the address and its password.
+			return errors.New("MONGODB_URI cannot be used, or its host name cannot be found")
+		}
+		// Connecting takes a while, so begin before the sandbox is ready.
+		go db.Ping(context.Background())
 	}
-	// Connecting takes a while, so begin before the sandbox is ready.
-	go db.Ping(context.Background())
 	if c.caller != nil {
 		go c.caller.LoadKeys(context.Background())
 	}
@@ -76,14 +80,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	slog.Info("sandbox ready", "memoryLimit", box.MemoryMethod())
+	slog.Info("sandbox ready", "memoryLimit", box.MemoryMethod(), "play", c.play)
+	runner := language.NewRunner(box)
+	var handler http.Handler
+	if c.play {
+		handler = server.PlayHandler(box.MemoryMethod(), c.caller, play.New(runner).Run)
+	} else {
+		handler = server.Handler(box.MemoryMethod(), c.caller, judge.New(db, c.storage, runner, c.store.Lease/renewals).Handle)
+	}
 
-	// Requests get this context, so that a long submission can be stopped.
+	// Requests get this context, so that long work can be stopped.
 	jobs, stopJobs := context.WithCancelCause(context.Background())
 	defer stopJobs(nil)
 	httpServer := &http.Server{
 		Addr:              ":" + c.port,
-		Handler:           server.Handler(box.MemoryMethod(), c.caller, judge.New(db, c.storage, language.NewRunner(box), c.store.Lease/renewals).Handle),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return jobs },
 	}
@@ -98,7 +109,9 @@ func run() error {
 		deadline, cancel := context.WithTimeout(context.Background(), stopTime)
 		defer cancel()
 		httpServer.Shutdown(deadline)
-		db.Close(deadline)
+		if db != nil {
+			db.Close(deadline)
+		}
 	}()
 	if err := httpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err

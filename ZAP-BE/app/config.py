@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     RATE_LIMIT_SUSTAINED_MAX_SUBMISSIONS: int = 4
     RATE_LIMIT_SUSTAINED_WAIT_SECONDS: int = 60
 
+    # New judge (ZAP-JUDGE), one switch for each environment. Ask judge_v2_enabled().
+    JUDGE_V2_ENABLED: bool = False
+    JUDGE_V2_QA_ENABLED: bool = False
+    # Address of the private service zap-judge-play, without a path
+    JUDGE_PLAY_URL: str = ""
+
+    # Plain compiler: runs per client address and minute on each instance, 0 for no limit.
+    # 300 is 5 runs a minute for each of 60 students behind one school address.
+    COMPILER_RATE_LIMIT_PER_MINUTE: int = 300
+
     # Two-step attendance face recognition feature flag (toggleable on/off)
     ENABLE_FACE_AUTH: bool = True
 
@@ -75,6 +85,10 @@ class Settings(BaseSettings):
             database_name=self.PRODUCTION_DATABASE_NAME,
             queue_name=self.PRODUCTION_QUEUE_NAME,
         )
+
+    def judge_v2_enabled(self, env: str) -> bool:
+        """Whether code of this environment ("qa" or "production") runs on the new judge."""
+        return self.JUDGE_V2_QA_ENABLED if env == "qa" else self.JUDGE_V2_ENABLED
 
 
 @lru_cache()

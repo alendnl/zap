@@ -2,14 +2,15 @@
 
 The Go service that will run student code. Plan: `docs/architecture/judge-build-plan.md`.
 So far it holds the sandbox (task 1), compiling and running the five languages (task 2), building the program
-around a student's function and comparing answers (task 3), judging one submission from the database (task 4), and
-what happens when something fails (task 5).
+around a student's function and comparing answers (task 3), judging one submission from the database (task 4),
+what happens when something fails (task 5), and the plain compiler (task 6).
 It is not deployed, and nothing sends jobs to it yet.
 
 | Path | What it is |
 |---|---|
 | `cmd/zap-judge` | The service: settings, start and stop |
-| `internal/server` | The routes, and the check that the caller is Cloud Tasks |
+| `internal/server` | The routes, and the check that the caller is Cloud Tasks or the API |
+| `internal/play` | One run for the plain compiler: its limits and what the person sees |
 | `internal/judge` | One submission from start to finish: `job.go` the order of steps, the tries and what happens on errors, `judge.go` the tests, `result.go` statuses, verdicts and saved texts |
 | `internal/store` | Everything done with MongoDB. `claim.go` holds the rules of who may judge a submission |
 | `internal/teststore` | Reads big tests from file storage while the code compiles |
@@ -23,7 +24,8 @@ It is not deployed, and nothing sends jobs to it yet.
 
 | Route | What it does |
 |---|---|
-| `POST /internal/tasks/execute` | Judges one submission. The path and body of the first executor: `{"submissionId": "...", "environment": "production"}`; other fields are ignored. Any environment but `qa` means production |
+| `POST /internal/tasks/execute` | Not in play mode. Judges one submission. The path and body of the first executor: `{"submissionId": "...", "environment": "production"}`; other fields are ignored. Any environment but `qa` means production |
+| `POST /internal/compiler/run` | Only in play mode, see [Plain compiler](#plain-compiler) |
 | `GET /health` | `{"status": "ok", "memoryLimit": "..."}` |
 
 A code of 200 ends the task. After any other code Cloud Tasks calls again: 500 a failed try or a shutdown, 409
@@ -32,10 +34,11 @@ nothing else uses it. 401 means a wrong caller and 400 no submission id.
 
 | Setting | Default | |
 |---|---|---|
+| `JUDGE_MODE` | `judge` | `play` for the plain compiler. That needs only this, `PORT` and the settings of the caller check |
 | `MONGODB_URI` or `MONGO_URI` | required | |
 | `PRODUCTION_DATABASE_NAME`, `QA_DATABASE_NAME` | `zap_platform_prod`, `zap_platform_lower` | |
 | `GCP_PROJECT_ID` | none | If set, or on Cloud Run, the caller's token is checked |
-| `TASKS_OIDC_AUDIENCE`, `TASKS_SERVICE_ACCOUNT` | none | The token must have this audience and account. Required if it is checked |
+| `TASKS_OIDC_AUDIENCE`, `TASKS_SERVICE_ACCOUNT` | none | The token must have this audience and account. Required if it is checked. In play mode the account is `API_SERVICE_ACCOUNT` |
 | `JUDGE_LEASE_SECONDS` | `60` | After this time without a sign of life, another machine may take a submission. It is renewed 12 times as often |
 | `TEST_STORAGE_BUCKET` | none | Bucket of the big tests |
 | `PORT`, `GOMEMLIMIT` | `8080`, `200MiB` | |
@@ -108,6 +111,32 @@ The object is `{"input": "...", "expectedOutput": "..."}` in UTF-8, at most 32 M
 `TEST_STORAGE_BUCKET`. The name is the SHA-256 of the bytes of the object, in lower case. The two numbers must be
 right (Unicode characters): an object much larger than they say is refused. Four are downloaded at a time, and about 48 MB
 are kept in memory. If one cannot be read or does not match its name, that is an internal error.
+
+## Plain compiler
+
+With `JUDGE_MODE=play` the same container is the service `zap-judge-play`. The API sends it a program and its input
+and waits for the output. The code runs as typed: no wrapper, no comparing, no database, nothing saved.
+
+```sh
+docker build -t zap-judge .
+docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g -p 8081:8080 -e JUDGE_MODE=play zap-judge
+curl localhost:8081/internal/compiler/run -d '{"language": "python", "sourceCode": "print(input())", "stdin": "hi"}'
+```
+
+| Limit | Value | |
+|---|---|---|
+| Time | 5 s | `timeoutMs` can only make it shorter. Compiling has its own 20 s |
+| Memory | 256 MB, Java and JavaScript 512 MB | `memoryMb` can choose 128 to 512 |
+| Output | 1 MB each for stdout and stderr | A program that prints more is stopped, and the first 4 KB are shown. At most 64 KB of stderr are shown |
+| Source, input | 256 KB, 1 MB | More is a 400 |
+
+- **Statuses** are the four that the website knows: `SUCCESS`, `COMPILE_ERROR`, `RUNTIME_ERROR` and
+  `TIME_LIMIT_EXCEEDED`. Going over the memory or output limit is a `RUNTIME_ERROR`, and the first line of `stderr`
+  says which limit it was.
+- **Errors** are `{"detail": "..."}`: 400 for a request that can never run, 503 when stopped by a shutdown.
+- **If the caller disconnects,** the run stops. Cloud Run does not pass this on, so there a run goes on until its limit.
+- **SIGTERM:** a run has 4 seconds to end, then it is stopped.
+- **Log:** one line `play` for each run, with sizes and times. No code, input or output.
 
 ## How a run works
 
@@ -200,7 +229,7 @@ docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
 docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
   --entrypoint /suite/judge.test zap-judge-suite -test.v
 docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g -e ZAP_SERVICE_TEST=1 \
-  --entrypoint /suite/service.test zap-judge-suite -test.v -test.run Shutdown
+  --entrypoint /suite/service.test zap-judge-suite -test.v
 ```
 
 `judge.test` judges whole submissions with the database in memory. The tests with a real MongoDB, and the
@@ -215,6 +244,14 @@ docker build --target compare -t zap-judge-compare .
 docker run --rm --privileged --cpus=4 --memory=4g --network judge -w /tmp -e LANG=C.UTF-8 \
   -e PYTHONDONTWRITEBYTECODE=1 -e MONGODB_URI=mongodb://judge-mongo:27017 \
   -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/judge/testdata:/td:ro \
+  --entrypoint python3 zap-judge-compare /td/side_by_side.py
+```
+
+The plain compiler is compared in the same way, without a database:
+
+```sh
+docker run --rm --privileged --cpus=4 --memory=4g -w /tmp -e LANG=C.UTF-8 -e PYTHONDONTWRITEBYTECODE=1 \
+  -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/play/testdata:/td:ro \
   --entrypoint python3 zap-judge-compare /td/side_by_side.py
 ```
 

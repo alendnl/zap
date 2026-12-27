@@ -50,6 +50,14 @@ type Result struct {
 	sandbox.Result
 }
 
+// Code is the exit code. It is negative for a signal, as in Python.
+func (r Result) Code() int {
+	if r.Signal != 0 {
+		return -int(r.Signal)
+	}
+	return r.ExitCode
+}
+
 // compileLimits are for the compiler, not for the student's program. A compile that
 // hits one is reported as a compile error.
 var compileLimits = sandbox.Limits{

@@ -56,6 +56,7 @@ var groups = map[string]group{
 	"judge-big":    {judge, "^TestBigTests$"},
 	"network":      {server, "^TestGoogleKeys$"},
 	"shutdown":     {service, "^TestShutdown$"},
+	"play":         {service, "^TestPlay$"},
 }
 
 // steady sends output as it is written. Networks on the way drop a response
@@ -100,17 +101,18 @@ func main() {
 			return
 		}
 		cmd := exec.CommandContext(r.Context(), g.binary, "-test.v", "-test.run="+g.tests, "-test.timeout=280s")
+		cmd.Env = os.Environ()
 		out := &steady{w: w}
 		cmd.Stdout, cmd.Stderr = out, out
 		defer out.keepAlive(10 * time.Second)()
 		if r.PathValue("group") == "network" {
-			cmd.Env = append(os.Environ(), "ZAP_NETWORK_TESTS=1")
+			cmd.Env = append(cmd.Env, "ZAP_NETWORK_TESTS=1")
 		}
-		if r.PathValue("group") == "shutdown" {
-			cmd.Env = append(os.Environ(), "ZAP_SERVICE_TEST=1")
+		if g.binary == service {
+			cmd.Env = append(cmd.Env, "ZAP_SERVICE_TEST=1")
 		}
 		if r.URL.Query().Get("memory") == "poll" {
-			cmd.Env = append(os.Environ(), "ZAP_SANDBOX_MEMORY=polling")
+			cmd.Env = append(cmd.Env, "ZAP_SANDBOX_MEMORY=polling")
 		}
 		if err := cmd.Run(); err != nil {
 			out.Write([]byte("SUITE FAILED: " + err.Error() + "\n"))

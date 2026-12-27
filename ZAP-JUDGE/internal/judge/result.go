@@ -52,7 +52,7 @@ func testResult(test store.Test, input, expected, mode string, r language.Result
 	case r.Outcome == language.RuntimeError:
 		result.Status, message = runtimeError, plainLines(string(r.Stderr))
 		if message == "" {
-			message = fmt.Sprintf("Non-zero exit code: %d", exitCode(r))
+			message = fmt.Sprintf("Non-zero exit code: %d", r.Code())
 		}
 	case !isText:
 		result.Status, message = runtimeError, "The program printed bytes that are not UTF-8 text."
@@ -74,14 +74,6 @@ func testResult(test store.Test, input, expected, mode string, r language.Result
 		result.ExpectedOutput = &expected
 	}
 	return result
-}
-
-// exitCode is negative for a signal, as in Python.
-func exitCode(r language.Result) int {
-	if r.Signal != 0 {
-		return -int(r.Signal)
-	}
-	return r.ExitCode
 }
 
 func plainLines(text string) string {

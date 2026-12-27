@@ -1,102 +1,70 @@
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
-import { submissionsApi } from "./submissionsApi";
+import type { CompilerRunRequest, CompilerRunResult } from "@/types/compiler";
 
-export interface CompilerRunRequest {
-  language: string;
-  sourceCode: string;
-  stdin?: string;
-  timeoutMs?: number;
-}
-
-export interface CompilerRunResult {
-  status: "SUCCESS" | "COMPILE_ERROR" | "RUNTIME_ERROR" | "TIME_LIMIT_EXCEEDED" | "ERROR";
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-  executionTimeMs: number;
-  timedOut?: boolean;
-}
+export type { CompilerRunRequest, CompilerRunResult };
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
+// Longer than the API waits for a run (45 s), so that normally the API answers first.
+const TIMEOUT_MS = 60_000;
+
+/** What to show when the API gives no reason of its own. */
+const MESSAGES: Record<number, string> = {
+  413: "Your code or input is too big to run.",
+  429: "Too many runs in a short time. Please wait a minute and try again.",
+  502: "The compiler is not available right now. Please try again in a moment.",
+  503: "The compiler is busy. Please try again in a moment.",
+  504: "Running your code took too long. Please try again.",
+};
+
+/** The code did not run, or its result is unknown. Never looks like the result of a program. */
+function notRun(message: string): CompilerRunResult {
+  return { status: "ERROR", stdout: "", stderr: message, exitCode: 1, executionTimeMs: 0 };
+}
+
 export const compilerApi = {
   async run(req: CompilerRunRequest): Promise<CompilerRunResult> {
-    // 1. Attempt direct synchronous execution endpoint
-    if (API_BASE) {
-      try {
-        const res = await fetch(`${API_BASE}/api/v1/compiler/run`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            [ENVIRONMENT_HEADER]: getEnvironment(),
-          },
-          body: JSON.stringify(req),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          return {
-            status: data.status || (data.exitCode === 0 ? "SUCCESS" : "RUNTIME_ERROR"),
-            stdout: data.stdout || "",
-            stderr: data.stderr || "",
-            exitCode: data.exitCode ?? 0,
-            executionTimeMs: data.executionTimeMs ?? 0,
-            timedOut: data.timedOut ?? false,
-          };
-        }
-      } catch (err) {
-        console.warn("Direct compiler endpoint unavailable, falling back...", err);
-      }
+    if (!API_BASE) {
+      return notRun("NEXT_PUBLIC_API_URL is not configured for this deployment.");
     }
-
-    // 2. Fallback via submission runner on vanilla-compiler question
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS);
     try {
-      const submission = await submissionsApi.create({
-        questionId: "vanilla-compiler",
-        language: req.language,
-        mode: "RUN",
-        sourceCode: req.sourceCode,
-        userId: "guest-playground",
-        submittedAt: new Date().toISOString(),
+      const res = await fetch(`${API_BASE}/api/v1/compiler/run`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          [ENVIRONMENT_HEADER]: getEnvironment(),
+        },
+        body: JSON.stringify(req),
+        signal: timeout.signal,
       });
-
-      // Poll submission status until complete (5s cadence)
-      const startTime = Date.now();
-      while (Date.now() - startTime < 30000) {
-        await new Promise((r) => setTimeout(r, 5000));
-        const status = await submissionsApi.get(submission.submissionId);
-        if (status.status === "COMPLETED" || status.status === "FAILED") {
-          const tc = status.testResults?.[0];
-          const hasError = status.verdict !== "ACCEPTED";
-          return {
-            status: hasError
-              ? (status.verdict as any) || "ERROR"
-              : "SUCCESS",
-            stdout: tc?.actualOutput || "",
-            stderr: tc?.error || status.compileOutput || status.errorMessage || "",
-            exitCode: hasError ? 1 : 0,
-            executionTimeMs: status.executionTimeMs || tc?.executionTimeMs || 0,
-          };
-        }
+      const data = await res.json().catch((err: unknown) => {
+        if (err instanceof SyntaxError) return null; // not from our API, such as an HTML page
+        throw err; // the connection broke or the time is up
+      });
+      if (!res.ok) {
+        const detail: unknown = data?.detail;
+        return notRun(
+          typeof detail === "string" && detail
+            ? detail
+            : MESSAGES[res.status] ?? `Your code could not be run (error ${res.status}). Please try again.`
+        );
       }
-      return {
-        status: "TIME_LIMIT_EXCEEDED",
-        stdout: "",
-        stderr: "Execution timed out.",
-        exitCode: 124,
-        executionTimeMs: 15000,
-        timedOut: true,
-      };
-    } catch (err: any) {
-      return {
-        status: "ERROR",
-        stdout: "",
-        stderr: err?.message || "Execution failed. Please check network connection.",
-        exitCode: 1,
-        executionTimeMs: 0,
-      };
+      if (typeof data?.status !== "string") {
+        return notRun("The compiler sent an answer that cannot be read. Please try again.");
+      }
+      return data as CompilerRunResult;
+    } catch {
+      return notRun(
+        timeout.signal.aborted
+          ? MESSAGES[504]
+          : "Could not reach the compiler. Check your internet connection and try again."
+      );
+    } finally {
+      clearTimeout(timer);
     }
   },
 };

@@ -1,6 +1,9 @@
 package language
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 const (
 	source = "/program/" // where the sandbox shows Program.dir
@@ -72,6 +75,16 @@ var languages = map[string]language{
 		outOfMemory: javaOutOfMemory,
 	},
 }
+
+// aliases are the names of the languages that the first executor accepted.
+var aliases = map[string]string{
+	"python": "python", "py": "python", "python3": "python",
+	"node": "node", "js": "node", "javascript": "node",
+	"java": "java", "cpp": "cpp", "c++": "cpp", "c": "c",
+}
+
+// Name returns the name that this package uses for a language, or "" if there is none.
+func Name(alias string) string { return aliases[strings.ToLower(strings.TrimSpace(alias))] }
 
 // checkPython does what "python3 -m py_compile" does, but writes to the work area
 // because the source directory is read-only.

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 	"uuid"
 
@@ -75,16 +74,9 @@ type lostError struct{ state store.State }
 
 func (e *lostError) Error() string { return "submission is " + string(e.state) }
 
-// aliases are the names of the languages that the first executor accepted.
-var aliases = map[string]string{
-	"python": "python", "py": "python", "python3": "python",
-	"node": "node", "js": "node", "javascript": "node",
-	"java": "java", "cpp": "cpp", "c++": "cpp", "c": "c",
-}
-
 // judge finds the result of a submission. It saves nothing.
 func (j *Judge) judge(ctx context.Context, sub *store.Submission, log *record) (*store.Result, error) {
-	name := aliases[strings.ToLower(strings.TrimSpace(sub.Language))]
+	name := language.Name(sub.Language)
 	if name != "" {
 		go j.warm(name)
 	}

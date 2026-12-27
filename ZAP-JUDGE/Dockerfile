@@ -9,7 +9,7 @@ RUN go mod download
 COPY . .
 ENV CGO_ENABLED=0
 RUN go vet ./... \
- && go test ./cmd/... ./internal/server ./internal/store ./internal/teststore \
+ && go test ./cmd/... ./internal/play ./internal/server ./internal/store ./internal/teststore \
  && go build -trimpath -ldflags="-s -w" -o /out/zap-judge ./cmd/zap-judge \
  && go build -trimpath -o /out/sandbox-suite ./cmd/sandbox-suite \
  && go test -c -trimpath -o /out/sandbox.test ./internal/sandbox \
