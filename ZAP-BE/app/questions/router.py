@@ -67,7 +67,7 @@ def create_question(
     service: QuestionService = Depends(get_question_service)
 ):
     # Verify slug uniqueness if desired
-    existing = service.get_question(payload.slug)
+    existing = service.get_question(payload.slug, include_tests=False)
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -89,7 +89,7 @@ def update_question(
     service: QuestionService = Depends(get_question_service)
 ):
     if payload.slug:
-        existing_with_slug = service.get_question(payload.slug)
+        existing_with_slug = service.get_question(payload.slug, include_tests=False)
         if existing_with_slug and existing_with_slug.id != question_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

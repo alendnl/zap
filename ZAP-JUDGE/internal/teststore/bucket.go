@@ -46,8 +46,11 @@ func (b *Bucket) Read(ctx context.Context, object string, limit int64) ([]byte, 
 	pause := b.pause
 	for try := 1; ; try++ {
 		data, err := b.read(ctx, object, limit)
-		if err == nil || try == tries || errors.Is(err, errFinal) || ctx.Err() != nil {
+		if err == nil || errors.Is(err, errFinal) || ctx.Err() != nil {
 			return data, err
+		}
+		if try == tries {
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		select {
 		case <-time.After(pause):

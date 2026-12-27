@@ -151,6 +151,8 @@ Details to get right:
 - **Check:** no unexplained differences. Java is checked on questions that have only 256 MB.
 
 **Task 14. Go live**
+- Notes from task 7, for the bucket: Mumbai, Standard, uniform access, public access prevention on, no automatic deletion. `zap-api` may read and create files; `zap-executor`, the judge and nobody else may read. `TEST_STORAGE_BUCKET` stays set even when the switch is off.
+- Turn `TEST_STORAGE_ENABLED` on only after the new API and executor are live. After that, never go back to a version from before task 7: it would see stored tests as empty.
 1. Deploy with all switches off. Check that the live site works as before, apart from the new contest finish.
 2. Turn on the lower database only. Check every row of the "Every place that runs code" table by hand, in all five languages, then run a contest-sized load.
 3. Copy the old limits into `languageLimits` again, in case any were edited.

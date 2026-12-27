@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     # Address of the private service zap-judge-play, without a path
     JUDGE_PLAY_URL: str = ""
 
+    # Big tests of questions, see app/questions/stored_tests.py. The switch is only for saving:
+    # tests that are in file storage can always be read, so the bucket must stay set.
+    TEST_STORAGE_ENABLED: bool = False
+    TEST_STORAGE_CAP_CHARS: int = 32_000  # input and expected output together; more is big
+    TEST_STORAGE_BUCKET: str = ""  # Google Cloud Storage, the same as for ZAP-JUDGE
+    TEST_STORAGE_DIR: str = ""  # a folder instead, for local development and tests
+
     # Plain compiler: runs per client address and minute on each instance, 0 for no limit.
     # 300 is 5 runs a minute for each of 60 students behind one school address.
     COMPILER_RATE_LIMIT_PER_MINUTE: int = 300

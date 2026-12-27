@@ -28,7 +28,7 @@ It is not deployed, and nothing sends jobs to it yet.
 | `POST /internal/compiler/run` | Only in play mode, see [Plain compiler](#plain-compiler) |
 | `GET /health` | `{"status": "ok", "memoryLimit": "..."}` |
 
-A code of 200 ends the task. After any other code Cloud Tasks calls again: 500 a failed try or a shutdown, 409
+A code of 200 ends the task. After any other code Cloud Tasks calls again: 500 a failed try, a shutdown or file storage down, 409
 another machine has the submission, 503 the database is down. Cloud Tasks slows down the whole queue after a 503, so
 nothing else uses it. 401 means a wrong caller and 400 no submission id.
 
@@ -82,6 +82,8 @@ the first one.
 | The machine is shut down (SIGTERM) | 4 seconds to end, then stopped and given back. Does not count | Waits a little longer |
 | Database down before the claim | 503, does not count | Waits until the database is back |
 | Database down before the question was read | Tried for 3 minutes, then 503. The count is taken back if the database answers again within 15 seconds | The same |
+| File storage down (after 3 requests: no answer, 5xx, 429) | 500, given back at once. Does not count | Waits until storage is back |
+| A big test is missing or damaged, or reading it is not allowed | Counts as a try, so it ends after three | "System error, please submit again." |
 | Database down during the tests | The tests go on, saving checks again | Nothing |
 | Database down when saving | The result is kept and saving is tried for 10 minutes. Then it counts as a failed try | Waits until the database is back |
 | Saved, but no answer came | Saving again finds the own result by its `completedAt` | Nothing |
@@ -110,7 +112,8 @@ stored: {object: "<sha256>.json", inputChars: 1200000, expectedOutputChars: 7}
 The object is `{"input": "...", "expectedOutput": "..."}` in UTF-8, at most 32 MB, in the bucket
 `TEST_STORAGE_BUCKET`. The name is the SHA-256 of the bytes of the object, in lower case. The two numbers must be
 right (Unicode characters): an object much larger than they say is refused. Four are downloaded at a time, and about 48 MB
-are kept in memory. If one cannot be read or does not match its name, that is an internal error.
+are kept in memory. `ZAP-BE/app/questions/stored_tests.py` writes the objects and reads them for the API and the first
+executor. For what happens if one cannot be read, see the table above.
 
 ## Plain compiler
 
@@ -246,6 +249,10 @@ docker run --rm --privileged --cpus=4 --memory=4g --network judge -w /tmp -e LAN
   -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/judge/testdata:/td:ro \
   --entrypoint python3 zap-judge-compare /td/side_by_side.py
 ```
+
+`stored_tests.py` in the same place, started in the same way, saves questions with big tests with `ZAP-BE`, in file
+storage and in the database, and compares what both judges save. It imitates Google Cloud Storage in the container, so no
+cloud is needed. It also breaks the storage.
 
 The plain compiler is compared in the same way, without a database:
 

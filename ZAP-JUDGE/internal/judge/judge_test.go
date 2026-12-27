@@ -533,6 +533,22 @@ func TestStoredTests(t *testing.T) {
 	}
 }
 
+// An outage never counts as a try. A missing object does, see TestInternalErrors.
+func TestStorageDown(t *testing.T) {
+	j, db, _ := setUp(test("a", "PUBLIC", "yes", "yes"))
+	storage := fakeStorage{}
+	db.question.Tests = append(db.question.Tests, store.Test{ID: "b", Visibility: "HIDDEN", Stored: storage.put("yes", "yes")})
+	j.storage = storageDown{}
+	db.sub.Judge.Tries = 2
+	if reply := j.Handle(t.Context(), Job{}); reply != (Reply{500, "retry", "storage_error", ""}) || !db.uncounted || db.released != tryAgainMessage || db.result != nil {
+		t.Errorf("%+v %+v", reply, db.result)
+	}
+	j.storage = storage
+	if reply := j.Handle(t.Context(), Job{}); reply.Verdict != accepted {
+		t.Errorf("storage is back: %+v", reply)
+	}
+}
+
 func TestShorten(t *testing.T) {
 	if got := cut("éééé", 3); got != "ééé\n[cut here: only the first 3 of 4 characters are kept]" {
 		t.Errorf("%q", got)

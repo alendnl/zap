@@ -1469,12 +1469,12 @@ class ContestService:
 
         if config.mode == SelectionMode.MANUAL and config.questionIds:
             for qid in config.questionIds:
-                q = q_service.get_question(qid)
+                q = q_service.get_question(qid, include_tests=False)
                 if q:
                     selected_docs.append(self._format_coding_question(q))
         else:
             # RANDOM mode based on difficulty / tags
-            all_questions = q_service.list_questions(status="PUBLISHED", summary=False)
+            all_questions = q_service.list_questions(status="PUBLISHED", summary=False, include_tests=False)
             by_difficulty: Dict[str, List[Any]] = {}
             for q in all_questions:
                 diff = getattr(q.difficulty, "value", str(q.difficulty)).upper()
@@ -1495,7 +1495,7 @@ class ContestService:
                             if qid in seen_pool_ids or qid in selected_ids:
                                 continue
                             seen_pool_ids.add(qid)
-                            q_obj = by_id.get(qid) or q_service.get_question(qid)
+                            q_obj = by_id.get(qid) or q_service.get_question(qid, include_tests=False)
                             if q_obj:
                                 pool.append(q_obj)
                     else:
@@ -1527,7 +1527,7 @@ class ContestService:
         def _append_qid(qid: str, by_id: Optional[Dict[str, Any]] = None) -> None:
             if not qid or qid in seen_ids:
                 return
-            q_obj = (by_id.get(qid) if by_id else None) or q_service.get_question(qid)
+            q_obj = (by_id.get(qid) if by_id else None) or q_service.get_question(qid, include_tests=False)
             if q_obj:
                 seen_ids.add(qid)
                 pool_docs.append(self._format_coding_question(q_obj))
@@ -1537,7 +1537,7 @@ class ContestService:
                 _append_qid(qid)
             return pool_docs
 
-        all_questions = q_service.list_questions(status="PUBLISHED", summary=False)
+        all_questions = q_service.list_questions(status="PUBLISHED", summary=False, include_tests=False)
         by_id = {q.id: q for q in all_questions}
         if config.randomRules:
             for rule in config.randomRules:
@@ -1784,7 +1784,7 @@ class ContestService:
 
         for cq in contest_coding:
             qid = cq.get("id") if isinstance(cq, dict) else getattr(cq, "id", str(cq))
-            q_db = q_service.get_question(qid)
+            q_db = q_service.get_question(qid, include_tests=False)
             title = q_db.title if q_db else cq.get("title", qid)
             diff = getattr(q_db.difficulty, "value", str(q_db.difficulty)) if q_db else cq.get("difficulty", "MEDIUM")
 

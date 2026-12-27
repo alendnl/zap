@@ -36,6 +36,10 @@ type Reader interface {
 	Read(ctx context.Context, object string, limit int64) ([]byte, error)
 }
 
+// ErrUnavailable means that storage did not really answer, so that the same object may be
+// readable later. A missing or damaged object is another error.
+var ErrUnavailable = errors.New("file storage is not available")
+
 const (
 	maxObject = 32 << 20
 	parallel  = 4        // downloads at the same time

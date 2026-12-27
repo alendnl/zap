@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -103,6 +104,12 @@ func (f *fakeDatabase) RecordActivity(context.Context, *store.Submission, *store
 func isPast(t time.Time) bool { return !t.IsZero() && time.Now().After(t) }
 
 type fakeStorage map[string][]byte
+
+type storageDown struct{}
+
+func (storageDown) Read(context.Context, string, int64) ([]byte, error) {
+	return nil, fmt.Errorf("%w: storage answered 503", teststore.ErrUnavailable)
+}
 
 func (f fakeStorage) Read(_ context.Context, object string, _ int64) ([]byte, error) {
 	if data, ok := f[object]; ok {

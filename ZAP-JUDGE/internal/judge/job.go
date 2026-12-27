@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zap-judge/internal/store"
+	"zap-judge/internal/teststore"
 )
 
 // What happens when something goes wrong. Cloud Tasks calls again after every code but 200,
@@ -17,8 +18,9 @@ import (
 //   - A call that takes the submission counts as a try, before any code runs. So a try also
 //     counts if the machine dies. The count is in the submission.
 //   - After maxTries, the next call runs nothing and only marks the submission as failed.
-//   - These do not count: the database is down, another machine has the submission, or this
-//     machine is being shut down. In the last case the count is taken back.
+//   - These do not count: the database or the file storage is down, another machine has the
+//     submission, or this machine is being shut down. If the submission was already taken,
+//     the count is taken back.
 //   - A result that cannot be saved is kept, and saving is tried again for saveTime.
 //
 // store/claim.go has the rules of who may judge a submission.
@@ -249,6 +251,9 @@ func (j *Judge) giveBack(ctx context.Context, sub *store.Submission, cause error
 	case errors.As(cause, &notStarted):
 		j.release(ctx, sub, true, shortTime)
 		return retry(http.StatusServiceUnavailable, "database_error")
+	case errors.Is(cause, teststore.ErrUnavailable):
+		j.release(ctx, sub, true, shortTime)
+		return retry(http.StatusInternalServerError, "storage_error")
 	}
 	j.release(ctx, sub, false, shortTime)
 	return retry(http.StatusInternalServerError, "internal_error")

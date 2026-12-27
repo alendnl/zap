@@ -54,6 +54,7 @@ sequenceDiagram
     Exec->>DB: find_one_and_update (Atomic claim: QUEUED -> RUNNING)
     Note over DB, Exec: Atomic lease lock prevents duplicate task runners
     Exec->>DB: Fetch Question & Test Cases (Public + Hidden)
+    Note over Exec: Big tests are read from file storage (stored_tests.py). If that fails, the job is retried
     end
 
     %% Phase 4: Compiling & Sandboxed Execution

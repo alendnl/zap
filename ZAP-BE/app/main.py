@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.auth.router import router as auth_router
 from app.questions.router import router as questions_router
+from app.questions.stored_tests import StorageError
 from app.submissions.router import router as submissions_router
 from app.compiler.router import router as compiler_router
 from app.activity.router import router as activity_router
@@ -41,6 +43,11 @@ app.add_middleware(
     expose_headers=["X-Total-Count", "X-Page", "X-Total-Pages"],
     max_age=7200,
 )
+
+@app.exception_handler(StorageError)
+def storage_error(request: Request, exc: StorageError):
+    return JSONResponse({"detail": str(exc)}, status_code=exc.status_code)
+
 
 # Health endpoint
 @app.get("/health")

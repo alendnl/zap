@@ -86,6 +86,19 @@ Restricted to users whose email exists in the `admin` collection:
 }
 ```
 
+**Big tests.** With `TEST_STORAGE_ENABLED=true`, a test with more than `TEST_STORAGE_CAP_CHARS` (32,000) characters, input and expected output together, is saved in the private bucket `TEST_STORAGE_BUCKET`. The question then holds only a reference:
+```json
+{ "id": "tc-3", "visibility": "HIDDEN", "enabled": true, "input": "", "expectedOutput": "",
+  "stored": { "object": "<sha256>.json", "inputChars": 1200000, "expectedOutputChars": 7 } }
+```
+- **Code:** `app/questions/stored_tests.py` is the only place that knows this. Write tests through `save_tests`, read them through `load_tests`. Code that needs no tests passes `include_tests=False` to `QuestionService`, which downloads nothing.
+- **The API does not show it.** Requests and responses always hold the full text. A request with `stored` is refused (422), and so is an empty test in place of a stored one, which a page with an old copy could send.
+- **Order:** upload first, then the document. If the upload fails, nothing is saved and the answer is 503.
+- **Storage down:** 503 when a question with a stored test is opened. A missing or damaged file is a 500. Lists, contests and deleting do not need storage.
+- **Turning the switch off** affects only saving: new big texts go into the question again, and stored tests that did not change keep their reference. The bucket must stay set. **Do not go back to a version from before this feature** once tests are stored: it would show and judge them as empty.
+- **Both databases share the bucket,** so copying a question document between them needs nothing else. Files are never changed or deleted.
+- **Local development:** set `TEST_STORAGE_DIR` to a folder instead of the bucket.
+
 ### 2.2 Submission Schema (`submissions` collection)
 ```json
 {

@@ -173,7 +173,17 @@ func TestBucket(t *testing.T) {
 	read("missing", 10, "", "404")
 	broken = 0
 	read("down", 10, "", "500")
-	if broken != tries || tokens != 1 {
+	for name, want := range map[string]bool{"down": true, "missing": false, "good": false} {
+		if _, err := b.Read(t.Context(), name, 1); errors.Is(err, ErrUnavailable) != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := b.Read(stopped, "down", 1); err == nil || errors.Is(err, ErrUnavailable) {
+		t.Error("stopped:", err)
+	}
+	if broken != 2*tries || tokens != 1 {
 		t.Errorf("%d tries, %d tokens", broken, tokens)
 	}
 }

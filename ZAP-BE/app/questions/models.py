@@ -1,6 +1,6 @@
 from enum import Enum
-from typing import List, Optional, Dict
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from typing import Any, List, Optional, Dict
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from datetime import datetime, timezone
 import uuid
 from app.questions.schema_utils import SUPPORTED_IO_TYPES, SUPPORTED_RETURN_TYPES
@@ -81,6 +81,15 @@ class TestCase(BaseModel):
     input: str
     expectedOutput: str
     enabled: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_stored(cls, data: Any) -> Any:
+        # Nobody may point to a file from outside. It also stops code that forgot load_tests,
+        # which would see an empty test.
+        if isinstance(data, dict) and data.get("stored") is not None:
+            raise ValueError("A test case must have its full input and expectedOutput, not 'stored'")
+        return data
 
 
 class Solution(BaseModel):
