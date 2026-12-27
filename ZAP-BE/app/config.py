@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # New judge (ZAP-JUDGE), one switch for each environment. Ask judge_v2_enabled().
     JUDGE_V2_ENABLED: bool = False
     JUDGE_V2_QA_ENABLED: bool = False
+    # Queue and address (without a path) of the private service zap-judge. The address is also
+    # the audience of the token, so the judge must have the same text in TASKS_OIDC_AUDIENCE.
+    JUDGE_QUEUE_NAME: str = "zap-judge"
+    JUDGE_URL: str = ""
     # Address of the private service zap-judge-play, without a path
     JUDGE_PLAY_URL: str = ""
 

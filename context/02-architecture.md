@@ -71,6 +71,7 @@ Instead of running duplicate infrastructure per branch or environment, ZAP maint
 | **Header** | `X-ZAP-ENV: production` (or omitted) | `X-ZAP-ENV: qa` |
 | **Database** | MongoDB `zap_platform_prod` | MongoDB `zap_platform_lower` |
 | **Task Queue** | Cloud Tasks `zap-submissions` (Unified) | Cloud Tasks `zap-submissions` (Unified) |
+| **New judge** (off by default) | `JUDGE_V2_ENABLED`: queue `zap-judge`, service `zap-judge` | `JUDGE_V2_QA_ENABLED`: the same queue and service |
 | **Compute** | Shared `zap-api` & `zap-executor` | Shared `zap-api` & `zap-executor` |
 
 ### Invariant 4: Asynchronous Processing for Full Submissions
@@ -101,6 +102,9 @@ stateDiagram-v2
     RUNNING --> COMPLETED: Evaluation complete
     RUNNING --> FAILED: System Error / Fatal Crash
     QUEUED --> COMPLETED: User cancellation (Verdict: CANCELLED)
+    RUNNING --> COMPLETED: User cancellation (Verdict: CANCELLED)
+    QUEUED --> FAILED: No job, or far too old (4 hours)
+    RUNNING --> FAILED: Far too old, no sign of life
 ```
 
 ### Verdict Severity Hierarchy

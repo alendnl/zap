@@ -82,6 +82,8 @@ ZAP uses a dual-profile configuration system (`infra/profiles/normal.env` and `i
 - **Production Queue**: `zap-submissions` (configured dynamically via scaling profile, max 3 attempts, min backoff 3s, max backoff 60s)
 - **QA Queue**: `zap-submissions-lower` (Max 4.0 dispatches/sec, max 10 concurrent dispatches, min backoff 3s, max backoff 60s)
 
+- **New judge**: queue `zap-judge` (50 at a time, 10 attempts, 7200 s, waits of 5 to 60 s, 4 doublings), with the private services `zap-judge` and `zap-judge-play`. Not created yet: `infra/scripts/create-judge.sh <image>` does that, with the accounts and permissions. The API uses them when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on, see [the lifecycle](../architecture/compiler-request-lifecycle.md#the-switch-between-the-two-judges).
+
 ### 2.5 Profile Switching Mechanism
 You can switch between Normal and Contest profiles in three ways:
 

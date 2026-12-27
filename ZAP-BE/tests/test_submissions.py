@@ -107,7 +107,7 @@ def test_failed_enqueue_does_not_leave_submission_queued():
     from app.submissions.service import SubmissionService
     from app.submissions.models import SubmissionCreateRequest
 
-    class FailingQueue:
+    class FailingQueue(MemorySubmissionQueue):
         def enqueue(self, job):
             raise RuntimeError("Cloud Tasks unavailable")
 

@@ -282,10 +282,9 @@ class World:
         from app.submissions.models import SubmissionStatus, SubmissionVerdict
         from app.submissions.service import SubmissionService
         service = SubmissionService(self.db, object())
+        self.cancelled.add(id)
         try:
-            if service.get_submission(id).status not in (SubmissionStatus.COMPLETED, SubmissionStatus.FAILED):
-                self.cancelled.add(id)
-                service.update_submission_status(id, SubmissionStatus.COMPLETED, SubmissionVerdict.CANCELLED)
+            service.update_submission_status(id, SubmissionStatus.COMPLETED, SubmissionVerdict.CANCELLED)
         except PyMongoError:
             pass
 
@@ -297,16 +296,14 @@ class World:
         left = self.queue.drain(limit)
         self.database.primary()
         problems = [f"{left} tasks are still open"] if left else []
-        ended, claims, late, late_cancel = Counter(), Counter(), set(), set()
+        ended, claims, late = Counter(), Counter(), set()
         holder = {}
         for entry in self.database.client.local["oplog.rs"].find({"ns": DB + ".submissions", "op": "u"}).sort("$natural", 1):
             id, diff = entry["o2"]["_id"], entry["o"].get("diff", {})
             new = {**diff.get("i", {}), **diff.get("u", {})}
             inner = diff.get("sjudge", {})
             by = new.get("judge", {}).get("by") or inner.get("u", {}).get("by")
-            if ended[id] and "status" not in new and new.get("verdict") == "CANCELLED" and id in self.cancelled:
-                late_cancel.add(id)  # the API looks and then writes, so it can replace a result that came in between
-            elif ended[id] and "status" not in new:
+            if ended[id] and "status" not in new:
                 late.add(id)
             if by and by != holder.get(id):
                 claims[id] += 1
@@ -341,16 +338,12 @@ class World:
                 wrong("not all tests")
         students = Counter(s["user"] for id, s in self.sent.items() if not s["contest"] and id not in self.cancelled)
         maybe = Counter(s["user"] for id, s in self.sent.items() if id in self.cancelled and not s["contest"])
-        for id in late_cancel & self.sent.keys():  # ZAP-BE then counts it again
-            maybe[self.sent[id]["user"]] += not self.sent[id]["contest"]
         for user in {s["user"] for s in self.sent.values()}:
             record = self.db.user_activities.find_one({"_id": user}) or {}
             counted = record.get("problems", {}).get("q", {}).get("attemptsCount", 0)
             if not students[user] <= counted <= students[user] + maybe[user]:
                 problems.append(f"{user}: counted {counted}, sent {students[user]} and {maybe[user]} cancelled: {[i for i, s in self.sent.items() if s['user'] == user]}")
         say(f"{what}: {len(self.sent)} submissions, {len(problems)} problems; {dict(statuses)}; tries {dict(sorted(tries.items()))}; claims {sum(claims[id] for id in self.sent)}")
-        if late_cancel & self.sent.keys():
-            say("   results replaced by the cancel button, a fault of ZAP-BE:", len(late_cancel & self.sent.keys()))
         say("   answers:", dict(self.queue.codes.most_common()))
         for p in problems[:12]:
             say("   PROBLEM", p)
@@ -509,7 +502,7 @@ def switch(world):
     world.check("taken over by the first executor", 60)
     if code != 200 or answer.get("verdict") != "ACCEPTED" or done["judge"]["by"] != by or world.state("frozen") != done:
         world.fail(f"taking over: {code} {answer} {done}")
-    # The cancel button looked before our result came, and writes after it.
+    # The cancel button comes just after our result, and must not touch it.
     from app.submissions.models import SubmissionStatus, SubmissionVerdict
     from app.submissions.service import SubmissionService
     service = SubmissionService(world.db, object())

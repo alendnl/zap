@@ -1,7 +1,7 @@
 # Compiler Request Lifecycle: Top-to-Bottom Breakdown
 
 > **Status**: Living Architectural Specification  
-> **Applicability**: `ZAP-FE`, `ZAP-BE` (`zap-api`), `ZAP-BE/executor` (`zap-executor`), Google Cloud Tasks, MongoDB Atlas.  
+> **Applicability**: `ZAP-FE`, `ZAP-BE` (`zap-api`), `ZAP-BE/executor` (`zap-executor`), `ZAP-JUDGE` (`zap-judge`, behind a switch), Google Cloud Tasks, MongoDB Atlas.  
 > **Notice**: Any modifications to the submission pipeline, polling cadence, Cloud Tasks payloads, executor sandbox, or MongoDB submission schemas **must be updated in this document**.
 
 ---
@@ -123,11 +123,12 @@ sequenceDiagram
      - `timeSpentSeconds: <int>` (time spent by user on the coding problem prior to submission)
      - `mode`, `language`, `sourceCode`, `questionId`, `userId`
   - **Run retention**: a new `mode: "RUN"` document replaces that user's earlier finished Run for the same question and contest (abandoned ones older than 10 minutes too). `SUBMIT` documents are never deleted, and only `SUBMIT` documents count towards contest scores and admin totals. The shared `guest-playground` user is exempt.
-  3. **Cloud Tasks Enqueue**: `CloudTasksQueue.enqueue()` submits an HTTP task to Google Cloud Tasks (`zap-submissions` in prod, `zap-submissions-lower` in QA):
+  3. **Cloud Tasks Enqueue**: `CloudTasksQueue.enqueue()` submits an HTTP task to Google Cloud Tasks (`zap-submissions` for production and QA):
      - **Target URL**: `https://<zap-executor-host>/internal/tasks/execute`
      - **Auth**: Google OIDC Bearer Token signed for `TASKS_SERVICE_ACCOUNT` with audience `TASKS_OIDC_AUDIENCE`.
-     - **Payload**: `{ "submissionId": "...", "environment": "production" }`
-  4. **Fail-Safe Rollback**: If Cloud Tasks rejects the enqueue operation, the API updates the submission immediately to `FAILED` (`SYSTEM_ERROR`), preventing zombie `QUEUED` records.
+     - **Payload**: `submissionId` and `environment` (used by both judges), and `questionId`, `language`, `mode`, `createdAt`, `submittedAt`, `timeSpentSeconds`
+     - **Which judge**: see [The switch](#the-switch-between-the-two-judges). It is decided here, once for each submission.
+  4. **Fail-Safe Rollback**: If creating the job fails, the API marks the submission `FAILED` (`SYSTEM_ERROR`) and answers HTTP 503 with a message. The student can press again; the try counts for the rate limit. If only the answer of Cloud Tasks was lost and a judge already has the submission, the API leaves it alone and answers 202. If the job exists but no judge has started it, the submission stays `FAILED` and the judge skips it.
   5. API responds with `HTTP 202 Accepted` returning `{ submissionId, status: "QUEUED" }`.
 
 ### Phase 3: Client Sequential Polling Loop
@@ -141,7 +142,7 @@ sequenceDiagram
 ### Phase 4: Cloud Tasks Delivery & Atomic Lease Lock
 - **Source Files**: [`handler.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/tasks/handler.py#L53-L144), [`service.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/app/submissions/service.py#L230-L274)
 - **Actions**:
-  1. Cloud Tasks delivers the HTTP POST to `zap-executor`.
+  1. Cloud Tasks delivers the HTTP POST to `zap-executor`. (This phase and the next describe the old executor. For the new judge, see `ZAP-JUDGE/README.md`.)
   2. **OIDC Verification**: `verify_cloud_tasks()` verifies the signature with Google Auth libraries to guarantee only the authorized Cloud Tasks queue can trigger the runner.
   3. **Atomic State Transition**: `service.claim_submission()` issues an atomic MongoDB `find_one_and_update`:
      ```python
@@ -201,6 +202,36 @@ sequenceDiagram
      - Displays explicit sentence feedback summarizing hidden test cases passed/failed (e.g. `X of Y hidden test cases passed (Z failed)`).
      - For hidden test cases, displays pass/fail result and execution status with a privacy notice, strictly omitting test case inputs, expected outputs, and execution stdout.
 
+### The switch between the two judges
+- **Source Files**: `ZAP-BE/app/config.py`, `ZAP-BE/app/submissions/queue.py`, `infra/scripts/create-judge.sh`
+- `Settings.judge_v2_enabled(environment)` reads `JUDGE_V2_ENABLED` (production) or `JUDGE_V2_QA_ENABLED` (`X-ZAP-ENV: qa`). It is asked once, when the job is created. The job then holds its queue and address, so a submission that waits, runs or is tried again stays on its judge when the switch changes.
+
+| | Off: `zap-executor` | On: `zap-judge` (Go) |
+|---|---|---|
+| Queue | `PRODUCTION_QUEUE_NAME` (`zap-submissions`) | `JUDGE_QUEUE_NAME` (`zap-judge`) |
+| Address | `EXECUTOR_TASK_URL` | `JUDGE_URL` + `/internal/tasks/execute` |
+| Audience of the token | `TASKS_OIDC_AUDIENCE` | `JUDGE_URL` |
+| Cloud Tasks waits for an answer | 10 minutes (default) | 30 minutes (the most it allows) |
+| Body, headers, account | The same | The same |
+| Tries | 3 calls | 3 real tries, see `ZAP-JUDGE/README.md`. The queue calls at least 10 times and for at least 2 hours |
+| Sign of life | `startedAt`, set once, 120 s | `startedAt`, renewed every 5 s, 60 s |
+
+- **A missing setting** (`JUDGE_URL`, `JUDGE_QUEUE_NAME` or `TASKS_SERVICE_ACCOUNT`) with the switch on: HTTP 500 with its name, before anything is saved. It never falls back to the old executor.
+- **Jobs have no name of their own.** Google makes one up. Names would block a second job for the same submission, but slow down creating jobs, and a second job does no harm: only one machine can claim a submission.
+- **Contest Run and Submit** use the same request, so the same rule. The admin load test uses the lower database, so `JUDGE_V2_QA_ENABLED`.
+- **Without Google Cloud** (`GCP_PROJECT_ID` empty) jobs stay in the memory of the API with both settings, and nobody runs them. `ZAP-JUDGE/README.md` says how to run the new judge on your own machine.
+
+### Submissions that nobody will finish: "far too old"
+- **Source File**: `SubmissionService.fail_if_too_old` in `ZAP-BE/app/submissions/service.py`
+- When a page asks for one submission or for the list, the API marks a submission `FAILED` / `SYSTEM_ERROR` with "System error, please submit again." if all of this is true, checked in one update: still `QUEUED` or `RUNNING`, created more than 4 hours ago, and `startedAt` missing or more than 120 seconds old. There is no clean-up job.
+- A job that arrives later finds the submission finished and does nothing.
+- **Submissions created before 11 December 2026 are left alone** (`_TOO_OLD_RULE_START`), because the user decided so for the 64 that got stuck on 10 December. They stay `QUEUED` or `RUNNING`: the list shows that status.
+
+### Cancel
+- `POST /api/v1/submissions/{id}/cancel` changes only a submission that is still `QUEUED` or `RUNNING`, in one update. If it is already finished, the answer is HTTP 200 with the finished submission, which the page then shows. 404 if it does not exist.
+- The new judge notices a cancel within about 5 seconds and stops the program. The old executor runs to the end. A result that comes after a cancel is never saved.
+- Whoever ends a submission counts it in the student's activity record. The record does not count one of its last 20 submissions again.
+
 ### Plain compiler (playground): no queue
 - **Source Files**: `ZAP-FE/src/services/compilerApi.ts`, `ZAP-BE/app/compiler/router.py`, `ZAP-BE/app/compiler/rate_limiter.py`, `ZAP-JUDGE/internal/play`
 - One synchronous call: website → `POST /api/v1/compiler/run` on `zap-api` → a private Cloud Run service. It uses no queue, polling, database or question.
@@ -217,6 +248,8 @@ sequenceDiagram
 |---|---|---|
 | **Atomic Lease Lock** | Prevents duplicate execution | `find_one_and_update` on `{"status": "QUEUED"}` ensures only 1 worker claims a task. |
 | **Lease Timeout Reclaim** | Prevents stuck submissions | If an executor crashes mid-execution, a lease older than `TASKS_EXECUTION_LEASE_SECONDS` is reclaimable. |
+| **One End** | A submission is finished once | `update_submission_status` changes only a `QUEUED` or `RUNNING` submission. A cancel, a late result and "far too old" cannot replace each other. |
+| **Far Too Old** | No submission waits forever | See [above](#submissions-that-nobody-will-finish-far-too-old). |
 | **OIDC Task Verification** | Prevents unauthorized execution | Cloud Tasks Bearer tokens are cryptographically checked against Google's public certs. |
 | **Sequential Polling Latch** | Protects API from client hammering | Client awaits HTTP response before calculating sleep duration ($\ge 5000\text{ms}$). |
 | **Waiting for a Late Result** | A slow or repeated try is not shown as a failure | [`submissionPolling.ts`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-FE/src/lib/submissionPolling.ts) asks for 5 minutes, also while the API or database is down for a moment. Then the page says that the result of a Submit will appear in the submission list. |

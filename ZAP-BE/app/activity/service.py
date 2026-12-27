@@ -1,6 +1,8 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 
+from pymongo.errors import DuplicateKeyError
+
 from app.activity.models import (
     UserActivity,
     UserActivitySummary,
@@ -113,12 +115,43 @@ class ActivityService:
         )
 
     def record_submission(self, submission: Submission) -> UserActivity:
+        """Counts a finished submission. One that is among the last 20 is not counted again:
+        the judge and the API can both come here for the same submission."""
         user_id = submission.userId
         if not user_id:
             return UserActivity(userId="anonymous")
 
+        # Two submissions of one student can end together. The second one then starts again
+        # from the new record, as in ZAP-JUDGE/internal/store/activity.go.
+        for _ in range(5):
+            current = self.get_activity(user_id)
+            if any(recent.submissionId == submission.id for recent in current.recentSubmissions):
+                return current
+            before = current.updatedAt
+            self._add(current, submission)
+            if self._save(current, before):
+                return current
+        raise RuntimeError("The activity record kept changing")
+
+    def _save(self, activity: UserActivity, before: str) -> bool:
+        """Saves the record, unless it is no longer the one that was read."""
+        doc = activity.model_dump()
+        doc["_id"] = activity.userId
+        coll = self._get_collection()
+        if coll is None:
+            self._memory_store[activity.userId] = doc
+            return True
+        try:
+            coll.replace_one({
+                "$or": [{"userId": activity.userId}, {"_id": activity.userId}],
+                "updatedAt": {"$in": [before, None]},  # None: a record without the field
+            }, doc, upsert=True)
+        except DuplicateKeyError:  # it exists, but changed
+            return False
+        return True
+
+    def _add(self, current: UserActivity, submission: Submission) -> None:
         now = datetime.now(timezone.utc).isoformat()
-        current = self.get_activity(user_id)
 
         qid = submission.questionId
         verdict_str = submission.verdict.value if submission.verdict else None
@@ -192,14 +225,3 @@ class ActivityService:
         )
         current.recentSubmissions.insert(0, brief)
         current.recentSubmissions = current.recentSubmissions[:20]
-
-        # Persist
-        doc = current.model_dump()
-        doc["_id"] = current.userId
-        coll = self._get_collection()
-        if coll is not None:
-            coll.replace_one({"$or": [{"userId": current.userId}, {"_id": current.userId}]}, doc, upsert=True)
-        else:
-            self._memory_store[current.userId] = doc
-
-        return current

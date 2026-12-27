@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional, List
+from typing import Optional, List, TypeVar
 from datetime import datetime, timezone, timedelta
 from app.submissions.models import (
     Submission,
@@ -12,11 +12,22 @@ from app.submissions.models import (
 )
 import logging
 import uuid
-from app.submissions.queue import get_queue_for_env
+from app.submissions.queue import QueueError, get_queue_for_env
 from app.config import get_settings
 
 
 logger = logging.getLogger(__name__)
+
+AnySubmission = TypeVar("AnySubmission", Submission, SubmissionSummary)
+
+_UNFINISHED = [SubmissionStatus.QUEUED.value, SubmissionStatus.RUNNING.value]
+
+# "Far too old", see fail_if_too_old. Cloud Tasks tries for 2 hours, and both judges take over
+# a submission without a sign of life after 120 seconds at most.
+_TOO_OLD_AGE = timedelta(hours=4)
+_TOO_OLD_SILENCE = timedelta(seconds=120)
+# Older ones are left alone. The user decided that for the 64 of 10 December 2026.
+_TOO_OLD_RULE_START = "2026-12-11T00:00:00+00:00"
 
 
 class SubmissionService:
@@ -32,6 +43,9 @@ class SubmissionService:
         return None
 
     def create_submission(self, req: SubmissionCreateRequest) -> Submission:
+        """Saves a submission and sends it to the judge. Raises QueueError if it was not sent;
+        then it is not left QUEUED, and the student can submit again."""
+        self.queue.check()
         raw_user_id = (req.userId or "").strip()
         user_id = raw_user_id or str(uuid.uuid4())
         user_email = None
@@ -97,13 +111,18 @@ class SubmissionService:
         except Exception as exc:
             # Do not leave a submission QUEUED forever if the database write
             # succeeded but Cloud Tasks rejected the enqueue request.
-            self.update_submission_status(
+            current = self.update_submission_status(
                 submission_id=submission.id,
                 status=SubmissionStatus.FAILED,
                 verdict=SubmissionVerdict.SYSTEM_ERROR,
                 error_message=f"Failed to enqueue submission: {exc}",
+                only_if={"status": SubmissionStatus.QUEUED.value},
             )
-            raise
+            if current and current.status != SubmissionStatus.FAILED:
+                # The job exists, only the answer was lost: a judge already has it.
+                logger.warning("Submission %s was sent, but without an answer: %s", submission.id, exc)
+                return submission
+            raise QueueError(f"Failed to enqueue submission: {exc}") from exc
 
         return submission
 
@@ -423,8 +442,12 @@ class SubmissionService:
         tests: Optional[dict] = None,
         test_results: Optional[list] = None,
         compile_output: Optional[str] = None,
-        error_message: Optional[str] = None
+        error_message: Optional[str] = None,
+        only_if: Optional[dict] = None,
     ) -> Optional[Submission]:
+        """Changes a submission that is still QUEUED or RUNNING, in one update, and counts it in
+        the student's activity if this update finished it. A finished one stays as it is. Returns
+        the submission as it is now. only_if narrows the MongoDB filter further."""
         coll = self._get_collection()
         updates = {"status": status.value}
         if status == SubmissionStatus.RUNNING:
@@ -447,13 +470,19 @@ class SubmissionService:
             updates["errorMessage"] = error_message
 
         if coll is not None:
-            coll.update_one({"$or": [{"_id": submission_id}, {"id": submission_id}]}, {"$set": updates})
+            changed = coll.update_one({
+                "$or": [{"_id": submission_id}, {"id": submission_id}],
+                "status": {"$in": _UNFINISHED},
+                **(only_if or {}),
+            }, {"$set": updates}).matched_count == 1
         else:
-            if submission_id in self._memory_store:
-                self._memory_store[submission_id].update(updates)
+            doc = self._memory_store.get(submission_id)
+            changed = doc is not None and doc["status"] in _UNFINISHED
+            if changed:
+                doc.update(updates)
 
         sub = self.get_submission(submission_id)
-        if sub and sub.status in [SubmissionStatus.COMPLETED, SubmissionStatus.FAILED]:
+        if changed and sub and sub.status in [SubmissionStatus.COMPLETED, SubmissionStatus.FAILED]:
             # Do NOT pollute student activity graph with contest submissions
             if not getattr(sub, "contestId", None):
                 try:
@@ -461,6 +490,36 @@ class SubmissionService:
                     act_svc = ActivityService(self.db)
                     act_svc.record_submission(sub)
                 except Exception:
-                    pass
+                    # The result is saved, and must reach the student without the record too.
+                    logger.warning("Submission %s was not counted in the activity record", submission_id, exc_info=True)
 
         return sub
+
+    def fail_if_too_old(self, submission: AnySubmission) -> AnySubmission:
+        """Marks a submission that no judge will finish any more as a system error, and returns
+        it as it is now. This also catches one whose job was never created.
+
+        Far too old means: still QUEUED or RUNNING, created more than 4 hours ago, and startedAt
+        missing or more than 120 seconds old. One update checks all of it, so a judge that is
+        working or has just finished is safe. All times are UTC texts from isoformat(), which
+        sort like the times themselves.
+        """
+        now = datetime.now(timezone.utc)
+        created_before = (now - _TOO_OLD_AGE).isoformat()
+        if (
+            submission.status.value not in _UNFINISHED
+            or not _TOO_OLD_RULE_START <= submission.createdAt < created_before
+        ):
+            return submission
+        current = self.update_submission_status(
+            submission_id=submission.id,
+            status=SubmissionStatus.FAILED,
+            verdict=SubmissionVerdict.SYSTEM_ERROR,
+            error_message="System error, please submit again.",
+            only_if={
+                "createdAt": {"$gte": _TOO_OLD_RULE_START, "$lt": created_before},
+                # Also true if it is missing or null.
+                "startedAt": {"$not": {"$gte": (now - _TOO_OLD_SILENCE).isoformat()}},
+            },
+        )
+        return type(submission)(**current.model_dump()) if current else submission

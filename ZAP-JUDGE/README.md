@@ -4,7 +4,7 @@ The Go service that will run student code. Plan: `docs/architecture/judge-build-
 So far it holds the sandbox (task 1), compiling and running the five languages (task 2), building the program
 around a student's function and comparing answers (task 3), judging one submission from the database (task 4),
 what happens when something fails (task 5), and the plain compiler (task 6).
-It is not deployed, and nothing sends jobs to it yet.
+It is not deployed yet. The API sends jobs to it when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on (task 10).
 
 | Path | What it is |
 |---|---|
@@ -42,6 +42,24 @@ nothing else uses it. 401 means a wrong caller and 400 no submission id.
 | `JUDGE_LEASE_SECONDS` | `60` | After this time without a sign of life, another machine may take a submission. It is renewed 12 times as often |
 | `TEST_STORAGE_BUCKET` | none | Bucket of the big tests |
 | `PORT`, `GOMEMLIMIT` | `8080`, `200MiB` | |
+
+### Local development without Google Cloud
+
+Without `GCP_PROJECT_ID` the API keeps its jobs in memory and sends them to nobody, with the switch off and on. So start
+the judge at the same MongoDB as the API and give it the job by hand. The API must use a real MongoDB for this. It takes an
+address with `localhost` or `127.0.0.1` as "keep everything in memory", so give it `mongodb://0.0.0.0:27017`. In
+`ZAP-JUDGE`:
+
+```sh
+docker build -t zap-judge .
+docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g -p 8080:8080 \
+  -e MONGODB_URI=mongodb://host.docker.internal:27017 zap-judge
+curl localhost:8080/internal/tasks/execute -d '{"submissionId": "<id from the answer of POST /api/v1/submissions>"}'
+```
+
+Add `"environment": "qa"` to the job for a submission sent with `X-ZAP-ENV: qa`. The first executor takes the same call.
+For the plain compiler, start it as shown [below](#plain-compiler) and give the API `JUDGE_V2_ENABLED=true` and
+`JUDGE_PLAY_URL=http://localhost:8081`.
 
 ## How a submission is judged
 
@@ -90,7 +108,7 @@ the first one.
 | Saved, but no answer came | Saving again finds the own result by its `completedAt` | Nothing |
 | Saved, but not yet counted in the activity record | The next call finds it finished and only does that | The result |
 | The same job twice | One machine judges, the other answers 409 until it is finished, then 200 | Nothing |
-| Cancelled | Noticed within about 5 seconds. A late result never replaces it. The API can still replace a result that is saved at the same moment, and then counts it twice in the activity record | Cancelled |
+| Cancelled | Noticed within about 5 seconds. A late result never replaces it, and it never replaces a result | Cancelled |
 | Submission deleted | 200 | - |
 
 - **Why 10 minutes:** while the database is down, no machine can do anything else, so waiting costs only money. All

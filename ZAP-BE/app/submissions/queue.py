@@ -5,10 +5,24 @@ is configured (GCP_PROJECT_ID is set), submissions are enqueued as HTTP tasks
 that Cloud Tasks delivers to the executor service. Otherwise, an in-memory
 queue is used as a local-development fallback.
 """
+from datetime import timedelta
 from typing import Optional, Dict, Any
 from fastapi import Request
 from app.config import get_settings
 from app.db.mongodb import get_request_environment
+
+
+# How long Cloud Tasks waits for one answer of the new judge. 30 minutes is the most it allows,
+# and one call of the judge ends before (ZAP-JUDGE/internal/judge/job.go).
+JUDGE_DISPATCH_DEADLINE = timedelta(minutes=30)
+
+
+class QueueError(RuntimeError):
+    """The job was not created, so the submission will not be judged."""
+
+
+class QueueNotSetUp(QueueError):
+    """A setting is missing."""
 
 
 class CloudTasksQueue:
@@ -34,11 +48,24 @@ class CloudTasksQueue:
     def enabled(self) -> bool:
         return bool(self.settings.GCP_PROJECT_ID)
 
+    def check(self) -> None:
+        """Raises QueueNotSetUp if the new judge is on but not set up. To be called before a
+        submission is saved. The old executor never takes over: that would hide the mistake."""
+        if not self.settings.judge_v2_enabled(self.environment):
+            return
+        missing = [
+            name for name in ("JUDGE_QUEUE_NAME", "JUDGE_URL", "TASKS_SERVICE_ACCOUNT")
+            if not getattr(self.settings, name)
+        ]
+        if missing:
+            raise QueueNotSetUp(f"Running code is not set up. Missing: {', '.join(missing)}.")
+
     def enqueue(self, job: dict) -> Optional[str]:
         """Creates a Cloud Task for the given job. Returns task name or None.
 
         The task payload is stamped with the environment so the executor can
-        select the correct database.
+        select the correct database. The queue and the address are chosen here, once,
+        so a submission stays on one judge, also when the switch changes later.
         """
         if not self.enabled:
             return None
@@ -47,23 +74,32 @@ class CloudTasksQueue:
         # the correct database.
         job = {**job, "environment": self.environment}
 
-        env_cfg = self.settings.get_environment_config(self.environment)
+        new_judge = self.settings.judge_v2_enabled(self.environment)
+        if new_judge:
+            self.check()
+            queue_name = self.settings.JUDGE_QUEUE_NAME
+            audience = self.settings.JUDGE_URL.rstrip("/")
+            url = f"{audience}/internal/tasks/execute"
+        else:
+            queue_name = self.settings.get_environment_config(self.environment).queue_name
+            audience = self.settings.TASKS_OIDC_AUDIENCE
+            url = self.settings.EXECUTOR_TASK_URL
         parent = self.client.queue_path(
             self.settings.GCP_PROJECT_ID,
             self.settings.GCP_LOCATION,
-            env_cfg.queue_name,
+            queue_name,
         )
 
         if not self.settings.TASKS_SERVICE_ACCOUNT:
             raise RuntimeError("TASKS_SERVICE_ACCOUNT must be configured for Cloud Tasks")
 
-        if not self.settings.TASKS_OIDC_AUDIENCE:
+        if not audience:
             raise RuntimeError("TASKS_OIDC_AUDIENCE must be configured for Cloud Tasks")
 
         task = {
             "http_request": {
                 "http_method": "POST",
-                "url": self.settings.EXECUTOR_TASK_URL,
+                "url": url,
                 "headers": {"Content-Type": "application/json"},
                 "body": json_dumps(job).encode("utf-8"),
             }
@@ -71,8 +107,10 @@ class CloudTasksQueue:
 
         task["http_request"]["oidc_token"] = {
             "service_account_email": self.settings.TASKS_SERVICE_ACCOUNT,
-            "audience": self.settings.TASKS_OIDC_AUDIENCE,
+            "audience": audience,
         }
+        if new_judge:
+            task["dispatch_deadline"] = JUDGE_DISPATCH_DEADLINE
 
         response = self.client.create_task(parent=parent, task=task)
         return response.name
@@ -92,6 +130,9 @@ class MemorySubmissionQueue:
 
     def __init__(self):
         self._jobs = []
+
+    def check(self) -> None:
+        """Nothing to set up."""
 
     def enqueue(self, job: dict):
         self._jobs.append(job)

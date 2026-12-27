@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from app.db.mongodb import get_database, get_request_environment
@@ -11,11 +12,12 @@ from app.submissions.models import (
     SubmissionVerdict,
     SubmissionSummary,
 )
-from app.submissions.queue import get_queue_for_env
+from app.submissions.queue import QueueError, QueueNotSetUp, get_queue_for_env
 from app.submissions.service import SubmissionService
 from app.submissions.rate_limiter import get_submission_rate_limiter, SubmissionRateLimiter
 
 router = APIRouter(prefix="/api/v1/submissions", tags=["submissions"])
+logger = logging.getLogger(__name__)
 
 def get_submission_service(request: Request, db = Depends(get_database)) -> SubmissionService:
     env = get_request_environment(request)
@@ -32,7 +34,18 @@ def submit_code(
     user_key = (payload.userId or "").strip() or (request.client.host if request.client else "anonymous")
     rate_limiter.check_rate_limit(user_key)
 
-    submission = service.create_submission(payload)
+    # Answered here, because an unhandled error reaches the browser without its text.
+    try:
+        submission = service.create_submission(payload)
+    except QueueNotSetUp as exc:
+        logger.error("Submission refused: %s", exc)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+    except QueueError:
+        logger.exception("Submission failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Your code could not be sent to the judge. Please try again.",
+        )
     return SubmissionCreateResponse(
         submissionId=submission.id,
         status=submission.status
@@ -53,7 +66,7 @@ def list_submissions(
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
-    return service.list_submissions(
+    submissions = service.list_submissions(
         user_id=userId,
         question_id=questionId,
         mode=mode,
@@ -61,6 +74,7 @@ def list_submissions(
         limit=limit,
         skip=skip
     )
+    return [service.fail_if_too_old(submission) for submission in submissions]
 
 @router.get("/{submission_id}", response_model=Submission)
 def get_submission_status(
@@ -77,27 +91,23 @@ def get_submission_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Submission '{submission_id}' not found"
         )
-    return submission
+    return service.fail_if_too_old(submission)
 
 @router.post("/{submission_id}/cancel", response_model=Submission)
 def cancel_submission(
     submission_id: str,
     service: SubmissionService = Depends(get_submission_service)
 ):
-    submission = service.get_submission(submission_id)
+    """Cancels a waiting or running submission. One that is already finished stays as it is and
+    is returned, so the student sees the result."""
+    submission = service.update_submission_status(
+        submission_id=submission_id,
+        status=SubmissionStatus.COMPLETED,
+        verdict=SubmissionVerdict.CANCELLED
+    )
     if not submission:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Submission '{submission_id}' not found"
         )
-    if submission.status in [SubmissionStatus.COMPLETED, SubmissionStatus.FAILED]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot cancel an already finished submission"
-        )
-    cancelled = service.update_submission_status(
-        submission_id=submission_id,
-        status=SubmissionStatus.COMPLETED,
-        verdict=SubmissionVerdict.CANCELLED
-    )
-    return cancelled
+    return submission

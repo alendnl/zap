@@ -37,10 +37,10 @@ Handles student code submissions and run requests:
   - Rate Limiting (per user):
     - Max 4 combined code executions (RUN + SUBMIT) within 60 seconds.
     - 5th attempt within that minute is cut off at the gateway (returns HTTP 429: `"Too many attempts, please wait for one minute or try after one minute."` with `Retry-After: 60`), preventing any execution task from enqueuing.
-  - Behavior: Saves submission with status `QUEUED` and enqueues execution task to Cloud Tasks.
+  - Behavior: Saves submission with status `QUEUED` and enqueues execution task to Cloud Tasks. If that fails: HTTP 503 and the submission is `FAILED`. If the new judge is on but not set up: HTTP 500 and nothing is saved.
 - `GET /api/v1/submissions/{submission_id}` — Get full submission details, code, and individual test case results.
 - `GET /api/v1/submissions?userId=&questionId=&mode=&limit=50` — Query submission history with filtering. Returns lightweight `SubmissionSummary[]` (omits large `sourceCode` and detailed `testResults` for fast responses).
-- `POST /api/v1/submissions/{submission_id}/cancel` — Abort a pending or queued submission.
+- `POST /api/v1/submissions/{submission_id}/cancel` — Abort a queued or running submission. One that is already finished is returned unchanged.
 
 ### 1.3 Direct Playground Compiler (`/api/v1/compiler/run`)
 - `POST /api/v1/compiler/run` — Synchronous playground execution endpoint.

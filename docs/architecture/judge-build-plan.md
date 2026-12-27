@@ -151,6 +151,8 @@ Details to get right:
 - **Check:** no unexplained differences. Java is checked on questions that have only 256 MB.
 
 **Task 14. Go live**
+- Notes from task 10: `infra/scripts/create-judge.sh` creates the queue, services, accounts and permissions. It gives `zap-judge-play` its own account without any permission, which is one new account more than the approval table names: ask the user before running it. Real Cloud Tasks and its tokens are untested until the lower database is switched on.
+- Correct the language versions that the website shows (`ZAP-FE/src/config/languages.ts`, load test page, sign-in page) to those of the judge.
 - Notes from task 7, for the bucket: Mumbai, Standard, uniform access, public access prevention on, no automatic deletion. `zap-api` may read and create files; `zap-executor`, the judge and nobody else may read. `TEST_STORAGE_BUCKET` stays set even when the switch is off.
 - Turn `TEST_STORAGE_ENABLED` on only after the new API and executor are live. After that, never go back to a version from before task 7: it would see stored tests as empty.
 - Notes from task 8, for step 3: the new API keeps both fields in line, so only questions last changed before it went live need the copy. Copy only where `updatedAt` is before that moment. Copying all of them would replace the limits that admins set per language since then, and the 1 second default of new questions.
