@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"sync"
+	"time"
 )
 
 type group struct{ binary, tests string }
@@ -15,6 +17,7 @@ type group struct{ binary, tests string }
 const (
 	sandbox  = "/suite/sandbox.test"
 	language = "/suite/language.test"
+	harness  = "/suite/harness.test"
 )
 
 var groups = map[string]group{
@@ -32,6 +35,48 @@ var groups = map[string]group{
 	"memory":    {language, "^(TestMemory|TestHuge|TestRecovers|TestFits|TestUnstartable)"},
 	"io":        {language, "^(TestOutput|TestBig|TestNonASCII|TestWays|TestDeep)"},
 	"compiling": {language, "^(TestSyntax|TestCompile)"},
+
+	"wrapper":     {harness, "^Test(Complete|Unsupported|FastHeader$|Blank|Student|Same|Error)"},
+	"header":      {harness, "^TestFastHeader(Is|Local)"},
+	"runs-python": {harness, "^TestRuns/^python$"},
+	"runs-node":   {harness, "^TestRuns/^node$"},
+	"runs-c":      {harness, "^TestRuns/^c$"},
+	"runs-cpp":    {harness, "^TestRuns/^cpp$"},
+	"runs-java":   {harness, "^TestRuns/^java$"},
+}
+
+// steady sends output as it is written. Networks on the way drop a response
+// that stays silent for long, so keepAlive adds an empty line now and then.
+type steady struct {
+	mu sync.Mutex
+	w  http.ResponseWriter
+}
+
+func (s *steady) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, err := s.w.Write(p)
+	http.NewResponseController(s.w).Flush()
+	return n, err
+}
+
+// keepAlive returns a function that stops it and waits until it has stopped.
+func (s *steady) keepAlive(every time.Duration) (stop func()) {
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-tick.C:
+				s.Write([]byte("\n"))
+			case <-quit:
+				return
+			}
+		}
+	}()
+	return func() { close(quit); <-done }
 }
 
 func main() {
@@ -42,12 +87,14 @@ func main() {
 			return
 		}
 		cmd := exec.CommandContext(r.Context(), g.binary, "-test.v", "-test.run="+g.tests, "-test.timeout=280s")
-		cmd.Stdout, cmd.Stderr = w, w
+		out := &steady{w: w}
+		cmd.Stdout, cmd.Stderr = out, out
+		defer out.keepAlive(10 * time.Second)()
 		if r.URL.Query().Get("memory") == "poll" {
 			cmd.Env = append(os.Environ(), "ZAP_SANDBOX_MEMORY=polling")
 		}
 		if err := cmd.Run(); err != nil {
-			w.Write([]byte("SUITE FAILED: " + err.Error() + "\n"))
+			out.Write([]byte("SUITE FAILED: " + err.Error() + "\n"))
 		}
 	})
 	port := os.Getenv("PORT")

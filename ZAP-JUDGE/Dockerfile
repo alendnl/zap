@@ -11,7 +11,8 @@ RUN go vet ./... \
  && go build -trimpath -ldflags="-s -w" -o /out/zap-judge ./cmd/zap-judge \
  && go build -trimpath -o /out/sandbox-suite ./cmd/sandbox-suite \
  && go test -c -trimpath -o /out/sandbox.test ./internal/sandbox \
- && go test -c -trimpath -o /out/language.test ./internal/language
+ && go test -c -trimpath -o /out/language.test ./internal/language \
+ && go test -c -trimpath -o /out/harness.test ./internal/harness
 
 # The same system and language packages as ZAP-BE/Dockerfile.executor-api, so the
 # versions match.
@@ -24,7 +25,7 @@ COPY prepare-languages.sh /tmp/
 RUN /tmp/prepare-languages.sh && rm /tmp/prepare-languages.sh
 
 FROM runtime AS suite
-COPY --from=build /out/sandbox-suite /out/sandbox.test /out/language.test /suite/
+COPY --from=build /out/sandbox-suite /out/sandbox.test /out/language.test /out/harness.test /suite/
 CMD ["/suite/sandbox-suite"]
 
 # The judge starts as root because only root can set up the isolation and the memory

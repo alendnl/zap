@@ -182,6 +182,8 @@ Details to get right:
 
 ## Found on the way, not part of this plan
 
+- **The live judge ignores two question settings:** `PROGRAM` mode (61 questions) and the `LINES` output format (6 questions). The names reach the wrapper as `IOMode.PROGRAM` and `OUTPUTFORMAT.LINES`, which it does not recognise. The new judge copies this at first, so marks do not change. Task 13 compares both ways on past submissions, and the user then decides.
+
 ## Left for later
 
 Contest-first priority, how long to keep old submissions, alerts, and the question creation skill. The current rate limit, 4 submissions a minute, stays.
