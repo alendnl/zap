@@ -54,7 +54,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(extractDetail(err, `API error: ${res.status}`));
+    // The status tells pollSubmission whether asking again can help.
+    throw Object.assign(new Error(extractDetail(err, `API error: ${res.status}`)), { status: res.status });
   }
   return res.json() as Promise<T>;
 }

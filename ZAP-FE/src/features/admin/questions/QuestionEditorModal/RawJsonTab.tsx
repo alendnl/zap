@@ -5,25 +5,20 @@ import { AlertTriangle, Check, Copy } from "lucide-react";
 import { ZAP_QUESTION_GENERATOR_PROMPT } from "@/constants/questionPrompt";
 import { useToast } from "@/components/ui/ToastProvider";
 import { Button } from "@/components/ui/Button";
-import {
-  DEFAULT_IO_SCHEMA,
-  DEFAULT_STARTER_CODE,
-  EMPTY_QUESTION_FORM,
-  type QuestionFormData,
-} from "@/types/question";
+import { fromQuestionJson, toQuestionJson } from "@/lib/questionJson";
+import type { QuestionFormData } from "@/types/question";
 
 export interface RawJsonTabProps {
-  jsonText: string;
-  onChangeJsonText: (value: string) => void;
+  form: QuestionFormData;
   onApplyParsedForm: (nextForm: QuestionFormData) => void;
 }
 
 export const RawJsonTab: React.FC<RawJsonTabProps> = ({
-  jsonText,
-  onChangeJsonText,
+  form,
   onApplyParsedForm,
 }) => {
   const toast = useToast();
+  const [json, setJson] = useState(() => toQuestionJson(form));
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [promptCopied, setPromptCopied] = useState(false);
 
@@ -44,30 +39,12 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({
   const handleApplyJson = () => {
     setJsonError(null);
     try {
-      const parsed = JSON.parse(jsonText) as Partial<QuestionFormData>;
-      if (!parsed.title || !parsed.slug || !parsed.statement) {
-        throw new Error(
-          "JSON must at least contain 'title', 'slug', and 'statement'."
-        );
+      onApplyParsedForm(fromQuestionJson(json, form));
+      if (!form.languageLimits && json.text.includes('"languageLimits"')) {
+        toast.warning("JSON applied without languageLimits", "This server has one set of limits for all languages.");
+      } else {
+        toast.success("JSON successfully applied to form fields.");
       }
-      const merged: QuestionFormData = {
-        ...EMPTY_QUESTION_FORM,
-        ...parsed,
-        tags: parsed.tags ?? [],
-        examples: parsed.examples ?? [],
-        constraints: parsed.constraints ?? [],
-        testCases: parsed.testCases ?? [],
-        executionLimits: {
-          ...EMPTY_QUESTION_FORM.executionLimits,
-          ...(parsed.executionLimits ?? {}),
-        },
-        supportedLanguages:
-          parsed.supportedLanguages ?? EMPTY_QUESTION_FORM.supportedLanguages,
-        starterCode: parsed.starterCode ?? DEFAULT_STARTER_CODE,
-        ioSchema: parsed.ioSchema ?? DEFAULT_IO_SCHEMA,
-      };
-      onApplyParsedForm(merged);
-      toast.success("JSON successfully applied to form fields.");
     } catch (err: unknown) {
       setJsonError(err instanceof Error ? err.message : "Invalid JSON format.");
     }
@@ -107,10 +84,16 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({
         </div>
       )}
 
+      {json.bigTexts.size > 0 && (
+        <p className="text-[11px] text-[var(--muted)]">
+          Big test texts are shown as {'{"bigText": ...}'}. Leave such an entry as it is to keep the full text, or put a text in its place. The Test Cases tab has the full texts as files.
+        </p>
+      )}
+
       <textarea
         rows={16}
-        value={jsonText}
-        onChange={(e) => onChangeJsonText(e.target.value)}
+        value={json.text}
+        onChange={(e) => setJson({ ...json, text: e.target.value })}
         className="w-full rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3 text-xs font-mono text-[var(--ink)] resize-y focus:outline-none focus:border-[var(--accent)] leading-relaxed"
       />
     </div>

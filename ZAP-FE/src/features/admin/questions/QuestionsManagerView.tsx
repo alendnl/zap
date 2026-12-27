@@ -70,16 +70,19 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
 
   useEffect(() => { void fetchQuestions(); }, [fetchQuestions]);
 
+  // An API before December 2026 ignores languageLimits, so the form then has one set of limits.
+  const isOldApi = questions.length > 0 && !questions.some((q) => q.languageLimits);
   const openCreateModal = useCallback(() => {
-    setModal({ ...INITIAL_MODAL_STATE, open: true });
-  }, []);
+    const initialData = isOldApi ? { ...EMPTY_QUESTION_FORM, languageLimits: undefined } : EMPTY_QUESTION_FORM;
+    setModal({ ...INITIAL_MODAL_STATE, initialData, open: true });
+  }, [isOldApi]);
 
   useEffect(() => {
-    if (autoOpenedRef.current || searchParams.get("new") !== "1") return;
+    if (loading || autoOpenedRef.current || searchParams.get("new") !== "1") return;
     autoOpenedRef.current = true;
     openCreateModal();
     router.replace("/admin/questions", { scroll: false });
-  }, [openCreateModal, router, searchParams]);
+  }, [loading, openCreateModal, router, searchParams]);
 
   const openEditModal = async (summary: QuestionSummary) => {
     setModal({ open: true, mode: "edit", editingId: summary.id, initialData: EMPTY_QUESTION_FORM, loadingDetails: true, loadError: null });
@@ -92,6 +95,7 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
           slug: full.slug, title: full.title, difficulty: full.difficulty, tags: full.tags ?? [],
           statement: full.statement ?? "", examples: full.examples ?? [], constraints: full.constraints ?? [],
           testCases: full.testCases ?? [], executionLimits: full.executionLimits ?? { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
+          languageLimits: full.languageLimits,
           supportedLanguages: full.supportedLanguages ?? ["python", "c", "cpp", "java", "node"],
           starterCode: full.starterCode ?? DEFAULT_STARTER_CODE, ioSchema: full.ioSchema ?? DEFAULT_IO_SCHEMA,
           status: full.status ?? "PUBLISHED",

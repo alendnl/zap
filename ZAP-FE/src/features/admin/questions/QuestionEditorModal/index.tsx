@@ -14,6 +14,7 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { hasLimitError, withExecutionLimits } from "@/lib/questionLimits";
 import { EMPTY_QUESTION_FORM, type QuestionFormData } from "@/types/question";
 import { BasicInfoTab } from "./BasicInfoTab";
 import { StatementExamplesTab } from "./StatementExamplesTab";
@@ -54,13 +55,11 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
   const formId = useId();
   const [activeTab, setActiveTab] = useState<QuestionModalTab>("basic");
   const [form, setForm] = useState<QuestionFormData>(EMPTY_QUESTION_FORM);
-  const [jsonText, setJsonText] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setForm(initialData);
-    setJsonText(JSON.stringify(initialData, null, 2));
     setActiveTab("basic");
     setFormError(null);
   }, [open, initialData]);
@@ -70,13 +69,6 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
     value: QuestionFormData[K]
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const handleTabChange = (tab: QuestionModalTab) => {
-    if (tab === "json") {
-      setJsonText(JSON.stringify(form, null, 2));
-    }
-    setActiveTab(tab);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -104,8 +96,14 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
       return;
     }
 
+    if (hasLimitError(form, initialData)) {
+      setFormError("Some limits are not valid. They are marked below.");
+      setActiveTab("limits");
+      return;
+    }
+
     try {
-      await onSubmit(form);
+      await onSubmit(withExecutionLimits(form, initialData));
     } catch (err: unknown) {
       setFormError(
         err instanceof Error
@@ -180,7 +178,7 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => handleTabChange(tab.id)}
+                  onClick={() => setActiveTab(tab.id)}
                   className={cn(
                     "inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer",
                     isActive
@@ -213,7 +211,7 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
               <TestCasesTab form={form} onUpdate={updateForm} />
             )}
             {activeTab === "limits" && (
-              <LimitsLanguagesTab form={form} onUpdate={updateForm} />
+              <LimitsLanguagesTab form={form} opened={initialData} onUpdate={updateForm} />
             )}
             {activeTab === "starter" && (
               <IoSchemaStarterTab
@@ -224,11 +222,9 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
             )}
             {activeTab === "json" && (
               <RawJsonTab
-                jsonText={jsonText}
-                onChangeJsonText={setJsonText}
+                form={form}
                 onApplyParsedForm={(nextForm) => {
                   setForm(nextForm);
-                  setJsonText(JSON.stringify(nextForm, null, 2));
                   setActiveTab("basic");
                 }}
               />

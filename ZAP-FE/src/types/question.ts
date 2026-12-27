@@ -172,8 +172,6 @@ export const DEFAULT_LANGUAGE_LIMITS: LanguageLimits = {
   c: { timeMs: 1000, memoryMb: 256, outputKb: 1024 },
 };
 
-// Without languageLimits as long as the form has no inputs for them: the API then uses the
-// executionLimits that the admin sees and changes.
 export const EMPTY_QUESTION_FORM: QuestionFormData = {
   slug: "",
   title: "",
@@ -191,6 +189,7 @@ export const EMPTY_QUESTION_FORM: QuestionFormData = {
     },
   ],
   executionLimits: { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
+  languageLimits: DEFAULT_LANGUAGE_LIMITS,
   supportedLanguages: ["python", "c", "cpp", "java", "node"],
   starterCode: DEFAULT_STARTER_CODE,
   ioSchema: DEFAULT_IO_SCHEMA,

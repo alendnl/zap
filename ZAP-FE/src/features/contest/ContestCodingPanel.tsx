@@ -48,6 +48,7 @@ function toQuestionData(item: ContestCodingQuestion): QuestionData {
     starterCode: item.starterCode,
     supportedLanguages: item.supportedLanguages,
     executionLimits: item.executionLimits,
+    languageLimits: item.languageLimits,
   };
 }
 

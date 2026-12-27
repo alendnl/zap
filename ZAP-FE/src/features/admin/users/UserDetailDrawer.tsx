@@ -189,7 +189,7 @@ export const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({
                         </div>
 
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${verdictMeta.className}`}>
-                          {sub.verdict || sub.status}
+                          {verdictMeta.label}
                         </span>
                       </div>
                     );

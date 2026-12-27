@@ -1,11 +1,12 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, Check, CheckCircle2, Loader2, Lock, Plus, Terminal, X, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Info, Loader2, Lock, Plus, Terminal, X, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { getVerdictStyle } from "@/config/statusStyles";
+import { formatVerdictLabel, getVerdictStyle } from "@/config/statusStyles";
 import { cn } from "@/lib/cn";
+import { submissionNotice } from "@/lib/submissionNotice";
 import type { Submission } from "@/types/compiler";
 
 export interface TestResultsViewerProps {
@@ -151,6 +152,8 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
   const hiddenFailed = hiddenCases.length - hiddenPassed;
   const isInFlight = submission.status === "QUEUED" || submission.status === "RUNNING";
   const verdictMeta = getVerdictStyle(submission.verdict || submission.status);
+  const notice = submissionNotice(submission, isRunning);
+  const errorText = (notice ? notice.detail : submission.errorMessage) || errorNotice;
 
   return (
     <div className="flex flex-col gap-3">
@@ -208,13 +211,17 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
       )}
 
       {submission.compileOutput && <OutputBlock label="Compilation output" content={submission.compileOutput} tone="hard" />}
-      {(submission.errorMessage || errorNotice) && (
-        <OutputBlock label="Error message" content={submission.errorMessage || errorNotice || ""} tone="hard" />
+      {notice && (
+        <div role="status" className={cn("flex items-start gap-2 px-3 py-2 text-xs font-medium leading-relaxed rounded-lg border", notice.tone === "info" ? "text-[var(--info)] bg-[var(--info-bg)] border-[var(--info)]/30" : "text-[var(--med)] bg-[var(--med-bg)] border-[var(--med)]/30")}>
+          {notice.tone === "info" ? <Info className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+          <span>{notice.text}</span>
+        </div>
       )}
+      {errorText && <OutputBlock label="Error message" content={errorText} tone="hard" />}
 
       {allResults.length === 0 ? (
         <div className="space-y-3">
-          {!isRunning && !submission.compileOutput && !submission.errorMessage && !errorNotice && (
+          {!isRunning && !submission.compileOutput && !notice && !errorText && (
             <div className="py-6 text-center text-xs text-[var(--muted)]">
               No individual test case results recorded for this submission.
             </div>
@@ -258,7 +265,7 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
                   )}
                   {isCustomResult ? (
                     <span className={cn("text-[10px] px-1.5 py-0.5 rounded font-semibold", tc.passed ? "text-[var(--info)] bg-[var(--info-bg)]" : "text-[var(--hard)] bg-[var(--hard-bg)]")}>
-                      {tc.passed ? "Output" : tc.status}
+                      {tc.passed ? "Output" : formatVerdictLabel(tc.status)}
                     </span>
                   ) : (
                     <span className={cn("text-[10px] px-1.5 py-0.5 rounded font-semibold", tc.passed ? "text-[var(--easy)] bg-[var(--easy-bg)]" : "text-[var(--hard)] bg-[var(--hard-bg)]")}>
@@ -297,7 +304,7 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
               <OutputBlock
                 label="Your output"
                 tone={activeCase.passed ? "neutral" : "hard"}
-                badge={<Badge variant={activeCase.passed ? "info" : "hard"}>{activeCase.passed ? "Executed" : activeCase.status}</Badge>}
+                badge={<Badge variant={activeCase.passed ? "info" : "hard"}>{activeCase.passed ? "Executed" : formatVerdictLabel(activeCase.status)}</Badge>}
                 content={activeCase.actualOutput != null && activeCase.actualOutput.length > 0 ? activeCase.actualOutput : "(No stdout printed)"}
               />
               {activeCase.error && <OutputBlock label="Diagnostics / stderr" content={activeCase.error} tone="hard" />}
@@ -312,7 +319,7 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
                   <div>
                     <div className="text-xs font-semibold text-[var(--ink)] flex items-center gap-2">
                       <span>{activeCase.passed ? "Test Case Passed" : "Test Case Failed"}</span>
-                      <Badge variant={activeCase.passed ? "easy" : "hard"}>{activeCase.status || (activeCase.passed ? "PASSED" : "FAILED")}</Badge>
+                      <Badge variant={activeCase.passed ? "easy" : "hard"}>{activeCase.passed ? "Passed" : formatVerdictLabel(activeCase.status || "FAILED")}</Badge>
                     </div>
                     {activeCase.executionTimeMs != null && activeCase.executionTimeMs > 0 && (
                       <div className="text-[11px] text-[var(--muted)] font-mono mt-0.5 tabular-nums">
@@ -341,7 +348,7 @@ export const TestResultsViewer: React.FC<TestResultsViewerProps> = ({
                 <OutputBlock
                   label="Your output"
                   tone={activeCase.passed ? "easy" : "hard"}
-                  badge={<Badge variant={activeCase.passed ? "easy" : "hard"}>{activeCase.passed ? "Match" : "Mismatch"}</Badge>}
+                  badge={<Badge variant={activeCase.passed ? "easy" : "hard"}>{activeCase.passed ? "Match" : activeCase.status === "WRONG_ANSWER" ? "Mismatch" : formatVerdictLabel(activeCase.status || "FAILED")}</Badge>}
                   content={activeCase.actualOutput != null && activeCase.actualOutput.length > 0 ? activeCase.actualOutput : "(No stdout printed)"}
                 />
               </div>

@@ -5,9 +5,12 @@ import { Check } from "lucide-react";
 import { SUPPORTED_LANGUAGES } from "@/config/languages";
 import type { QuestionFormData } from "@/types/question";
 import { cn } from "@/lib/cn";
+import { LimitsTable } from "./LimitsTable";
 
 export interface LimitsLanguagesTabProps {
   form: QuestionFormData;
+  /** The question as it was when the editor opened. */
+  opened: QuestionFormData;
   onUpdate: <K extends keyof QuestionFormData>(
     key: K,
     value: QuestionFormData[K]
@@ -16,6 +19,7 @@ export interface LimitsLanguagesTabProps {
 
 export const LimitsLanguagesTab: React.FC<LimitsLanguagesTabProps> = ({
   form,
+  opened,
   onUpdate,
 }) => {
   const toggleLanguage = (langId: string) => {
@@ -33,66 +37,7 @@ export const LimitsLanguagesTab: React.FC<LimitsLanguagesTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h4 className="text-xs font-semibold text-[var(--ink)] mb-2">
-          Execution Resource Bounds
-        </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
-              Time Limit (ms)
-            </label>
-            <input
-              type="number"
-              min={100}
-              value={form.executionLimits.timeMs}
-              onChange={(e) =>
-                onUpdate("executionLimits", {
-                  ...form.executionLimits,
-                  timeMs: Number(e.target.value) || 2000,
-                })
-              }
-              className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
-              Memory Limit (MB)
-            </label>
-            <input
-              type="number"
-              min={16}
-              value={form.executionLimits.memoryMb}
-              onChange={(e) =>
-                onUpdate("executionLimits", {
-                  ...form.executionLimits,
-                  memoryMb: Number(e.target.value) || 256,
-                })
-              }
-              className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
-              Max Output Limit (KB)
-            </label>
-            <input
-              type="number"
-              min={16}
-              value={form.executionLimits.outputKb}
-              onChange={(e) =>
-                onUpdate("executionLimits", {
-                  ...form.executionLimits,
-                  outputKb: Number(e.target.value) || 1024,
-                })
-              }
-              className="w-full h-9 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-            />
-          </div>
-        </div>
-      </div>
+      <LimitsTable form={form} opened={opened} onUpdate={onUpdate} />
 
       <div>
         <h4 className="text-xs font-semibold text-[var(--ink)] mb-1">

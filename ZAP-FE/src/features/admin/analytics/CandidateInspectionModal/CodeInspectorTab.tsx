@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { getDifficultyStyle } from "@/config/statusStyles";
+import { formatVerdictLabel, getDifficultyStyle } from "@/config/statusStyles";
 import type { CodingProblemState, CodingReviewItem } from "@/types/contest";
 
 export interface CodeInspectorTabProps {
@@ -70,7 +70,7 @@ export const CodeInspectorTab: React.FC<CodeInspectorTabProps> = ({
                   variant={p.status === "ACCEPTED" ? "easy" : "info"}
                   className="font-mono font-semibold"
                 >
-                  {p.status} ({p.score}%)
+                  {formatVerdictLabel(p.status)} ({p.score}%)
                 </Badge>
                 {typeof p.totalTestCases === "number" && p.totalTestCases > 0 && (
                   <Badge variant="neutral" className="font-mono">
@@ -119,7 +119,7 @@ export const CodeInspectorTab: React.FC<CodeInspectorTabProps> = ({
             <div className="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--bg-elevated)]">
               <div className="px-3 py-1.5 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between text-[10px] font-mono text-[var(--muted)]">
                 <span>Language: {activeLang.toUpperCase()}</span>
-                <span>Verdict: {probState?.bestVerdict || p.status}</span>
+                <span>Verdict: {formatVerdictLabel(probState?.bestVerdict || p.status)}</span>
               </div>
               <pre className="p-4 text-xs font-mono text-[var(--ink)] overflow-x-auto leading-relaxed max-h-80">
                 <code>{sourceCode}</code>

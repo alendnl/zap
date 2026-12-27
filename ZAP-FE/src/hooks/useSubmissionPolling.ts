@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTerminalStatus, submissionsApi } from "@/services/submissionsApi";
+import { pollSubmission } from "@/lib/submissionPolling";
+import { submissionsApi } from "@/services/submissionsApi";
 import type { Submission, SubmissionCreateRequest, SubmissionMode } from "@/types/compiler";
 
-const POLL_INTERVAL_MS = 5000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 4;
-const MAX_POLL_ATTEMPTS = 60;
 const RATE_LIMIT_MESSAGE =
   "Too many attempts, please wait for one minute or try after one minute.";
 
@@ -123,47 +122,31 @@ export function useSubmissionPolling(
         activeSubmissionIdRef.current = subId;
         setCurrentSubmission({ id: subId, status: createRes.status, mode: req.mode });
 
-        let attempts = 0;
-        while (attempts < MAX_POLL_ATTEMPTS && activePollIdRef.current === currentPollId) {
-          attempts += 1;
-          const callStart = Date.now();
-          let sub: Submission;
+        const outcome = await pollSubmission({
+          get: () => submissionsApi.get(subId),
+          onUpdate: (sub) => {
+            setCurrentSubmission(sub);
+            callbacksRef.current.onStatusUpdate?.(sub);
+          },
+          isActive: () => activePollIdRef.current === currentPollId,
+          wait: (ms) => new Promise((resolve) => {
+            pollTimeoutRef.current = setTimeout(resolve, ms);
+          }),
+        });
 
-          try {
-            sub = await submissionsApi.get(subId);
-          } catch (pollErr: unknown) {
-            if (activePollIdRef.current !== currentPollId) return null;
-            const msg = pollErr instanceof Error ? pollErr.message : "Unknown polling error.";
-            const displayMsg = `Failed to fetch status for submission ${subId}: ${msg}`;
-            setCurrentSubmission((prev) => (prev ? { ...prev, errorMessage: displayMsg } : prev));
-            setError(displayMsg);
-            callbacksRef.current.onError?.(displayMsg);
-            return null;
-          }
-
-          if (activePollIdRef.current !== currentPollId) return null;
-          setCurrentSubmission(sub);
-          callbacksRef.current.onStatusUpdate?.(sub);
-
-          if (isTerminalStatus(sub.status)) {
-            activeSubmissionIdRef.current = null;
-            callbacksRef.current.onComplete?.(sub);
-            return sub;
-          }
-
-          const waitTime = Math.max(0, POLL_INTERVAL_MS - (Date.now() - callStart));
-          if (waitTime > 0) {
-            await new Promise<void>((resolve) => {
-              pollTimeoutRef.current = setTimeout(resolve, waitTime);
-            });
-          }
+        if (outcome.kind === "finished") {
+          activeSubmissionIdRef.current = null;
+          callbacksRef.current.onComplete?.(outcome.submission);
+          return outcome.submission;
         }
-
-        if (attempts >= MAX_POLL_ATTEMPTS && activePollIdRef.current === currentPollId) {
-          const timeoutMsg = "Execution timed out. Please try running again.";
-          setError(timeoutMsg);
-          callbacksRef.current.onError?.(timeoutMsg);
+        if (outcome.kind === "failed") {
+          const msg = outcome.error instanceof Error ? outcome.error.message : "Unknown polling error.";
+          const displayMsg = `Failed to fetch status for submission ${subId}: ${msg}`;
+          setCurrentSubmission((prev) => ({ ...(prev ?? {}), status: "FAILED", errorMessage: displayMsg }));
+          setError(displayMsg);
+          callbacksRef.current.onError?.(displayMsg);
         }
+        // "still-running" is no error: the submission stays QUEUED or RUNNING, see submissionNotice.
         return null;
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Unknown submission error.";

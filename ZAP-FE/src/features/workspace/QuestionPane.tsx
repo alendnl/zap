@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import { Check, Clock, Copy, Cpu, Lock } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
-import type { Difficulty, ExecutionLimits, QuestionExample } from "@/types/question";
+import { getLanguageConfig } from "@/config/languages";
+import { formatSeconds, limitsFor } from "@/lib/questionLimits";
+import type { Difficulty, ExecutionLimits, LanguageLimits, QuestionExample } from "@/types/question";
 
 export interface QuestionData {
   id: string;
@@ -17,11 +19,14 @@ export interface QuestionData {
   starterCode?: Record<string, string>;
   supportedLanguages?: string[];
   executionLimits?: ExecutionLimits;
+  languageLimits?: LanguageLimits;
   hiddenTestCasesCount?: number;
 }
 
 export interface QuestionPaneProps {
   question: QuestionData;
+  /** The limits are shown for this language. */
+  language: string;
   preventCopyPaste?: boolean;
 }
 
@@ -87,8 +92,10 @@ function resolveExampleImage(slug: string, ex: QuestionExample, idx: number): st
 
 export const QuestionPane: React.FC<QuestionPaneProps> = ({
   question,
+  language,
   preventCopyPaste = false,
 }) => {
+  const limits = limitsFor(question, language);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
   const difficultyLabel =
@@ -112,13 +119,14 @@ export const QuestionPane: React.FC<QuestionPaneProps> = ({
           <Badge variant={DIFFICULTY_VARIANT[question.difficulty.toUpperCase()] ?? "neutral"} dot>
             {difficultyLabel}
           </Badge>
-          {question.executionLimits && (
+          {limits && (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--muted)]">
               <Clock className="w-3 h-3 text-[var(--accent)]" />
-              <span>{(question.executionLimits.timeMs / 1000).toFixed(1)}s</span>
+              {question.languageLimits && <span>{getLanguageConfig(language).shortLabel}</span>}
+              <span>{formatSeconds(limits.timeMs)}s</span>
               <span aria-hidden="true">·</span>
               <Cpu className="w-3 h-3 text-[var(--muted)]" />
-              <span>{question.executionLimits.memoryMb}MB</span>
+              <span>{limits.memoryMb}MB</span>
             </span>
           )}
           {question.hiddenTestCasesCount != null && question.hiddenTestCasesCount > 0 && (

@@ -1,5 +1,5 @@
 import type { Difficulty, QuestionStatus } from "@/types/question";
-import type { SubmissionVerdict } from "@/types/compiler";
+import type { SubmissionStatus, SubmissionVerdict } from "@/types/compiler";
 
 export interface StatusStyleMeta {
   label: string;
@@ -116,6 +116,14 @@ export const VERDICT_STYLES: Record<SubmissionVerdict, StatusStyleMeta> = {
   },
 };
 
+/** For a submission without a verdict. */
+const SUBMISSION_STATUS_STYLES: Record<SubmissionStatus, StatusStyleMeta> = {
+  QUEUED: { ...VERDICT_STYLES.SYSTEM_ERROR, label: "Queued", shortLabel: undefined },
+  RUNNING: { ...VERDICT_STYLES.SYSTEM_ERROR, label: "Running", shortLabel: undefined },
+  COMPLETED: { ...VERDICT_STYLES.SYSTEM_ERROR, label: "Completed", shortLabel: undefined },
+  FAILED: { ...VERDICT_STYLES.WRONG_ANSWER, label: "Failed", shortLabel: undefined },
+};
+
 const FALLBACK_STATUS_STYLE: StatusStyleMeta = {
   label: "Unknown",
   className: "bg-[var(--inset)] text-[var(--muted)] border border-[var(--border)]",
@@ -146,10 +154,14 @@ export function getQuestionStatusStyle(status?: string): StatusStyleMeta {
   return { ...FALLBACK_STATUS_STYLE, label: status || "Unknown" };
 }
 
+/** Accepts a verdict, or the status of a submission that has none yet. */
 export function getVerdictStyle(verdict?: string | null): StatusStyleMeta {
-  const key = verdict?.toUpperCase() as SubmissionVerdict | undefined;
+  const key = verdict?.toUpperCase();
   if (key && key in VERDICT_STYLES) {
-    return VERDICT_STYLES[key];
+    return VERDICT_STYLES[key as SubmissionVerdict];
+  }
+  if (key && key in SUBMISSION_STATUS_STYLES) {
+    return SUBMISSION_STATUS_STYLES[key as SubmissionStatus];
   }
   return { ...FALLBACK_STATUS_STYLE, label: verdict || "Pending" };
 }

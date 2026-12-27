@@ -272,11 +272,13 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       timeSpentSeconds,
       ...(useCustom ? { customInput } : {}),
     });
+    // Without a result yet, the list shows that the submission is still there.
+    if (!completed && mode === "SUBMIT") void loadSubmissions();
     if (useCustom && completed?.testResults) {
       const customIdx = completed.testResults.findIndex((tc) => tc.visibility === "CUSTOM");
       if (customIdx >= 0) setSelectedCaseIdx(customIdx);
     }
-  }, [contestId, currentCode, customInput, customInputEnabled, language, polling, question.id, selectedCaseIdx, student, toast]);
+  }, [contestId, currentCode, customInput, customInputEnabled, language, loadSubmissions, polling, question.id, selectedCaseIdx, student, toast]);
 
   const fetchFullSub = useCallback(async (subId: string, onSuccess: (sub: Submission) => void, failMsg: string) => {
     setLoadingDetailsSubId(subId);
@@ -305,7 +307,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const activeLangConfig = getLanguageConfig(language);
 
   const drawerTabItems = [
-    { id: "console" as const, label: "Test results", icon: Terminal, badge: polling.currentSubmission?.status ? `(${polling.currentSubmission.verdict ? verdictMeta.label : polling.currentSubmission.status})` : null },
+    { id: "console" as const, label: "Test results", icon: Terminal, badge: polling.currentSubmission?.status ? `(${verdictMeta.label})` : null },
     { id: "submissions" as const, label: "Submissions", icon: History, count: submissionsLoaded ? submissionsHistory.length : "•", solved: isSolved },
     ...(enableSyntaxHelper ? [{ id: "syntax" as const, label: "Syntax", icon: BookOpen, badge: `(${activeLangConfig.shortLabel})` }] : []),
     ...(canUsePythonToJava ? [{ id: "converted" as const, label: "Converted Java", icon: Code2, badge: isConverting ? "(Converting…)" : conversionResult ? (conversionResult.ok ? "(Java)" : "(Error)") : null }] : []),
@@ -373,7 +375,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       language={language} onLanguageChange={(l) => { setLanguage(normalizeLanguageId(l)); setSelectedCaseIdx(0); }}
       supportedLanguages={question.supportedLanguages} code={currentCode} onCodeChange={handleCodeChange}
       onRun={() => void triggerExecution("RUN")} onSubmit={() => void triggerExecution("SUBMIT")} onCancel={() => void polling.cancel()} onReset={() => setResetConfirmOpen(true)}
-      isRunning={polling.isRunning} isCancelling={polling.isCancelling} statusText={polling.isRunning ? polling.currentSubmission?.status : undefined}
+      isRunning={polling.isRunning} isCancelling={polling.isCancelling} statusText={polling.isRunning ? verdictMeta.label : undefined}
       warningNotice={polling.rateLimitWarning} onDismissWarning={polling.clearWarning} preventCopyPaste={preventCopyPaste}
       onOpenSyntaxHelper={enableSyntaxHelper ? handleOpenSyntaxHelper : undefined}
       controlsExtra={canUsePythonToJava && normalizeLanguageId(language) === "python" ? <ConvertToJavaButton onClick={handleConvertToJava} isConverting={isConverting} disabled={polling.isRunning} /> : undefined}
@@ -407,7 +409,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
           direction="horizontal" defaultRatio={0.4} storageKey={isPractice ? "zap.workspace.split.horizontal" : undefined}
           minPrimaryPx={280} minSecondaryPx={400} minPrimaryRatio={0.24} maxPrimaryRatio={0.58}
           ariaLabel="Resize problem statement and coding workspace" className="flex-1"
-          primary={<QuestionPane question={question} preventCopyPaste={preventCopyPaste} />}
+          primary={<QuestionPane question={question} language={language} preventCopyPaste={preventCopyPaste} />}
           secondary={
             <ResizableSplitPane
               direction="vertical" defaultRatio={0.62} storageKey={isPractice ? "zap.workspace.split.vertical" : undefined}
@@ -432,7 +434,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       ) : (
         <div className="flex flex-1 min-h-0 overflow-hidden flex-col">
           <div className={cn("flex-1 min-h-0 overflow-hidden", mobileTab !== "problem" && "hidden")}>
-            <QuestionPane question={question} preventCopyPaste={preventCopyPaste} />
+            <QuestionPane question={question} language={language} preventCopyPaste={preventCopyPaste} />
           </div>
           <div className={cn("flex-1 min-h-0 overflow-hidden flex flex-col", mobileTab !== "code" && "hidden")}>{editorNode}</div>
           <div className={cn("flex-1 min-h-0 overflow-hidden flex flex-col", mobileTab !== "results" && "hidden")}>

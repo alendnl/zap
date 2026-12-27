@@ -6,6 +6,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button, type ButtonVariant } from "@/components/ui/Button";
 import { getDifficultyStyle } from "@/config/statusStyles";
 import { cn } from "@/lib/cn";
+import { limitsSummary } from "@/lib/questionLimits";
 import type { QuestionSummary } from "@/types/question";
 
 export type ProblemCompletionStatus = "SOLVED" | "ATTEMPTED" | "UNSOLVED";
@@ -26,12 +27,6 @@ export function getProblemStatus(
   if (solvedSet.has(q.id) || solvedSet.has(q.slug)) return "SOLVED";
   if (attemptedSet.has(q.id) || attemptedSet.has(q.slug)) return "ATTEMPTED";
   return "UNSOLVED";
-}
-
-function formatLimits(q: QuestionSummary): string {
-  const timeSec = ((q.executionLimits?.timeMs ?? 2000) / 1000).toFixed(1);
-  const memMb = q.executionLimits?.memoryMb ?? 256;
-  return `${timeSec}s / ${memMb}MB`;
 }
 
 function formatTestCases(q: QuestionSummary): string {
@@ -100,7 +95,7 @@ export const ProblemTable: React.FC<ProblemTableProps> = ({
           const isOpening = loadingProblemId === q.id || loadingProblemId === q.slug;
           const tags = (q.tags ?? []).filter((t) => t !== "basic-programming");
           const testsLabel = formatTestCases(q);
-          const limitsLabel = formatLimits(q);
+          const limitsLabel = limitsSummary(q);
 
           const ctaButton = (
             <Button
@@ -192,7 +187,7 @@ export const ProblemTable: React.FC<ProblemTableProps> = ({
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-muted)]">
                   <span className="font-mono text-[11px] text-[var(--subtle)] tabular-nums">
-                    {testsLabel} · {limitsLabel}
+                    {limitsLabel ? `${testsLabel} · ${limitsLabel}` : testsLabel}
                   </span>
                   {ctaButton}
                 </div>

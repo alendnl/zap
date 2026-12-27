@@ -30,7 +30,7 @@ const toQuestionData = (q: Question): QuestionData => ({
   id: q.id, slug: q.slug, title: q.title, difficulty: q.difficulty, tags: q.tags,
   statement: q.statement, examples: q.examples ?? [], constraints: q.constraints,
   starterCode: q.starterCode, supportedLanguages: q.supportedLanguages,
-  executionLimits: q.executionLimits, hiddenTestCasesCount: q.hiddenTestCasesCount,
+  executionLimits: q.executionLimits, languageLimits: q.languageLimits, hiddenTestCasesCount: q.hiddenTestCasesCount,
 });
 
 const toContestSummary = (c: Contest): ContestSummary => ({

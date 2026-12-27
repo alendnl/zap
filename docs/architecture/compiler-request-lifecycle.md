@@ -219,6 +219,7 @@ sequenceDiagram
 | **Lease Timeout Reclaim** | Prevents stuck submissions | If an executor crashes mid-execution, a lease older than `TASKS_EXECUTION_LEASE_SECONDS` is reclaimable. |
 | **OIDC Task Verification** | Prevents unauthorized execution | Cloud Tasks Bearer tokens are cryptographically checked against Google's public certs. |
 | **Sequential Polling Latch** | Protects API from client hammering | Client awaits HTTP response before calculating sleep duration ($\ge 5000\text{ms}$). |
+| **Waiting for a Late Result** | A slow or repeated try is not shown as a failure | [`submissionPolling.ts`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-FE/src/lib/submissionPolling.ts) asks for 5 minutes, also while the API or database is down for a moment. Then the page says that the result of a Submit will appear in the submission list. |
 | **Active Poll ID Guard** | Prevents race conditions | Switching questions or re-clicking Run invalidates previous poll tokens immediately. |
 | **Sandbox Ephemeral Cleanup** | Prevents disk exhaustion on Cloud Run | Workspace directory is deleted inside a `finally` block regardless of pass, fail, or crash. |
 | **Test Case Masking & DB Filtering** | Prevents cheating, test exposure & large I/O | Hidden test case inputs, actual outputs, and expected outputs are scrubbed at the executor boundary and sanitized at the MongoDB query level via `$map`. |

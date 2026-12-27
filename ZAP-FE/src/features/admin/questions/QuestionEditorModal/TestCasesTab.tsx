@@ -5,6 +5,7 @@ import { Eye, Lock, Plus, Trash2 } from "lucide-react";
 import type { QuestionFormData, TestCase } from "@/types/question";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { TestTextField } from "./TestTextField";
 
 export interface TestCasesTabProps {
   form: QuestionFormData;
@@ -131,31 +132,20 @@ export const TestCasesTab: React.FC<TestCasesTabProps> = ({ form, onUpdate }) =>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
-                  Input (JSON argument array or stdin)
-                </label>
-                <textarea
-                  rows={3}
-                  value={tc.input}
-                  onChange={(e) => updateTestCase(idx, "input", e.target.value)}
-                  placeholder="[[2,7,11,15], 9]"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs font-mono text-[var(--ink)] resize-y focus:outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
-                  Expected Output
-                </label>
-                <textarea
-                  rows={3}
-                  value={tc.expectedOutput}
-                  onChange={(e) => updateTestCase(idx, "expectedOutput", e.target.value)}
-                  placeholder="[0, 1]"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs font-mono text-[var(--ink)] resize-y focus:outline-none focus:border-[var(--accent)]"
-                />
-              </div>
+              <TestTextField
+                label="Input (JSON argument array or stdin)"
+                value={tc.input}
+                placeholder="[[2,7,11,15], 9]"
+                fileName={`${form.slug || "question"}-case-${idx + 1}-input.txt`}
+                onChange={(value) => updateTestCase(idx, "input", value)}
+              />
+              <TestTextField
+                label="Expected Output"
+                value={tc.expectedOutput}
+                placeholder="[0, 1]"
+                fileName={`${form.slug || "question"}-case-${idx + 1}-expected-output.txt`}
+                onChange={(value) => updateTestCase(idx, "expectedOutput", value)}
+              />
             </div>
           </div>
         ))}
