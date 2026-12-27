@@ -1,25 +1,51 @@
 package main
 
 import (
-	"net/http"
-	"net/http/httptest"
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 )
 
-func TestRoutes(t *testing.T) {
-	h := routes("cgroup v2")
-	for _, c := range []struct {
-		method, path string
-		code         int
-	}{{"GET", "/health", 200}, {"POST", "/health", 405}, {"GET", "/", 404}, {"POST", "/run", 404}} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
-		if w.Code != c.code {
-			t.Errorf("%s %s: got %d, want %d", c.method, c.path, w.Code, c.code)
+func TestConfig(t *testing.T) {
+	read := func(settings ...string) (config, error) {
+		return readConfig(func(name string) string {
+			for _, s := range settings {
+				if value, ok := strings.CutPrefix(s, name+"="); ok {
+					return value
+				}
+			}
+			return ""
+		})
+	}
+	c, err := read("MONGO_URI=mongodb://db")
+	if err != nil || c.port != "8080" || c.store.URI != "mongodb://db" || c.store.ProductionDatabase != "zap_platform_prod" ||
+		c.store.QADatabase != "zap_platform_lower" || c.store.Lease.Seconds() != 120 || c.caller != nil || c.storage != nil {
+		t.Errorf("defaults: %+v, %v", c, err)
+	}
+	c, err = read("MONGODB_URI=mongodb://db", "MONGO_URI=other", "PORT=1", "QA_DATABASE_NAME=q", "TASKS_EXECUTION_LEASE_SECONDS=5",
+		"TEST_STORAGE_BUCKET=b", "GCP_PROJECT_ID=p", "TASKS_OIDC_AUDIENCE=a", "TASKS_SERVICE_ACCOUNT=s")
+	if err != nil || c.port != "1" || c.store.URI != "mongodb://db" || c.store.QADatabase != "q" || c.store.Lease.Seconds() != 5 ||
+		c.caller == nil || c.caller.Audience != "a" || c.caller.Email != "s" || c.storage == nil {
+		t.Errorf("all set: %+v, %v", c, err)
+	}
+	for _, bad := range [][]string{
+		{},
+		{"MONGODB_URI=x", "TASKS_EXECUTION_LEASE_SECONDS=soon"},
+		{"MONGODB_URI=x", "K_SERVICE=zap-judge"},
+		{"MONGODB_URI=x", "GCP_PROJECT_ID=p", "TASKS_OIDC_AUDIENCE=a"},
+	} {
+		if _, err := read(bad...); err == nil {
+			t.Errorf("%v: no error", bad)
 		}
-		if c.code == http.StatusOK && !strings.Contains(w.Body.String(), "cgroup v2") {
-			t.Errorf("body: %s", w.Body)
-		}
+	}
+}
+
+func TestCloudNames(t *testing.T) {
+	var out bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{ReplaceAttr: cloudNames}))
+	log.Warn("hello", slog.Group("ms", "level", 1))
+	if s := out.String(); !strings.Contains(s, `"severity":"WARNING","message":"hello","ms":{"level":1}`) {
+		t.Error(s)
 	}
 }

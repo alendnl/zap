@@ -2,17 +2,80 @@
 
 The Go service that will run student code. Plan: `docs/architecture/judge-build-plan.md`.
 So far it holds the sandbox (task 1), compiling and running the five languages (task 2), building the program
-around a student's function and comparing answers (task 3), and a health route.
-Nothing here runs code sent over the network yet.
+around a student's function and comparing answers (task 3), and judging one submission from the database (task 4).
+It is not deployed, and nothing sends jobs to it yet.
 
 | Path | What it is |
 |---|---|
-| `cmd/zap-judge` | The service. `GET /health` |
+| `cmd/zap-judge` | The service: settings, start and stop |
+| `internal/server` | The routes, and the check that the caller is Cloud Tasks |
+| `internal/judge` | One submission from start to finish: `job.go` the order of steps and what happens on errors, `judge.go` the tests, `result.go` statuses, verdicts and saved texts |
+| `internal/store` | Everything done with MongoDB. `claim.go` holds the rules of who may judge a submission |
+| `internal/teststore` | Reads big tests from file storage while the code compiles |
 | `internal/sandbox` | `Sandbox.Run`: one untrusted command with hard limits |
 | `internal/language` | `Runner.Prepare` compiles or checks code once, `Program.Run` runs it for one test |
 | `internal/harness` | `Wrap` builds the complete program from the student's code, `Match` compares answers |
 | `prepare-languages.sh` | Runs during the image build. Makes the two files that speed up C++ and Java compiling |
 | `cmd/sandbox-suite` | Runs the built-in tests on request. Only in the `suite` image |
+
+## The service
+
+| Route | What it does |
+|---|---|
+| `POST /internal/tasks/execute` | Judges one submission. The path and body of the first executor: `{"submissionId": "...", "environment": "production"}`; other fields are ignored. Any environment but `qa` means production |
+| `GET /health` | `{"status": "ok", "memoryLimit": "..."}` |
+
+A code of 200 ends the task. With 500 (internal error) or 503 (another machine has the submission) Cloud Tasks
+calls again. 401 means a wrong caller and 400 no submission id.
+
+| Setting | Default | |
+|---|---|---|
+| `MONGODB_URI` or `MONGO_URI` | required | |
+| `PRODUCTION_DATABASE_NAME`, `QA_DATABASE_NAME` | `zap_platform_prod`, `zap_platform_lower` | |
+| `GCP_PROJECT_ID` | none | If set, or on Cloud Run, the caller's token is checked |
+| `TASKS_OIDC_AUDIENCE`, `TASKS_SERVICE_ACCOUNT` | none | The token must have this audience and account. Required if it is checked |
+| `TASKS_EXECUTION_LEASE_SECONDS` | `120` | After this, another machine may take a submission |
+| `TEST_STORAGE_BUCKET` | none | Bucket of the big tests |
+| `PORT`, `GOMEMLIMIT` | `8080`, `200MiB` | |
+
+## How a submission is judged
+
+1. **Claim** it: QUEUED becomes RUNNING, in one operation that also returns it.
+2. **Read the question** again each time, only the fields and tests needed. Run takes the public tests and the
+   student's own input, Submit takes all enabled ones. Limits come from `languageLimits`, then
+   `executionLimits`, then the defaults, each one by itself.
+3. **Compile once** while big tests are downloaded.
+4. **Run every test**, also after one failed. At most every 2 seconds, between tests, look whether it was cancelled.
+5. **Save**, only if it is still RUNNING and still ours, and then count it in the student's activity record.
+
+A practice submission costs 6 database operations and one of a contest 3, plus the looks in step 4.
+
+- **Verdict** when tests fail in different ways, strongest first: runtime error, memory limit, time limit, output
+  limit, wrong answer.
+- **Two settings are ignored on purpose:** `PROGRAM` mode and the `LINES` format, as the first executor does by
+  mistake. See `copyIgnoredSettings` in `internal/judge/schema.go`.
+- **Saved texts:** at most 16,000 characters each, with a note where one was cut. When all texts of a submission pass
+  1 MB together, the rest keep 200 characters, except the student's own input and its output. Hidden tests save
+  no texts at all. None of this changes whether a test passed.
+- **Limits have limits:** memory 16 to 1,536 MB, output at most 16 MB.
+- **Errors:** wrong code is a result. A question that cannot work (not found, no tests, a type that the language does
+  not have) ends as `SYSTEM_ERROR` at once. Everything else is an internal error: the submission goes back to
+  QUEUED, and the third try marks it as failed. The cause is only in the log.
+- **Log:** one JSON line for each job, with the time of every step under `ms`. No code, no test data.
+- **Stopping:** after SIGTERM a submission has 4 seconds to end. Then it is stopped and given back.
+
+### Big tests
+
+A test case may have this, with `input` and `expectedOutput` left empty:
+
+```
+stored: {object: "<sha256>.json", inputChars: 1200000, expectedOutputChars: 7}
+```
+
+The object is `{"input": "...", "expectedOutput": "..."}` in UTF-8, at most 32 MB, in the bucket
+`TEST_STORAGE_BUCKET`. The name is the SHA-256 of the bytes of the object, in lower case. The two numbers must be
+right (Unicode characters): an object much larger than they say is refused. Four are downloaded at a time, and about 48 MB
+are kept in memory. If one cannot be read or does not match its name, that is an internal error.
 
 ## How a run works
 
@@ -102,7 +165,27 @@ docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
   --entrypoint /suite/language.test zap-judge-suite -test.v
 docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
   --entrypoint /suite/harness.test zap-judge-suite -test.v -test.timeout 60m
+docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
+  --entrypoint /suite/judge.test zap-judge-suite -test.v
 ```
+
+`judge.test` judges whole submissions with the database in memory. The tests with a real MongoDB, and the
+comparison with the first executor, need a throwaway one:
+
+```sh
+docker network create judge
+docker run -d --rm --name judge-mongo --network judge -p 127.0.0.1:27117:27017 --tmpfs /data/db mongo:8
+ZAP_TEST_MONGODB_URI=mongodb://127.0.0.1:27117 go test -race ./internal/store
+
+docker build --target compare -t zap-judge-compare .
+docker run --rm --privileged --cpus=4 --memory=4g --network judge -w /tmp -e LANG=C.UTF-8 \
+  -e PYTHONDONTWRITEBYTECODE=1 -e MONGODB_URI=mongodb://judge-mongo:27017 \
+  -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/judge/testdata:/td:ro \
+  --entrypoint python3 zap-judge-compare /td/side_by_side.py
+```
+
+`side_by_side.py` gives the same submissions to both judges and compares the saved documents field by field. Each
+difference is listed there with its reason, and one that is not listed fails.
 
 Add `-e ZAP_SANDBOX_MEMORY=polling` to test the fallback memory method. Run that alone: it also watches the
 machine's free memory, so other busy containers can cause a false memory verdict.

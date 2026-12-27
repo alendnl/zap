@@ -18,6 +18,8 @@ const (
 	sandbox  = "/suite/sandbox.test"
 	language = "/suite/language.test"
 	harness  = "/suite/harness.test"
+	judge    = "/suite/judge.test"
+	server   = "/suite/server.test"
 )
 
 var groups = map[string]group{
@@ -43,6 +45,15 @@ var groups = map[string]group{
 	"runs-c":      {harness, "^TestRuns/^c$"},
 	"runs-cpp":    {harness, "^TestRuns/^cpp$"},
 	"runs-java":   {harness, "^TestRuns/^java$"},
+
+	"judge-python": {judge, "^TestPrograms$/^python$"},
+	"judge-node":   {judge, "^TestPrograms$/^node$"},
+	"judge-c":      {judge, "^TestPrograms$/^c$"},
+	"judge-cpp":    {judge, "^TestPrograms$/^cpp$"},
+	"judge-java":   {judge, "^TestPrograms$/^java$"},
+	"judge-rest":   {judge, "^Test[^P]"},
+	"judge-big":    {judge, "^TestBigTests$"},
+	"network":      {server, "^TestGoogleKeys$"},
 }
 
 // steady sends output as it is written. Networks on the way drop a response
@@ -90,6 +101,9 @@ func main() {
 		out := &steady{w: w}
 		cmd.Stdout, cmd.Stderr = out, out
 		defer out.keepAlive(10 * time.Second)()
+		if r.PathValue("group") == "network" {
+			cmd.Env = append(os.Environ(), "ZAP_NETWORK_TESTS=1")
+		}
 		if r.URL.Query().Get("memory") == "poll" {
 			cmd.Env = append(os.Environ(), "ZAP_SANDBOX_MEMORY=polling")
 		}

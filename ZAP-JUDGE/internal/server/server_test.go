@@ -1,0 +1,160 @@
+package server
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"zap-judge/internal/judge"
+)
+
+func TestRoutes(t *testing.T) {
+	var got judge.Job
+	h := Handler("cgroup v2", nil, func(_ context.Context, job judge.Job) judge.Reply {
+		got = job
+		return judge.Reply{Code: 503, Status: "retry"}
+	})
+	const execute = "/internal/tasks/execute"
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		answer             string
+	}{
+		{"GET", "/health", "", 200, "cgroup v2"},
+		{"POST", "/health", "", 405, ""},
+		{"GET", "/", "", 404, ""},
+		{"GET", execute, "", 405, ""},
+		{"POST", execute, "", 400, ""},
+		{"POST", execute, "{}", 400, ""},
+		{"POST", execute, `{"submissionId": 5}`, 400, ""},
+		{"POST", execute, `{"submissionId": "a", "extra": {"b": [1]}, "timeSpentSeconds": null}`, 503, `"status":"retry"`},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.answer) {
+			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, w.Code, w.Body)
+		}
+	}
+	if got != (judge.Job{SubmissionID: "a", Environment: "production"}) {
+		t.Errorf("job without headers: %+v", got)
+	}
+	r := httptest.NewRequest("POST", execute, strings.NewReader(`{"submissionId":"b","environment":"qa"}`))
+	r.Header.Set("X-CloudTasks-TaskRetryCount", "2")
+	r.Header.Set("X-CloudTasks-TaskName", "task")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if got != (judge.Job{SubmissionID: "b", Environment: "qa", TaskName: "task", Retry: 2}) {
+		t.Errorf("job: %+v", got)
+	}
+}
+
+func TestCaller(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := rsa.GenerateKey(rand.Reader, 2048)
+	encode := base64.RawURLEncoding.EncodeToString
+	status, reads := 200, 0
+	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reads++
+		w.WriteHeader(status)
+		fmt.Fprintf(w, `{"keys":[{"kid":"k","kty":"RSA","alg":"RS256","n":%q,"e":%q}]}`,
+			encode(key.N.Bytes()), encode(big.NewInt(int64(key.E)).Bytes()))
+	}))
+	defer keys.Close()
+
+	now := time.Now()
+	type fields = map[string]any
+	token := func(header, change fields, signer *rsa.PrivateKey) string {
+		h := fields{"alg": "RS256", "kid": "k"}
+		c := fields{"iss": "https://accounts.google.com", "aud": "https://judge", "email": "tasks@x", "email_verified": true,
+			"iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
+		for name, value := range header {
+			h[name] = value
+		}
+		for name, value := range change {
+			c[name] = value
+		}
+		hj, _ := json.Marshal(h)
+		cj, _ := json.Marshal(c)
+		text := encode(hj) + "." + encode(cj)
+		hash := sha256.Sum256([]byte(text))
+		signature, _ := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA256, hash[:])
+		return "Bearer " + text + "." + encode(signature)
+	}
+	c := NewCaller("https://judge", "tasks@x")
+	c.keysURL = keys.URL
+	good := token(nil, nil, key)
+	if err := c.Check(t.Context(), good); err != nil {
+		t.Error("good token:", err)
+	}
+	none := strings.Split(token(fields{"alg": "none"}, nil, key), ".")
+	for name, bad := range map[string]string{
+		"nothing":       "",
+		"not bearer":    strings.TrimPrefix(good, "Bearer "),
+		"garbage":       "Bearer a.b.c",
+		"no signature":  none[0] + "." + none[1] + ".",
+		"algorithm":     token(fields{"alg": "HS256"}, nil, key),
+		"other key":     token(nil, nil, other),
+		"unknown key":   token(fields{"kid": "z"}, nil, key),
+		"issuer":        token(nil, fields{"iss": "https://evil"}, key),
+		"audience":      token(nil, fields{"aud": "https://other"}, key),
+		"account":       token(nil, fields{"email": "api@x"}, key),
+		"not verified":  token(nil, fields{"email_verified": false}, key),
+		"expired":       token(nil, fields{"exp": now.Add(-time.Minute).Unix()}, key),
+		"not yet valid": token(nil, fields{"iat": now.Add(time.Minute).Unix()}, key),
+	} {
+		if err := c.Check(t.Context(), bad); err == nil || !strings.HasPrefix(err.Error(), "not allowed") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if reads != 1 {
+		t.Errorf("read the keys %d times", reads)
+	}
+
+	// The route: no work without a good token, and "try again" if the keys cannot be read.
+	h := Handler("", c, func(context.Context, judge.Job) judge.Reply { return judge.Reply{Code: 200} })
+	call := func(authorization string) int {
+		r := httptest.NewRequest("POST", "/internal/tasks/execute", strings.NewReader(`{"submissionId":"a"}`))
+		r.Header.Set("Authorization", authorization)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if a, b := call(good), call("Bearer x"); a != 200 || b != 401 {
+		t.Errorf("route: %d %d", a, b)
+	}
+	status = 500
+	c.now = func() time.Time { return now.Add(2 * time.Hour) }
+	if code := call(good); code != 503 {
+		t.Errorf("keys not readable: %d", code)
+	}
+}
+
+// Reads Google's real keys. Set ZAP_NETWORK_TESTS to run it.
+func TestGoogleKeys(t *testing.T) {
+	if os.Getenv("ZAP_NETWORK_TESTS") == "" {
+		t.Skip("needs the internet")
+	}
+	for range 3 {
+		c := NewCaller("", "")
+		start := time.Now()
+		_, err := c.key(t.Context(), "")
+		t.Logf("%d keys in %v, %v", len(c.keys), time.Since(start), err)
+		if err != nil || len(c.keys) == 0 {
+			t.Fail()
+		}
+	}
+}

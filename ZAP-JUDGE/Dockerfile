@@ -1,4 +1,5 @@
-# Targets: "judge" (default, production) and "suite" (tests only, never deployed as the judge).
+# Targets: "judge" (default, production), "suite" (tests only, never deployed as the judge)
+# and "compare" (both judges next to each other, only for local use).
 
 FROM golang:1.27.5-bookworm AS build
 WORKDIR /src
@@ -7,12 +8,14 @@ RUN go mod download
 COPY . .
 ENV CGO_ENABLED=0
 RUN go vet ./... \
- && go test ./cmd/... \
+ && go test ./cmd/... ./internal/server ./internal/store ./internal/teststore \
  && go build -trimpath -ldflags="-s -w" -o /out/zap-judge ./cmd/zap-judge \
  && go build -trimpath -o /out/sandbox-suite ./cmd/sandbox-suite \
  && go test -c -trimpath -o /out/sandbox.test ./internal/sandbox \
  && go test -c -trimpath -o /out/language.test ./internal/language \
- && go test -c -trimpath -o /out/harness.test ./internal/harness
+ && go test -c -trimpath -o /out/harness.test ./internal/harness \
+ && go test -c -trimpath -o /out/judge.test ./internal/judge \
+ && go test -c -trimpath -o /out/server.test ./internal/server
 
 # The same system and language packages as ZAP-BE/Dockerfile.executor-api, so the
 # versions match.
@@ -25,14 +28,23 @@ COPY prepare-languages.sh /tmp/
 RUN /tmp/prepare-languages.sh && rm /tmp/prepare-languages.sh
 
 FROM runtime AS suite
-COPY --from=build /out/sandbox-suite /out/sandbox.test /out/language.test /out/harness.test /suite/
+COPY --from=build /out/sandbox-suite /out/sandbox.test /out/language.test /out/harness.test \
+  /out/judge.test /out/server.test /suite/
 CMD ["/suite/sandbox-suite"]
+
+# The packages that the first executor needs. Its code is mounted, see README.
+FROM runtime AS compare
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-pip \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip3 install --no-cache-dir --break-system-packages fastapi pydantic pydantic-settings pymongo google-cloud-tasks google-auth
+COPY --from=build /out/zap-judge /judge/zap-judge
 
 # The judge starts as root because only root can set up the isolation and the memory
 # limit. Student code never runs as root (see README). The binary must stay outside
 # /usr, which student code can read.
 FROM runtime AS judge
 COPY --from=build /out/zap-judge /judge/zap-judge
-ENV PORT=8080
+# Keeps the judge's own memory small; most of the machine's 2 GB is for the program.
+ENV PORT=8080 GOMEMLIMIT=200MiB
 EXPOSE 8080
 CMD ["/judge/zap-judge"]

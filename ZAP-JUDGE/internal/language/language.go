@@ -41,6 +41,7 @@ func (e *CompileError) Error() string { return "compile error: " + e.Text }
 type Limits struct {
 	Time   time.Duration
 	Memory int64
+	Output int64 // for stdout and for stderr separately, at most 1 MB if not set
 }
 
 // Result of one run. Stderr can be shown to the student.
@@ -138,7 +139,7 @@ func (p *Program) Run(ctx context.Context, stdin []byte, limits Limits) (Result,
 		Env:        p.lang.env,
 		Stdin:      stdin,
 		ProgramDir: p.dir,
-		Limits:     sandbox.Limits{Time: limits.Time, Memory: limits.Memory},
+		Limits:     sandbox.Limits{Time: limits.Time, Memory: limits.Memory, Output: limits.Output},
 	})
 	if p.lang.native && errors.Is(err, sandbox.ErrStart) {
 		// The compiler made a program that the system refuses, such as one with
