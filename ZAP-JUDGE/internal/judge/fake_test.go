@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"zap-judge/internal/store"
 	"zap-judge/internal/teststore"
@@ -21,33 +22,41 @@ type fakeDatabase struct {
 	result     *store.Result
 	released   string
 	activities int
-	checks     int
+	renewals   int
+	uncounted  bool // the last Release took the try back
+	saves      int
 	asked      string // language and publicOnly of the last question read
 
-	claimError, questionError, saveError, checkError error
-	onCheck                                          func()
+	claimError, questionError, saveError, renewError, activityError error
+	questionBack, saveBack                                          time.Time // the errors end then, if set
+	onRenew                                                         func()
+	onSave                                                          func()
 }
 
 func (f *fakeDatabase) Claim(context.Context, string, string) (*store.Submission, store.State, error) {
-	if f.claimError != nil || f.state != store.Ours {
-		return nil, f.state, f.claimError
-	}
 	sub := f.sub
+	if f.claimError != nil || f.state != store.Ours {
+		return &sub, f.state, f.claimError
+	}
+	sub.Judge.Tries++
 	return &sub, store.Ours, nil
 }
 
-func (f *fakeDatabase) Check(context.Context, *store.Submission) (store.State, error) {
+func (f *fakeDatabase) Renew(context.Context, *store.Submission) (store.State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.checks++
-	if f.onCheck != nil {
-		f.onCheck()
+	f.renewals++
+	if f.onRenew != nil {
+		f.onRenew()
 	}
-	return f.state, f.checkError
+	return f.state, f.renewError
 }
 
 func (f *fakeDatabase) Question(_ context.Context, _, _, language string, publicOnly bool) (*store.Question, error) {
 	f.asked = language
+	if isPast(f.questionBack) {
+		f.questionError = nil
+	}
 	if f.question == nil || f.questionError != nil {
 		return nil, f.questionError
 	}
@@ -65,6 +74,13 @@ func (f *fakeDatabase) Save(ctx context.Context, _ *store.Submission, result *st
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	f.saves++
+	if f.onSave != nil {
+		f.onSave()
+	}
+	if isPast(f.saveBack) {
+		f.saveError = nil
+	}
 	if f.saveError != nil || f.state != store.Ours {
 		return f.state, f.saveError
 	}
@@ -72,17 +88,19 @@ func (f *fakeDatabase) Save(ctx context.Context, _ *store.Submission, result *st
 	return store.Ours, nil
 }
 
-func (f *fakeDatabase) Release(ctx context.Context, _ *store.Submission, message string) (store.State, error) {
+func (f *fakeDatabase) Release(ctx context.Context, _ *store.Submission, uncount bool, message string) (store.State, error) {
 	if ctx.Err() == nil {
-		f.released = message
+		f.released, f.uncounted = message, uncount
 	}
 	return store.Ours, ctx.Err()
 }
 
 func (f *fakeDatabase) RecordActivity(context.Context, *store.Submission, *store.Result) error {
 	f.activities++
-	return errors.New("does not matter")
+	return f.activityError
 }
+
+func isPast(t time.Time) bool { return !t.IsZero() && time.Now().After(t) }
 
 type fakeStorage map[string][]byte
 

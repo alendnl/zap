@@ -26,6 +26,10 @@ const (
 	stopTime   = 9 * time.Second
 )
 
+// A machine that lives renews its lease this many times before it would run out. This is
+// also how often it looks whether the student cancelled: every 5 seconds.
+const renewals = 12
+
 func main() {
 	sandbox.RunChild()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: cloudNames})))
@@ -75,11 +79,11 @@ func run() error {
 	slog.Info("sandbox ready", "memoryLimit", box.MemoryMethod())
 
 	// Requests get this context, so that a long submission can be stopped.
-	jobs, stopJobs := context.WithCancel(context.Background())
-	defer stopJobs()
+	jobs, stopJobs := context.WithCancelCause(context.Background())
+	defer stopJobs(nil)
 	httpServer := &http.Server{
 		Addr:              ":" + c.port,
-		Handler:           server.Handler(box.MemoryMethod(), c.caller, judge.New(db, c.storage, language.NewRunner(box)).Handle),
+		Handler:           server.Handler(box.MemoryMethod(), c.caller, judge.New(db, c.storage, language.NewRunner(box), c.store.Lease/renewals).Handle),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return jobs },
 	}
@@ -90,7 +94,7 @@ func run() error {
 	go func() {
 		defer close(stopped)
 		<-ctx.Done()
-		time.AfterFunc(finishTime, stopJobs)
+		time.AfterFunc(finishTime, func() { stopJobs(judge.ErrShutdown) })
 		deadline, cancel := context.WithTimeout(context.Background(), stopTime)
 		defer cancel()
 		httpServer.Shutdown(deadline)

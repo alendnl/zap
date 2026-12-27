@@ -2,6 +2,7 @@ package judge
 
 import (
 	"log/slog"
+	"net/http"
 	"time"
 
 	"zap-judge/internal/store"
@@ -39,6 +40,7 @@ func (r *record) write(reply Reply) {
 			ms("waitForStoredTests", r.wait), ms("save", r.save), ms("activity", r.activity), ms("total", time.Since(r.start))),
 	}
 	if r.sub != nil {
+		fields = append(fields, "try", r.sub.Judge.Tries)
 		fields = append(fields, "language", r.sub.Language, "mode", r.sub.Mode, "questionId", r.sub.QuestionID)
 	}
 	if r.result != nil {
@@ -52,7 +54,7 @@ func (r *record) write(reply Reply) {
 		fields = append(fields, "error", cut(r.err.Error(), 500))
 	}
 	switch {
-	case r.err != nil && reply.Reason == "permanent_execution_error":
+	case r.err != nil && reply.Code == http.StatusOK:
 		slog.Warn("submission", fields...)
 	case r.err != nil:
 		slog.Error("submission", fields...)

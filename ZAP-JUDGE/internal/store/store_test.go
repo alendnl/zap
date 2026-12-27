@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -84,7 +85,7 @@ func queued(id string) bson.M {
 func (s *testStore) claim(id string, want State) *Submission {
 	s.t.Helper()
 	sub, state, err := s.Claim(s.t.Context(), "production", id)
-	if err != nil || state != want || (sub != nil) != (want == Ours) {
+	if err != nil || state != want || (sub != nil) != (want == Ours || want == Finished) {
 		s.t.Fatalf("claim %s: %+v %s %v", id, sub, state, err)
 	}
 	return sub
@@ -104,39 +105,177 @@ func TestClaim(t *testing.T) {
 	s.costs("claim", 1)
 	in, spent := "in", 5
 	want := &Submission{ID: "a", Environment: "production", UserID: "u", QuestionID: "q", Language: "c", Mode: "RUN", SourceCode: "code",
-		CustomInput: &in, CreatedAt: "T1", SubmittedAt: "T2", TimeSpentSeconds: &spent, StartedAt: sub.StartedAt}
-	if !reflect.DeepEqual(sub, want) || len(sub.StartedAt) != 32 {
+		CustomInput: &in, CreatedAt: "T1", SubmittedAt: "T2", TimeSpentSeconds: &spent, StartedAt: sub.StartedAt,
+		Judge: Holder{sub.Judge.By, sub.StartedAt, 1}}
+	if !reflect.DeepEqual(sub, want) || len(sub.StartedAt) != 32 || len(sub.Judge.By) != 36 {
 		t.Errorf("%+v", sub)
 	}
 	s.claim("a", Busy)
 	s.costs("claim of a busy one", 2)
 	s.claim("nobody", Missing)
+	s.costs("claim of a missing one", 2)
 	if _, state, _ := s.Claim(t.Context(), "qa", "a"); state != Missing {
 		t.Error("the other environment has the same database")
 	}
 
 	// The lease runs out: another machine takes it, and the first one can do nothing more.
-	old := timestamp(time.Now().Add(-61 * time.Second))
-	s.database("").Collection("submissions").UpdateByID(t.Context(), "a", bson.M{"$set": bson.M{"startedAt": old}})
+	s.age("a", 59*time.Second, true)
+	s.claim("a", Busy)
+	s.age("a", 61*time.Second, true)
 	first := *sub
-	first.StartedAt = old
 	second := s.claim("a", Ours)
+	if second.Judge.Tries != 2 {
+		t.Errorf("%+v", second.Judge)
+	}
 	result := &Result{Status: Completed, Verdict: "ACCEPTED"}
 	if state, err := s.Save(t.Context(), &first, result); state != Busy || err != nil {
 		t.Error("late save:", state, err)
 	}
-	if state, err := s.Release(t.Context(), &first, "x"); state != Busy || err != nil {
+	if state, err := s.Release(t.Context(), &first, false, "x"); state != Busy || err != nil {
 		t.Error("late release:", state, err)
 	}
-	if state, err := s.Check(t.Context(), second); state != Ours || err != nil {
-		t.Error("second:", state, err)
+	if state, err := s.Renew(t.Context(), &first); state != Busy || err != nil {
+		t.Error("late renewal:", state, err)
 	}
+	s.age("a", 59*time.Second, true)
 	s.operations.Store(0)
+	if state, err := s.Renew(t.Context(), second); state != Ours || err != nil {
+		t.Error("renewal:", state, err)
+	}
+	s.costs("renewal", 1)
+	s.claim("a", Busy)
+	if doc := s.read("submissions", "a"); time.Since(parse(t, doc["startedAt"])) > 10*time.Second {
+		t.Errorf("not renewed: %v", doc["startedAt"])
+	}
 	if state, err := s.Save(t.Context(), second, result); state != Ours || err != nil {
 		t.Error("save:", state, err)
 	}
 	s.costs("save", 1)
+	if state, err := s.Save(t.Context(), second, result); state != Ours || err != nil {
+		t.Error("the same save again, because its answer was lost:", state, err)
+	}
 	s.claim("a", Finished)
+	if done, _, _ := s.Claim(t.Context(), "", "a"); !done.Uncounted() || done.Verdict != "ACCEPTED" || done.UserID != "u" || done.SourceCode != "" {
+		t.Errorf("finished: %+v", done)
+	}
+}
+
+// age moves the last sign of life into the past. ours: the judge has it, not the first executor.
+func (s *testStore) age(id string, age time.Duration, ours bool) {
+	s.t.Helper()
+	fields := bson.M{"startedAt": timestamp(time.Now().Add(-age))}
+	if ours {
+		fields["judge.at"] = fields["startedAt"]
+	}
+	if _, err := s.database("").Collection("submissions").UpdateByID(s.t.Context(), id, bson.M{"$set": fields}); err != nil {
+		s.t.Fatal(err)
+	}
+	s.operations.Store(0)
+}
+
+func parse(t *testing.T, text any) time.Time {
+	at, err := time.Parse("2006-01-02T15:04:05.000000-07:00", text.(string))
+	if err != nil {
+		t.Error(err)
+	}
+	return at
+}
+
+// The first executor and this judge can take submissions from each other.
+func TestFirstExecutor(t *testing.T) {
+	s := open(t)
+	// It has a submission: its lease is 120 s, and it leaves no field "judge".
+	doc := queued("a")
+	doc["status"] = "RUNNING"
+	s.insert("submissions", doc)
+	s.age("a", 119*time.Second, false)
+	s.claim("a", Busy)
+	s.age("a", 121*time.Second, false)
+	sub := s.claim("a", Ours)
+
+	// It takes the submission from us after an outage. Only status and startedAt change.
+	s.age("a", 0, false)
+	for name, f := range map[string]func() (State, error){
+		"renew":   func() (State, error) { return s.Renew(t.Context(), sub) },
+		"save":    func() (State, error) { return s.Save(t.Context(), sub, &Result{Status: Completed}) },
+		"release": func() (State, error) { return s.Release(t.Context(), sub, true, "x") },
+	} {
+		if state, err := f(); state != Busy || err != nil {
+			t.Error(name, state, err)
+		}
+	}
+	s.age("a", 119*time.Second, false)
+	s.claim("a", Busy)
+	s.age("a", 121*time.Second, false)
+	if again := s.claim("a", Ours); again.Judge.Tries != 2 {
+		t.Errorf("%+v", again.Judge)
+	}
+
+	// RUNNING without a time would stay so for ever.
+	doc = queued("b")
+	doc["status"] = "RUNNING"
+	s.insert("submissions", doc)
+	s.claim("b", Ours)
+}
+
+func TestTries(t *testing.T) {
+	s := open(t)
+	s.insert("submissions", queued("a"))
+	for i, want := range []int{1, 1, 1, 2, 3} {
+		sub := s.claim("a", Ours)
+		if sub.Judge.Tries != want {
+			t.Errorf("claim %d: %d tries, want %d", i+1, sub.Judge.Tries, want)
+		}
+		for range 2 { // the second changes nothing
+			if _, err := s.Release(t.Context(), sub, want == 1 && i < 2, "x"); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	// A claim whose answer was lost can be given back with what Claim returned.
+	s.insert("submissions", queued("b"))
+	lost, cancel := context.WithCancel(t.Context())
+	cancel()
+	mine, _, err := s.Claim(lost, "", "b")
+	if err == nil || mine.Judge.By == "" {
+		t.Fatal("no error, or no id")
+	}
+	taken := s.claim("b", Ours)
+	if state, err := s.Release(t.Context(), mine, true, "x"); state != Busy || err != nil {
+		t.Error("not its own:", state, err)
+	}
+	if state, err := s.Release(t.Context(), &Submission{ID: "b", Judge: Holder{By: taken.Judge.By}}, true, "x"); state != Ours || err != nil {
+		t.Error("its own:", state, err)
+	}
+
+	// A document that cannot be read can still be ended.
+	doc := queued("c")
+	doc["language"] = 5
+	s.insert("submissions", doc)
+	mine, _, err = s.Claim(t.Context(), "", "c")
+	if !errors.Is(err, ErrUnreadable) || Unavailable(err) {
+		t.Fatal(err)
+	}
+	if state, err := s.Save(t.Context(), mine, &Result{Status: Failed}); state != Ours || err != nil {
+		t.Error(state, err)
+	}
+}
+
+func TestUnavailable(t *testing.T) {
+	for want, errs := range map[bool][]error{
+		true: {context.DeadlineExceeded, errors.New("connection closed"), errKeptChanging, mongo.CommandError{Code: 10107},
+			mongo.CommandError{Code: 8000}, mongo.CommandError{Labels: []string{"NetworkError"}},
+			mongo.WriteException{WriteConcernError: &mongo.WriteConcernError{Code: 64}}},
+		false: {nil, context.Canceled, fmt.Errorf("x: %w", ErrUnreadable), mongo.CommandError{Code: 2},
+			mongo.WriteException{WriteErrors: mongo.WriteErrors{{Code: 17419}}}},
+	} {
+		for _, err := range errs {
+			if Unavailable(err) != want {
+				t.Errorf("%v: want %v", err, want)
+			}
+		}
+	}
 }
 
 func TestOnlyOneClaims(t *testing.T) {
@@ -163,7 +302,7 @@ func TestSave(t *testing.T) {
 	s := open(t)
 	s.insert("submissions", queued("a"))
 	sub := s.claim("a", Ours)
-	if state, err := s.Release(t.Context(), sub, "trouble"); state != Ours || err != nil {
+	if state, err := s.Release(t.Context(), sub, false, "trouble"); state != Ours || err != nil {
 		t.Fatal(state, err)
 	}
 	doc := s.read("submissions", "a")
@@ -185,6 +324,7 @@ func TestSave(t *testing.T) {
 	wanted := queued("a")
 	for name, value := range (bson.M{
 		"status": "COMPLETED", "verdict": "WRONG_ANSWER", "errorMessage": nil, "completedAt": finished, "startedAt": sub.StartedAt,
+		"judge":           bson.D{{Key: "by", Value: sub.Judge.By}, {Key: "at", Value: sub.StartedAt}, {Key: "tries", Value: int32(2)}},
 		"executionTimeMs": int32(12), "memoryUsedBytes": int64(5 << 30), "timeSpentSeconds": int32(5),
 		"tests": bson.D{{Key: "total", Value: int32(2)}, {Key: "passed", Value: int32(1)}, {Key: "failed", Value: int32(1)}},
 		"testResults": bson.A{
@@ -199,9 +339,6 @@ func TestSave(t *testing.T) {
 	}
 	if !reflect.DeepEqual(doc, wanted) {
 		t.Errorf("got  %v\nwant %v", doc, wanted)
-	}
-	if state, _ := s.Save(t.Context(), sub, result); state != Finished {
-		t.Error("saved twice:", state)
 	}
 
 	// The student cancels: a late result must not replace that.

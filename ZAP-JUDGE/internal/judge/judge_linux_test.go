@@ -97,7 +97,7 @@ func TestPrograms(t *testing.T) {
 		for _, kind := range []string{"accepted", "wrong", "partial", "compile", "crash", "endless", "memory", "output"} {
 			t.Run(name+"/"+kind, func(t *testing.T) {
 				db := doubling(name, source(t, kind, name))
-				j := New(db, nil, runner)
+				j := New(db, nil, runner, 5*time.Second)
 				log := &record{start: time.Now()}
 				reply := j.handle(t.Context(), Job{}, log)
 				t.Logf("%s", log.times())
@@ -123,11 +123,28 @@ func TestPrograms(t *testing.T) {
 func TestCancelStops(t *testing.T) {
 	db := doubling("python", source(t, "endless", "python"))
 	db.question.Tests = slices.Repeat([]store.Test{test("x", "HIDDEN", "[2]", "4")}, 20)
-	db.onCheck = func() { db.state = store.Finished }
+	db.onRenew = func() { db.state = store.Finished }
 	start := time.Now()
-	reply := New(db, nil, runner).Handle(t.Context(), Job{})
-	if took := time.Since(start); reply.Reason != "already_terminal" || took > 5*time.Second || db.checks != 1 || db.result != nil {
-		t.Errorf("%+v after %v and %d checks", reply, took, db.checks)
+	reply := New(db, nil, runner, 5*time.Second).Handle(t.Context(), Job{})
+	if took := time.Since(start); reply.Reason != "already_terminal" || took > 7*time.Second || db.renewals != 1 || db.result != nil {
+		t.Errorf("%+v after %v and %d renewals", reply, took, db.renewals)
+	}
+}
+
+// A program that uses the whole processor, which the judge shares, must not delay the
+// renewals much.
+func TestRenewsInTime(t *testing.T) {
+	db := doubling("c", source(t, "endless", "c"))
+	db.question.ExecutionLimits.TimeMs = 5000
+	last, longest := time.Now(), time.Duration(0)
+	db.onRenew = func() {
+		longest = max(longest, time.Since(last))
+		last = time.Now()
+	}
+	reply := New(db, nil, runner, time.Second).Handle(t.Context(), Job{})
+	t.Logf("%d renewals, at most %v apart", db.renewals, longest)
+	if reply.Verdict != timeLimit || db.renewals < 9 || longest > 2*time.Second {
+		t.Errorf("%+v", reply)
 	}
 }
 
@@ -135,11 +152,11 @@ func TestCancelStops(t *testing.T) {
 func TestStopGivesBack(t *testing.T) {
 	db := doubling("c", source(t, "endless", "c"))
 	db.question.ExecutionLimits.TimeMs = 60_000
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeoutCause(t.Context(), 2*time.Second, ErrShutdown)
 	defer cancel()
 	start := time.Now()
-	reply := New(db, nil, runner).Handle(ctx, Job{})
-	if took := time.Since(start); reply.Code != 500 || db.released == "" || took > 4*time.Second {
+	reply := New(db, nil, runner, 5*time.Second).Handle(ctx, Job{})
+	if took := time.Since(start); reply.Code != 500 || db.released == "" || !db.uncounted || took > 4*time.Second {
 		t.Errorf("%+v after %v", reply, took)
 	}
 }
@@ -182,7 +199,7 @@ func TestBigTests(t *testing.T) {
 		}
 	}()
 	log := &record{start: time.Now()}
-	reply := New(db, storage, runner).handle(t.Context(), Job{}, log)
+	reply := New(db, storage, runner, 5*time.Second).handle(t.Context(), Job{}, log)
 	close(stop)
 	<-done
 	t.Logf("20 tests of 5 MB: %s, heap grew by at most %d MB", log.times(), most>>20)

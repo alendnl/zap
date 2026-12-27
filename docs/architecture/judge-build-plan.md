@@ -109,7 +109,9 @@ The live quiz, multiple choice questions and attendance do not run code. The que
 **Task 10. The switch and the queue**
 - Add the settings above and a new queue, `zap-judge`, separate from today's queue.
 - When a student's page asks for a result that is far too old, mark it as failed. This covers a submission that never reached the queue.
-- First values: up to 50 submissions at once, retries spread over about an hour, and at most 60 machines. The project allows 100 in Mumbai.
+  "Far too old" means all three, checked in one update: still QUEUED or RUNNING, created more than 4 hours ago, and `startedAt` missing or more than 120 seconds old.
+- The cancel button must change only a submission that is still QUEUED or RUNNING, in one update. Today it can replace a finished result.
+- First values: up to 50 submissions at once and at most 60 machines. Queue: 10 attempts, 7200 s retry duration, waits of 5 to 60 s, 4 doublings. Timeouts: 1800 s for both the job and the service. The project allows 100 in Mumbai.
 - **Check:** with the switch off, everything works as today. With it on, jobs go to the new judge.
 
 **Task 11. Contest finish while code is still running**

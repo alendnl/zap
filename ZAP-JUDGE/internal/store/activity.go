@@ -2,7 +2,7 @@ package store
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -58,7 +58,8 @@ type recent struct {
 }
 
 // RecordActivity counts a finished submission in the student's record. Contests are left
-// out. Doing it twice changes nothing. Costs three operations.
+// out. Doing it twice changes nothing, unless the student's next 20 submissions were counted
+// in between: the record remembers the last 20. Costs three operations.
 func (s *Store) RecordActivity(ctx context.Context, sub *Submission, result *Result) error {
 	if sub.ContestID != "" || sub.UserID == "" {
 		return nil
@@ -70,10 +71,10 @@ func (s *Store) RecordActivity(ctx context.Context, sub *Submission, result *Res
 	records := s.database(sub.Environment).Collection("user_activities")
 	for range 5 {
 		record := activity{}
-		err := records.FindOne(ctx, bson.D{{Key: "$or", Value: bson.A{
+		err := decode(records.FindOne(ctx, bson.D{{Key: "$or", Value: bson.A{
 			bson.D{{Key: "userId", Value: bson.D{{Key: "$in", Value: ids}}}},
 			bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: ids}}}},
-		}}}).Decode(&record)
+		}}}), &record)
 		isNew := isMissing(err)
 		if err != nil && !isNew {
 			return err
@@ -98,7 +99,7 @@ func (s *Store) RecordActivity(ctx context.Context, sub *Submission, result *Res
 			return err
 		}
 	}
-	return errors.New("the activity record kept changing")
+	return errKeptChanging
 }
 
 // userIDs returns every name under which the student's record may be.
@@ -111,10 +112,10 @@ func (s *Store) userIDs(ctx context.Context, sub *Submission) ([]string, error) 
 		Email      string `bson:"email"`
 		StudentID  string `bson:"studentId"`
 	}
-	err := s.database(sub.Environment).Collection("users").FindOne(ctx, bson.D{{Key: "$or", Value: bson.A{
+	err := decode(s.database(sub.Environment).Collection("users").FindOne(ctx, bson.D{{Key: "$or", Value: bson.A{
 		bson.D{{Key: "_id", Value: raw}}, bson.D{{Key: "id", Value: raw}},
 		bson.D{{Key: "email", Value: strings.ToLower(raw)}}, bson.D{{Key: "studentId", Value: raw}},
-	}}}, options.FindOne().SetProjection(bson.D{{Key: "id", Value: 1}, {Key: "email", Value: 1}, {Key: "studentId", Value: 1}})).Decode(&user)
+	}}}, options.FindOne().SetProjection(bson.D{{Key: "id", Value: 1}, {Key: "email", Value: 1}, {Key: "studentId", Value: 1}})), &user)
 	if isMissing(err) {
 		return ids, nil
 	}
@@ -163,7 +164,7 @@ func (a *activity) add(sub *Submission, result *Result, at time.Time) (bool, err
 			err = bson.Unmarshal(data, &p)
 		}
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("%w: %w", ErrUnreadable, err)
 		}
 	}
 	p.AttemptsCount++

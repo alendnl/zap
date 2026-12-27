@@ -20,6 +20,7 @@ const (
 	harness  = "/suite/harness.test"
 	judge    = "/suite/judge.test"
 	server   = "/suite/server.test"
+	service  = "/suite/service.test"
 )
 
 var groups = map[string]group{
@@ -54,6 +55,7 @@ var groups = map[string]group{
 	"judge-rest":   {judge, "^Test[^P]"},
 	"judge-big":    {judge, "^TestBigTests$"},
 	"network":      {server, "^TestGoogleKeys$"},
+	"shutdown":     {service, "^TestShutdown$"},
 }
 
 // steady sends output as it is written. Networks on the way drop a response
@@ -103,6 +105,9 @@ func main() {
 		defer out.keepAlive(10 * time.Second)()
 		if r.PathValue("group") == "network" {
 			cmd.Env = append(os.Environ(), "ZAP_NETWORK_TESTS=1")
+		}
+		if r.PathValue("group") == "shutdown" {
+			cmd.Env = append(os.Environ(), "ZAP_SERVICE_TEST=1")
 		}
 		if r.URL.Query().Get("memory") == "poll" {
 			cmd.Env = append(os.Environ(), "ZAP_SANDBOX_MEMORY=polling")

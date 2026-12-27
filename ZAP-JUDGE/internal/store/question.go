@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -79,7 +80,7 @@ func (s *Store) Question(ctx context.Context, environment, id, language string, 
 	}
 	question := &Question{}
 	if err := cursor.Decode(question); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
 	return question, nil
 }

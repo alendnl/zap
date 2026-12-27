@@ -10,8 +10,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"zap-judge/internal/harness"
 	"zap-judge/internal/language"
@@ -22,15 +25,17 @@ func init() { slog.SetDefault(slog.New(slog.DiscardHandler)) }
 
 // scripted is a program whose input says how it ends.
 type scripted struct {
-	ran    []string
-	limits language.Limits
-	during func()
-	closed bool
+	ran     []string
+	limits  language.Limits
+	during  func()
+	stopped context.Context // of the test that runs
+	closed  bool
 }
 
 func (p *scripted) Run(ctx context.Context, stdin []byte, limits language.Limits) (language.Result, error) {
 	in := string(stdin)
 	p.ran, p.limits = append(p.ran, in), limits
+	p.stopped = ctx
 	if p.during != nil {
 		p.during()
 	}
@@ -75,7 +80,7 @@ func setUp(tests ...store.Test) (*Judge, *fakeDatabase, *scripted) {
 	}
 	p := &scripted{}
 	return &Judge{
-		db: db, storage: fakeStorage{}, warm: func(string) {}, checkEvery: time.Hour, busy: make(chan struct{}, 1),
+		db: db, storage: fakeStorage{}, warm: func(string) {}, renewEvery: time.Hour, busy: make(chan struct{}, 1),
 		prepare: func(context.Context, string, string) (program, error) { return p, nil },
 	}, db, p
 }
@@ -231,7 +236,7 @@ func TestQuestionAtFault(t *testing.T) {
 func TestInternalErrors(t *testing.T) {
 	broken := errors.New("secret address")
 	for name, change := range map[string]func(*Judge, *fakeDatabase){
-		"question": func(_ *Judge, db *fakeDatabase) { db.questionError = broken },
+		"question": func(_ *Judge, db *fakeDatabase) { db.questionError = store.ErrUnreadable },
 		"compile": func(j *Judge, _ *fakeDatabase) {
 			j.prepare = func(context.Context, string, string) (program, error) { return nil, broken }
 		},
@@ -241,40 +246,126 @@ func TestInternalErrors(t *testing.T) {
 			db.question.Tests[1].Stored = fakeStorage{}.put("a", "b")
 			j.storage = nil
 		},
+		"save": func(_ *Judge, db *fakeDatabase) { db.saveError = mongo.CommandError{Code: 2} },
 	} {
-		for retry := range 3 {
-			j, db, _ := setUp(test("a", "PUBLIC", "yes", "yes"), test("b", "HIDDEN", "yes", "yes"))
+		for before := range 5 {
+			j, db, p := setUp(test("a", "PUBLIC", "yes", "yes"), test("b", "HIDDEN", "yes", "yes"))
 			change(j, db)
-			reply := j.Handle(t.Context(), Job{Retry: retry})
-			if retry < 2 {
-				if reply.Code != 500 || db.result != nil || db.released != "Internal judge error. Trying again." || db.activities != 0 {
-					t.Errorf("%s, retry %d: %+v %+v %q", name, retry, reply, db.result, db.released)
+			db.sub.Judge.Tries = before
+			if before >= 3 {
+				db.saveError = nil
+			}
+			reply := j.Handle(t.Context(), Job{Retry: 50})
+			if before < 3 {
+				if reply != (Reply{500, "retry", "internal_error", ""}) || db.result != nil || db.released != tryAgainMessage || db.uncounted || db.activities != 0 {
+					t.Errorf("%s, try %d: %+v %+v %q", name, before+1, reply, db.result, db.released)
 				}
-			} else if reply != (Reply{200, "failed", "retry_limit_exceeded", systemError}) || db.result.Status != "FAILED" ||
-				db.result.ErrorMessage != "Execution failed after 3 attempts: internal judge error" || db.released != "" || db.activities != 1 {
-				t.Errorf("%s, last try: %+v %+v", name, reply, db.result)
+			} else if reply != (Reply{200, "failed", "tries_used_up", systemError}) || db.result.Status != "FAILED" || len(p.ran) != 0 ||
+				db.result.ErrorMessage != "System error, please submit again." || db.released != "" || db.activities != 1 {
+				t.Errorf("%s, after all tries: %+v %+v", name, reply, db.result)
 			}
 		}
 	}
+}
 
-	j, db, _ := setUp()
-	if db.claimError = broken; j.Handle(t.Context(), Job{Retry: 2}).Code != 500 || db.result != nil || db.released != "" {
-		t.Error("claim failed")
+// The database goes away at each step. The clock is not the real one.
+func TestDatabaseDown(t *testing.T) {
+	down := errors.New("no primary")
+	run := func(name string, f func(t *testing.T, j *Judge, db *fakeDatabase, p *scripted)) {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				j, db, p := setUp(test("a", "PUBLIC", "yes", "yes"))
+				f(t, j, db, p)
+			})
+		})
 	}
-	for retry := range 3 {
-		j, db, _ := setUp(test("a", "PUBLIC", "yes", "yes"))
-		db.saveError = broken
-		if reply := j.Handle(t.Context(), Job{Retry: retry}); reply.Code != 500 || db.activities != 0 || (db.released != "") != (retry < 2) {
-			t.Errorf("save failed, retry %d: %+v", retry, reply)
+	unavailable := Reply{503, "retry", "database_error", ""}
+	run("claim", func(t *testing.T, j *Judge, db *fakeDatabase, _ *scripted) {
+		db.claimError = down
+		if reply := j.Handle(t.Context(), Job{}); reply != unavailable || !db.uncounted || db.result != nil {
+			t.Errorf("%+v", reply)
 		}
-	}
+	})
+	run("unreadable submission", func(t *testing.T, j *Judge, db *fakeDatabase, _ *scripted) {
+		db.claimError = store.ErrUnreadable
+		if reply := j.Handle(t.Context(), Job{}); reply.Code != 200 || db.result.Status != "FAILED" {
+			t.Errorf("%+v", reply)
+		}
+	})
+	run("question, short", func(t *testing.T, j *Judge, db *fakeDatabase, _ *scripted) {
+		db.questionError = down
+		db.questionBack = time.Now().Add(2 * time.Minute)
+		if reply := j.Handle(t.Context(), Job{}); reply.Verdict != accepted {
+			t.Errorf("%+v", reply)
+		}
+	})
+	run("question, long", func(t *testing.T, j *Judge, db *fakeDatabase, p *scripted) {
+		db.questionError = down
+		if reply := j.Handle(t.Context(), Job{}); reply != unavailable || !db.uncounted || len(p.ran) != 0 {
+			t.Errorf("%+v", reply)
+		}
+	})
+	run("save, short", func(t *testing.T, j *Judge, db *fakeDatabase, p *scripted) {
+		db.saveError = down
+		db.saveBack = time.Now().Add(9 * time.Minute)
+		if reply := j.Handle(t.Context(), Job{}); reply.Verdict != accepted || len(p.ran) != 1 || db.activities != 1 {
+			t.Errorf("%+v, ran %d", reply, len(p.ran))
+		}
+	})
+	run("save, long", func(t *testing.T, j *Judge, db *fakeDatabase, _ *scripted) {
+		db.saveError = down
+		start := time.Now()
+		reply := j.Handle(t.Context(), Job{})
+		if took := time.Since(start); reply.Reason != "internal_error" || db.uncounted || took < saveTime || took > saveTime+shortTime {
+			t.Errorf("%+v after %v", reply, took)
+		}
+	})
+	run("activity", func(t *testing.T, j *Judge, db *fakeDatabase, _ *scripted) {
+		db.activityError = down
+		if reply := j.Handle(t.Context(), Job{}); reply != (Reply{503, "retry", "activity_not_saved", ""}) || db.result == nil {
+			t.Errorf("%+v", reply)
+		}
+		// The next call only does what is missing.
+		db.sub.Judge.By, db.sub.Verdict, db.activityError, db.activities = "me", accepted, nil, 0
+		if reply := j.Handle(t.Context(), Job{}); reply.Reason != "already_terminal" || reply.Code != 200 || db.activities != 1 || db.saves != 1 {
+			t.Errorf("next call: %+v, %d activities, %d saves", reply, db.activities, db.saves)
+		}
+		db.activityError = store.ErrUnreadable
+		if reply := j.Handle(t.Context(), Job{}); reply.Code != 200 {
+			t.Errorf("unreadable record: %+v", reply)
+		}
+		db.sub.Verdict, db.activities = "CANCELLED", 0
+		if j.Handle(t.Context(), Job{}); db.activities != 0 {
+			t.Error("a cancelled submission was counted here too")
+		}
+	})
+	run("longest call", func(t *testing.T, j *Judge, db *fakeDatabase, p *scripted) {
+		db.questionError, db.saveError = down, down
+		db.questionBack = time.Now().Add(questionTime - 2*time.Second)
+		p.during = func() { time.Sleep(judgingTime - time.Second) }
+		start := time.Now()
+		if j.Handle(t.Context(), Job{}); time.Since(start) > 29*time.Minute || time.Since(start) < 27*time.Minute {
+			t.Errorf("%v", time.Since(start))
+		}
+	})
+}
+
+func TestTooSlow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j, db, p := setUp(make([]store.Test, 100)...)
+		p.during = func() { time.Sleep(10 * time.Second) }
+		reply := j.Handle(t.Context(), Job{})
+		if reply.Reason != "permanent_execution_error" || len(p.ran) > 91 || !strings.Contains(db.result.ErrorMessage, "15 minutes") {
+			t.Errorf("%+v, ran %d, %+v", reply, len(p.ran), db.result)
+		}
+	})
 }
 
 func TestNotOurs(t *testing.T) {
 	for state, want := range map[store.State]Reply{
 		store.Missing:  {200, "acknowledged", "submission_not_found", ""},
 		store.Finished: {200, "acknowledged", "already_terminal", ""},
-		store.Busy:     {503, "retry", "already_being_processed", ""},
+		store.Busy:     {409, "retry", "already_being_processed", ""},
 	} {
 		j, db, p := setUp(test("a", "PUBLIC", "yes", "yes"))
 		db.state = state
@@ -282,10 +373,15 @@ func TestNotOurs(t *testing.T) {
 			t.Errorf("before: %+v", reply)
 		}
 
-		// It changes during the first of two tests, and is noticed before the second.
+		// It changes during the first of two tests, which is stopped.
 		j, db, p = setUp(test("a", "PUBLIC", "yes", "yes"), test("b", "PUBLIC", "yes", "yes"))
-		j.checkEvery = time.Nanosecond
-		p.during = func() { db.state = state }
+		j.renewEvery = time.Millisecond
+		p.during = func() {
+			db.mu.Lock()
+			db.state = state
+			db.mu.Unlock()
+			<-p.stopped.Done()
+		}
 		if reply := j.Handle(t.Context(), Job{Retry: 2}); reply != want || len(p.ran) != 1 || db.result != nil || db.activities != 0 || !p.closed {
 			t.Errorf("between tests: %+v, ran %d", reply, len(p.ran))
 		}
@@ -299,39 +395,62 @@ func TestNotOurs(t *testing.T) {
 	}
 }
 
-func TestFewChecks(t *testing.T) {
-	tests := make([]store.Test, 30)
-	j, db, p := setUp(tests...)
-	db.checkError = errors.New("no answer") // must not stop the tests
-	j.checkEvery = 20 * time.Millisecond
-	p.during = func() { time.Sleep(4 * time.Millisecond) }
-	j.Handle(t.Context(), Job{})
-	if db.checks < 2 || db.checks > 8 || db.result == nil || len(p.ran) != 30 {
-		t.Errorf("%d checks, ran %d", db.checks, len(p.ran))
-	}
+func TestRenew(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j, db, p := setUp(make([]store.Test, 30)...)
+		db.renewError = errors.New("no answer") // must not stop the tests
+		j.renewEvery = 5 * time.Second
+		p.during = func() { time.Sleep(time.Second) }
+		j.Handle(t.Context(), Job{})
+		if db.renewals < 5 || db.renewals > 6 || db.result == nil || len(p.ran) != 30 {
+			t.Errorf("%d renewals, ran %d", db.renewals, len(p.ran))
+		}
+		time.Sleep(time.Minute)
+		if db.renewals > 6 {
+			t.Error("renewed after the end")
+		}
+	})
 }
 
 func TestStop(t *testing.T) {
-	// The service stops during a test: the submission is given back.
-	j, db, p := setUp(test("a", "PUBLIC", "yes", "yes"))
-	ctx, cancel := context.WithCancel(t.Context())
-	p.during = cancel
-	if reply := j.Handle(ctx, Job{}); reply.Code != 500 || db.released == "" || db.result != nil {
-		t.Errorf("%+v %+v", reply, db)
-	}
-	// It stops after the last test: the result is still saved. The fake refuses a
-	// cancelled context.
-	j, db, _ = setUp(test("a", "PUBLIC", "yes", "yes"))
-	ctx, cancel = context.WithCancel(t.Context())
-	cancel()
-	log := &record{start: time.Now()}
-	if reply := j.finish(ctx, &db.sub, &store.Result{Verdict: accepted}, Reply{}, log); reply.Code != 200 || db.result == nil {
-		t.Errorf("%+v", reply)
-	}
-	j.busy <- struct{}{}
-	if reply := j.Handle(ctx, Job{}); reply.Code != 503 {
-		t.Errorf("while another one runs: %+v", reply)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		// The service stops during a test: the submission is given back, and the try does not count.
+		j, db, p := setUp(test("a", "PUBLIC", "yes", "yes"))
+		ctx, cancel := context.WithCancelCause(t.Context())
+		p.during = func() { cancel(ErrShutdown) }
+		if reply := j.Handle(ctx, Job{}); reply != (Reply{500, "retry", "shutting_down", ""}) || db.released == "" || !db.uncounted || db.result != nil {
+			t.Errorf("%+v %+v", reply, db)
+		}
+		// The caller went away. That counts, or a limit that is too short would repeat it for hours.
+		j, db, p = setUp(test("a", "PUBLIC", "yes", "yes"))
+		ctx, gone := context.WithCancel(t.Context())
+		p.during = gone
+		if reply := j.Handle(ctx, Job{}); reply.Reason != "internal_error" || db.released == "" || db.uncounted {
+			t.Errorf("%+v %+v", reply, db)
+		}
+		// It stops while the result is saved: that goes on for a moment. The fake refuses a
+		// cancelled context.
+		for wait, saved := range map[time.Duration]bool{0: true, 2 * time.Second: true, time.Minute: false} {
+			j, db, _ = setUp(test("a", "PUBLIC", "yes", "yes"))
+			ctx, cancel = context.WithCancelCause(t.Context())
+			db.saveError = errors.New("down")
+			db.onSave = func() {
+				if db.saves == 1 {
+					cancel(ErrShutdown)
+					db.saveBack = time.Now().Add(wait)
+				}
+			}
+			start := time.Now()
+			reply := j.Handle(ctx, Job{})
+			if (db.result != nil) != saved || (reply.Code == 200) != saved || time.Since(start) > 2*lastChance {
+				t.Errorf("down for %v: %+v after %v", wait, reply, time.Since(start))
+			}
+		}
+		j.busy <- struct{}{}
+		if reply := j.Handle(ctx, Job{}); reply.Code != 500 {
+			t.Errorf("while another one runs: %+v", reply)
+		}
+	})
 }
 
 func TestLimits(t *testing.T) {
@@ -455,14 +574,14 @@ func TestLog(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	var line struct {
 		SubmissionID, Environment, TaskName, Language, Verdict, Status string
-		Retry, Code, TestsTotal                                        int
+		Retry, Try, Code, TestsTotal                                   int
 		Ms                                                             map[string]float64
 	}
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &line); err != nil {
 		t.Fatal(err)
 	}
 	if line.SubmissionID != "s1" || line.Environment != "qa" || line.TaskName != "t1" || line.Language != "python" ||
-		line.Verdict != runtimeError || line.Status != "completed" || line.Retry != 1 || line.Code != 200 || line.TestsTotal != 2 {
+		line.Verdict != runtimeError || line.Status != "completed" || line.Retry != 1 || line.Try != 1 || line.Code != 200 || line.TestsTotal != 2 {
 		t.Errorf("%+v", line)
 	}
 	for _, step := range []string{"claim", "fetch", "compile", "tests", "waitForStoredTests", "save", "activity", "total"} {

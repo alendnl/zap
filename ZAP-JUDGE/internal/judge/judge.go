@@ -3,7 +3,7 @@
 //
 // A problem in the student's code is a result. A problem in the question ends the
 // submission as a system error. Anything else is an internal error: the submission is
-// given back and the caller must send the job again.
+// given back and the caller must send the job again. job.go has the rules for that.
 package judge
 
 import (
@@ -24,10 +24,10 @@ import (
 // Database is the part of store.Store that the judge uses.
 type Database interface {
 	Claim(ctx context.Context, environment, id string) (*store.Submission, store.State, error)
-	Check(ctx context.Context, sub *store.Submission) (store.State, error)
+	Renew(ctx context.Context, sub *store.Submission) (store.State, error)
 	Question(ctx context.Context, environment, id, language string, publicOnly bool) (*store.Question, error)
 	Save(ctx context.Context, sub *store.Submission, result *store.Result) (store.State, error)
-	Release(ctx context.Context, sub *store.Submission, message string) (store.State, error)
+	Release(ctx context.Context, sub *store.Submission, uncount bool, message string) (store.State, error)
 	RecordActivity(ctx context.Context, sub *store.Submission, result *store.Result) error
 }
 
@@ -37,7 +37,7 @@ type Judge struct {
 	storage    teststore.Reader // nil if there is none
 	prepare    prepareFunc
 	warm       func(language string)
-	checkEvery time.Duration
+	renewEvery time.Duration
 	busy       chan struct{}
 }
 
@@ -48,7 +48,9 @@ type program interface {
 
 type prepareFunc func(ctx context.Context, name, source string) (program, error)
 
-func New(db Database, storage teststore.Reader, runner *language.Runner) *Judge {
+// New returns a judge that renews its submission every renewEvery. That must be much
+// shorter than the lease.
+func New(db Database, storage teststore.Reader, runner *language.Runner, renewEvery time.Duration) *Judge {
 	return &Judge{
 		db:      db,
 		storage: storage,
@@ -56,7 +58,7 @@ func New(db Database, storage teststore.Reader, runner *language.Runner) *Judge 
 			return runner.Prepare(ctx, name, source)
 		},
 		warm:       language.Warm,
-		checkEvery: 2 * time.Second,
+		renewEvery: renewEvery,
 		busy:       make(chan struct{}, 1),
 	}
 }
@@ -86,15 +88,25 @@ func (j *Judge) judge(ctx context.Context, sub *store.Submission, log *record) (
 	if name != "" {
 		go j.warm(name)
 	}
-	question, err := timed(&log.fetch, func() (*store.Question, error) {
-		return j.db.Question(ctx, sub.Environment, sub.QuestionID, name, sub.IsRun())
+	question, err := timed(&log.fetch, func() (question *store.Question, err error) {
+		err = keepTrying(ctx, questionTime, 0, func(ctx context.Context) error {
+			question, err = j.db.Question(ctx, sub.Environment, sub.QuestionID, name, sub.IsRun())
+			return err
+		})
+		return question, err
 	})
 	if err != nil {
+		if store.Unavailable(err) {
+			err = &notStartedError{err}
+		}
 		return nil, fmt.Errorf("read question: %w", err)
 	}
 	if err := usable(question, sub, name); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeoutCause(ctx, judgingTime, &questionError{fmt.Sprintf(
+		"Question '%s' has too many slow tests: judging was stopped after %.0f minutes", question.Slug, judgingTime.Minutes())})
+	defer cancel()
 	tests := testsFor(question, sub)
 	refs := make([]*teststore.Ref, len(tests))
 	for i, test := range tests {
@@ -121,7 +133,7 @@ func (j *Judge) judge(ctx context.Context, sub *store.Submission, log *record) (
 		}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, tooSlow(ctx, err)
 	}
 	defer program.Close()
 
@@ -130,18 +142,26 @@ func (j *Judge) judge(ctx context.Context, sub *store.Submission, log *record) (
 		return nil, err
 	}
 	run := testRun{
-		judge: j, sub: sub, code: code, program: program, limits: limits,
+		code: code, program: program, limits: limits,
 		mode: compareMode(question.IOSchema), tests: tests, stored: stored,
-		nextCheck: log.start.Add(j.checkEvery),
 	}
 	results, err := timed(&log.tests, func() ([]store.TestResult, error) { return run.all(ctx, log) })
 	if err != nil {
-		return nil, err
+		return nil, tooSlow(ctx, err)
 	}
 	verdict, counts, slowest := summarize(results)
 	return &store.Result{Status: store.Completed, Verdict: verdict, Judged: &store.Judged{
 		ExecutionTimeMs: slowest, MemoryUsedBytes: run.peakMemory, Tests: counts, TestResults: results,
 	}}, nil
+}
+
+// tooSlow returns the reason instead of the error if judgingTime ran out.
+func tooSlow(ctx context.Context, err error) error {
+	var reason *questionError
+	if errors.As(context.Cause(ctx), &reason) {
+		return reason
+	}
+	return err
 }
 
 // usable checks in the order of the first executor, with its messages.
@@ -209,15 +229,12 @@ func positive(first, second int64) int64 {
 
 // testRun runs the tests of one submission, one after another.
 type testRun struct {
-	judge      *Judge
-	sub        *store.Submission
 	code       *harness.Code
 	program    program
 	limits     language.Limits
 	mode       string
 	tests      []store.Test
 	stored     *teststore.Loader
-	nextCheck  time.Time
 	peakMemory int64
 }
 
@@ -226,9 +243,6 @@ func (t *testRun) all(ctx context.Context, log *record) ([]store.TestResult, err
 	results := make([]store.TestResult, 0, len(t.tests))
 	var texts shortener
 	for i := range t.tests {
-		if err := t.stillOurs(ctx); err != nil {
-			return nil, err
-		}
 		result, err := t.one(ctx, i, log)
 		if err != nil {
 			return nil, fmt.Errorf("test %d: %w", i+1, err)
@@ -257,18 +271,4 @@ func (t *testRun) one(ctx context.Context, i int, log *record) (store.TestResult
 	t.peakMemory = max(t.peakMemory, r.PeakMemory)
 	r.Stderr = []byte(t.code.StudentLines(string(r.Stderr)))
 	return testResult(test, test.Input, test.ExpectedOutput, t.mode, r), nil
-}
-
-// stillOurs asks the database now and then. If it does not answer, the tests go on:
-// saving checks again.
-func (t *testRun) stillOurs(ctx context.Context) error {
-	if time.Now().Before(t.nextCheck) {
-		return nil
-	}
-	state, err := t.judge.db.Check(ctx, t.sub)
-	t.nextCheck = time.Now().Add(t.judge.checkEvery)
-	if err == nil && state != store.Ours {
-		return &lostError{state}
-	}
-	return nil
 }

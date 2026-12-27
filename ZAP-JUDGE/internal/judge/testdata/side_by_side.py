@@ -62,6 +62,8 @@ NOT_UTF8 = "a clear message instead of a Python exception"
 EMPTY = "empty code is a compile error; before, it was tried 3 times and became a system error"
 BAD_TYPE = "a question that cannot work fails at once; before, it was tried 3 times or crashed in Python"
 
+BUSY = "409 instead of 503, after which Cloud Tasks would slow down the whole queue"
+
 cases = []
 
 
@@ -205,7 +207,7 @@ case("long texts", "python", PY + "text = sys.stdin.read()\nprint(text)\nsys.std
 
 case("cancelled before", "python", DOUBLES, PLAIN, None, status="COMPLETED", verdict="CANCELLED")
 case("finished before", "python", DOUBLES, PLAIN, None, status="FAILED", verdict="SYSTEM_ERROR")
-case("busy", "python", DOUBLES, PLAIN, None, status="RUNNING", startedAt="2999-01-01T00:00:00.000000+00:00")
+case("busy", "python", DOUBLES, PLAIN, None, {"reply": BUSY}, status="RUNNING", startedAt="2999-01-01T00:00:00.000000+00:00")
 case("lease ran out", "python", DOUBLES, PLAIN, None, status="RUNNING", startedAt="2026-01-01T00:00:00.000000+00:00")
 case("missing submission", "python", "x", then="delete")
 case("sent twice", "python", DOUBLES, PLAIN, None, then="again")
@@ -312,6 +314,12 @@ def same_error(a, b):
 def compare(c, old, new):
     problems, reasons, listed, used = [], set(), c["differs"], set()
     a, b = flat(old["document"] or {}), flat(new["document"] or {})
+    # The only new field. It is there exactly if this judge took the submission.
+    holder = {k: b.pop(k)[1] for k in list(b) if k.startswith("judge.")}
+    if holder and holder != {"judge.by": "a uuid", "judge.at": "a time", "judge.tries": 1}:
+        problems.append(f"unexpected holder: {holder}")
+    if c["during"] != "cancel" and bool(holder) != any(reply.get("reason") != "already_terminal" for code, reply in new["reply"][:1] if code == 200 and new["document"]):
+        problems.append(f"holder {holder} after the reply {new['reply']}")
 
     def allowed(path):
         for name in listed:
@@ -416,12 +424,12 @@ def service_alone():
     caller.join()
     doc = db.submissions.find_one({"_id": "stopped"})
     expect(f"stopping: ended with {code} after {time.time() - begin:.1f} s, reply {replies}, document {doc}",
-           code == 0 and time.time() - begin < 9 and replies[0][0] == 500 and doc["status"] == "QUEUED" and "startedAt" not in doc)
+           code == 0 and time.time() - begin < 9 and replies[0][0] == 500 and doc["status"] == "QUEUED" and "startedAt" not in doc and doc["judge"]["tries"] == 0)
     db.submissions.update_one({"_id": "stopped"}, {"$set": {"sourceCode": "print(input())"}})
     service = start_service()
     reply = call_new("stopped", "production", 1)
     doc = db.submissions.find_one({"_id": "stopped"})
-    expect(f"after stopping: {reply}, {doc}", reply[1].get("verdict") == "WRONG_ANSWER" and doc["errorMessage"] is None)
+    expect(f"after stopping: {reply}, {doc}", reply[1].get("verdict") == "WRONG_ANSWER" and doc["errorMessage"] is None and doc["judge"]["tries"] == 1)
     service.terminate()
     service.wait(12)
 

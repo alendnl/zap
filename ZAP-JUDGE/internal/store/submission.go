@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -29,13 +30,33 @@ type Submission struct {
 	CreatedAt        string  `bson:"createdAt"`
 	SubmittedAt      string  `bson:"submittedAt"`
 	TimeSpentSeconds *int    `bson:"timeSpentSeconds"`
-	StartedAt        string  `bson:"startedAt"` // when this machine took it; see claim.go
+	StartedAt        string  `bson:"startedAt"`
+	Judge            Holder  `bson:"judge"` // see claim.go
+
+	// Only set if it is Finished.
+	Status      string `bson:"status"`
+	Verdict     string `bson:"verdict"`
+	CompletedAt string `bson:"completedAt"`
+
+	savedAt string // completedAt of our own Save
 }
 
-var submissionFields = bson.D{
-	{Key: "userId", Value: 1}, {Key: "contestId", Value: 1}, {Key: "questionId", Value: 1}, {Key: "language", Value: 1},
-	{Key: "mode", Value: 1}, {Key: "sourceCode", Value: 1}, {Key: "customInput", Value: 1}, {Key: "createdAt", Value: 1},
-	{Key: "submittedAt", Value: 1}, {Key: "timeSpentSeconds", Value: 1}, {Key: "startedAt", Value: 1},
+var (
+	commonFields = bson.D{
+		{Key: "userId", Value: 1}, {Key: "contestId", Value: 1}, {Key: "questionId", Value: 1}, {Key: "language", Value: 1},
+		{Key: "mode", Value: 1}, {Key: "createdAt", Value: 1}, {Key: "submittedAt", Value: 1},
+		{Key: "timeSpentSeconds", Value: 1}, {Key: "startedAt", Value: 1}, {Key: "judge", Value: 1},
+	}
+	submissionFields = append(slices.Clip(commonFields), bson.E{Key: "sourceCode", Value: 1}, bson.E{Key: "customInput", Value: 1})
+	stateFields      = append(slices.Clip(commonFields), bson.E{Key: "status", Value: 1}, bson.E{Key: "verdict", Value: 1},
+		bson.E{Key: "completedAt", Value: 1})
+)
+
+func (s *Submission) complete(environment string) {
+	s.Environment = environment
+	if s.Mode == "" {
+		s.Mode = "SUBMIT"
+	}
 }
 
 func (s *Submission) IsRun() bool { return s.Mode == "RUN" }
@@ -77,10 +98,10 @@ type Judged struct {
 	CompileOutput   string // "" leaves the field alone
 }
 
-func (r *Result) fields(now time.Time) bson.D {
+func (r *Result) fields(completedAt string) bson.D {
 	d := bson.D{
 		{Key: "status", Value: r.Status},
-		{Key: "completedAt", Value: timestamp(now)},
+		{Key: "completedAt", Value: completedAt},
 		{Key: "verdict", Value: r.Verdict},
 		// Always written, because an earlier try may have left a message.
 		{Key: "errorMessage", Value: orNull(r.ErrorMessage)},
@@ -110,7 +131,18 @@ func orNull(text string) any {
 }
 
 // Save ends the submission, but only if it is still Ours. Otherwise nothing is written
-// and the state says why. Costs one operation, or two if it was not saved.
+// and the state says why. After an error it may have been saved or not; calling it again
+// finds out. Costs one operation, or two if it was not saved.
 func (s *Store) Save(ctx context.Context, sub *Submission, result *Result) (State, error) {
-	return s.change(ctx, sub, bson.D{set(result.fields(time.Now()))})
+	if sub.savedAt == "" {
+		sub.savedAt = timestamp(time.Now())
+	}
+	return s.change(ctx, sub, bson.D{set(result.fields(sub.savedAt))})
+}
+
+// Uncounted says whether a submission that is Finished may be missing in the student's
+// activity record, because the machine that judged it died before it was written there.
+// The API writes the record itself when it cancels.
+func (s *Submission) Uncounted() bool {
+	return s.Judge.By != "" && s.Verdict != "CANCELLED"
 }

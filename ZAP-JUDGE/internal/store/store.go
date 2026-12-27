@@ -2,12 +2,14 @@
 // way they change are those of ZAP-BE, which reads the results.
 //
 // The database is a free one that allows 100 operations a second, so the comments count
-// them: a practice submission costs 6, one of a contest 3, plus one for each Check.
+// them: a practice submission costs 6, one of a contest 3, plus one for each Renew.
 package store
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -19,7 +21,7 @@ type Config struct {
 	URI                string
 	ProductionDatabase string
 	QADatabase         string
-	Lease              time.Duration // after this, another machine may take a submission
+	Lease              time.Duration // without a sign of life for this long, another machine may take a submission
 }
 
 // Store is safe for concurrent use.
@@ -67,6 +69,42 @@ func timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.
 
 func (s *Store) submissions(environment string) *mongo.Collection {
 	return s.database(environment).Collection("submissions")
+}
+
+// temporaryCodes are the errors of a database that is changing its primary, is overloaded or
+// is shutting down. 8000 is what the free plan answers for its own limits.
+var temporaryCodes = []int{6, 7, 50, 64, 79, 89, 91, 112, 134, 189, 262, 8000, 9001, 10058, 10107, 11600, 11602, 13435, 13436}
+
+// Unavailable says whether an error means that the database did not really answer, so that
+// the same operation can work later. The operation may still have happened.
+func Unavailable(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrUnreadable) {
+		return false
+	}
+	if mongo.IsNetworkError(err) || mongo.IsTimeout(err) || errors.Is(err, errKeptChanging) {
+		return true
+	}
+	var answer mongo.ServerError
+	if !errors.As(err, &answer) {
+		return true // such as no primary, or a connection that was closed
+	}
+	return answer.HasErrorLabel("RetryableWriteError") || answer.HasErrorLabel("TransientTransactionError") ||
+		slices.ContainsFunc(temporaryCodes, answer.HasErrorCode)
+}
+
+var (
+	ErrUnreadable   = errors.New("a document has an unexpected form")
+	errKeptChanging = errors.New("the activity record kept changing")
+)
+
+func decode(result *mongo.SingleResult, into any) error {
+	if err := result.Err(); err != nil {
+		return err
+	}
+	if err := result.Decode(into); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnreadable, err)
+	}
+	return nil
 }
 
 func isMissing(err error) bool { return errors.Is(err, mongo.ErrNoDocuments) }

@@ -20,10 +20,10 @@ func TestConfig(t *testing.T) {
 	}
 	c, err := read("MONGO_URI=mongodb://db")
 	if err != nil || c.port != "8080" || c.store.URI != "mongodb://db" || c.store.ProductionDatabase != "zap_platform_prod" ||
-		c.store.QADatabase != "zap_platform_lower" || c.store.Lease.Seconds() != 120 || c.caller != nil || c.storage != nil {
+		c.store.QADatabase != "zap_platform_lower" || c.store.Lease.Seconds() != 60 || c.caller != nil || c.storage != nil {
 		t.Errorf("defaults: %+v, %v", c, err)
 	}
-	c, err = read("MONGODB_URI=mongodb://db", "MONGO_URI=other", "PORT=1", "QA_DATABASE_NAME=q", "TASKS_EXECUTION_LEASE_SECONDS=5",
+	c, err = read("MONGODB_URI=mongodb://db", "MONGO_URI=other", "PORT=1", "QA_DATABASE_NAME=q", "JUDGE_LEASE_SECONDS=5",
 		"TEST_STORAGE_BUCKET=b", "GCP_PROJECT_ID=p", "TASKS_OIDC_AUDIENCE=a", "TASKS_SERVICE_ACCOUNT=s")
 	if err != nil || c.port != "1" || c.store.URI != "mongodb://db" || c.store.QADatabase != "q" || c.store.Lease.Seconds() != 5 ||
 		c.caller == nil || c.caller.Audience != "a" || c.caller.Email != "s" || c.storage == nil {
@@ -31,7 +31,7 @@ func TestConfig(t *testing.T) {
 	}
 	for _, bad := range [][]string{
 		{},
-		{"MONGODB_URI=x", "TASKS_EXECUTION_LEASE_SECONDS=soon"},
+		{"MONGODB_URI=x", "JUDGE_LEASE_SECONDS=soon"},
 		{"MONGODB_URI=x", "K_SERVICE=zap-judge"},
 		{"MONGODB_URI=x", "GCP_PROJECT_ID=p", "TASKS_OIDC_AUDIENCE=a"},
 	} {

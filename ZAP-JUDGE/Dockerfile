@@ -1,5 +1,6 @@
 # Targets: "judge" (default, production), "suite" (tests only, never deployed as the judge)
-# and "compare" (both judges next to each other, only for local use).
+# "compare" (both judges next to each other) and "faults" (several judges and a database
+# that are broken on purpose). The last two are only for local use.
 
 FROM golang:1.27.5-bookworm AS build
 WORKDIR /src
@@ -15,7 +16,8 @@ RUN go vet ./... \
  && go test -c -trimpath -o /out/language.test ./internal/language \
  && go test -c -trimpath -o /out/harness.test ./internal/harness \
  && go test -c -trimpath -o /out/judge.test ./internal/judge \
- && go test -c -trimpath -o /out/server.test ./internal/server
+ && go test -c -trimpath -o /out/server.test ./internal/server \
+ && go test -c -trimpath -o /out/service.test ./cmd/zap-judge
 
 # The same system and language packages as ZAP-BE/Dockerfile.executor-api, so the
 # versions match.
@@ -29,7 +31,7 @@ RUN /tmp/prepare-languages.sh && rm /tmp/prepare-languages.sh
 
 FROM runtime AS suite
 COPY --from=build /out/sandbox-suite /out/sandbox.test /out/language.test /out/harness.test \
-  /out/judge.test /out/server.test /suite/
+  /out/judge.test /out/server.test /out/service.test /suite/
 CMD ["/suite/sandbox-suite"]
 
 # The packages that the first executor needs. Its code is mounted, see README.
@@ -38,6 +40,11 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  && rm -rf /var/lib/apt/lists/* \
  && pip3 install --no-cache-dir --break-system-packages fastapi pydantic pydantic-settings pymongo google-cloud-tasks google-auth
 COPY --from=build /out/zap-judge /judge/zap-judge
+
+FROM compare AS faults
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iproute2 iptables libcurl4t64 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=mongo:8 /usr/bin/mongod /usr/bin/mongod
 
 # The judge starts as root because only root can set up the isolation and the memory
 # limit. Student code never runs as root (see README). The binary must stay outside

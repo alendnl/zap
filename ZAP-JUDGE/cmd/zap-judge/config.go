@@ -19,7 +19,7 @@ type config struct {
 }
 
 // readConfig uses the names and defaults of ZAP-BE (app/config.py). TEST_STORAGE_BUCKET
-// is new.
+// and JUDGE_LEASE_SECONDS are new.
 func readConfig(env func(string) string) (config, error) {
 	get := func(name, fallback string) string {
 		if value := env(name); value != "" {
@@ -27,9 +27,9 @@ func readConfig(env func(string) string) (config, error) {
 		}
 		return fallback
 	}
-	lease, err := strconv.Atoi(get("TASKS_EXECUTION_LEASE_SECONDS", "120"))
+	lease, err := strconv.Atoi(get("JUDGE_LEASE_SECONDS", "60"))
 	if err != nil || lease <= 0 {
-		return config{}, errors.New("TASKS_EXECUTION_LEASE_SECONDS must be a positive number")
+		return config{}, errors.New("JUDGE_LEASE_SECONDS must be a positive number")
 	}
 	c := config{
 		port: get("PORT", "8080"),

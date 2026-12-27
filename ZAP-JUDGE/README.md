@@ -2,14 +2,15 @@
 
 The Go service that will run student code. Plan: `docs/architecture/judge-build-plan.md`.
 So far it holds the sandbox (task 1), compiling and running the five languages (task 2), building the program
-around a student's function and comparing answers (task 3), and judging one submission from the database (task 4).
+around a student's function and comparing answers (task 3), judging one submission from the database (task 4), and
+what happens when something fails (task 5).
 It is not deployed, and nothing sends jobs to it yet.
 
 | Path | What it is |
 |---|---|
 | `cmd/zap-judge` | The service: settings, start and stop |
 | `internal/server` | The routes, and the check that the caller is Cloud Tasks |
-| `internal/judge` | One submission from start to finish: `job.go` the order of steps and what happens on errors, `judge.go` the tests, `result.go` statuses, verdicts and saved texts |
+| `internal/judge` | One submission from start to finish: `job.go` the order of steps, the tries and what happens on errors, `judge.go` the tests, `result.go` statuses, verdicts and saved texts |
 | `internal/store` | Everything done with MongoDB. `claim.go` holds the rules of who may judge a submission |
 | `internal/teststore` | Reads big tests from file storage while the code compiles |
 | `internal/sandbox` | `Sandbox.Run`: one untrusted command with hard limits |
@@ -25,8 +26,9 @@ It is not deployed, and nothing sends jobs to it yet.
 | `POST /internal/tasks/execute` | Judges one submission. The path and body of the first executor: `{"submissionId": "...", "environment": "production"}`; other fields are ignored. Any environment but `qa` means production |
 | `GET /health` | `{"status": "ok", "memoryLimit": "..."}` |
 
-A code of 200 ends the task. With 500 (internal error) or 503 (another machine has the submission) Cloud Tasks
-calls again. 401 means a wrong caller and 400 no submission id.
+A code of 200 ends the task. After any other code Cloud Tasks calls again: 500 a failed try or a shutdown, 409
+another machine has the submission, 503 the database is down. Cloud Tasks slows down the whole queue after a 503, so
+nothing else uses it. 401 means a wrong caller and 400 no submission id.
 
 | Setting | Default | |
 |---|---|---|
@@ -34,7 +36,7 @@ calls again. 401 means a wrong caller and 400 no submission id.
 | `PRODUCTION_DATABASE_NAME`, `QA_DATABASE_NAME` | `zap_platform_prod`, `zap_platform_lower` | |
 | `GCP_PROJECT_ID` | none | If set, or on Cloud Run, the caller's token is checked |
 | `TASKS_OIDC_AUDIENCE`, `TASKS_SERVICE_ACCOUNT` | none | The token must have this audience and account. Required if it is checked |
-| `TASKS_EXECUTION_LEASE_SECONDS` | `120` | After this, another machine may take a submission |
+| `JUDGE_LEASE_SECONDS` | `60` | After this time without a sign of life, another machine may take a submission. It is renewed 12 times as often |
 | `TEST_STORAGE_BUCKET` | none | Bucket of the big tests |
 | `PORT`, `GOMEMLIMIT` | `8080`, `200MiB` | |
 
@@ -45,10 +47,14 @@ calls again. 401 means a wrong caller and 400 no submission id.
    student's own input, Submit takes all enabled ones. Limits come from `languageLimits`, then
    `executionLimits`, then the defaults, each one by itself.
 3. **Compile once** while big tests are downloaded.
-4. **Run every test**, also after one failed. At most every 2 seconds, between tests, look whether it was cancelled.
+4. **Run every test**, also after one failed.
 5. **Save**, only if it is still RUNNING and still ours, and then count it in the student's activity record.
 
-A practice submission costs 6 database operations and one of a contest 3, plus the looks in step 4.
+During steps 2 to 4 the claim is renewed every 5 seconds. That also shows whether the student cancelled, and then
+a running compile or test is stopped.
+
+A practice submission costs 6 database operations and one of a contest 3, plus one for each renewal. Most end before
+the first one.
 
 - **Verdict** when tests fail in different ways, strongest first: runtime error, memory limit, time limit, output
   limit, wrong answer.
@@ -58,11 +64,37 @@ A practice submission costs 6 database operations and one of a contest 3, plus t
   1 MB together, the rest keep 200 characters, except the student's own input and its output. Hidden tests save
   no texts at all. None of this changes whether a test passed.
 - **Limits have limits:** memory 16 to 1,536 MB, output at most 16 MB.
-- **Errors:** wrong code is a result. A question that cannot work (not found, no tests, a type that the language does
-  not have) ends as `SYSTEM_ERROR` at once. Everything else is an internal error: the submission goes back to
-  QUEUED, and the third try marks it as failed. The cause is only in the log.
-- **Log:** one JSON line for each job, with the time of every step under `ms`. No code, no test data.
-- **Stopping:** after SIGTERM a submission has 4 seconds to end. Then it is stopped and given back.
+- **Log:** one JSON line for each call, with `submissionId`, `try` (real tries, if it took the submission), `retry`
+  (the count of Cloud Tasks), `status`, `reason`, and the time of every step under `ms`. No code, no test data.
+
+### When something fails
+
+| Situation | What happens | What the student sees |
+|---|---|---|
+| Wrong code, a crash, a limit | It is a result, never a failed try | The verdict |
+| Question cannot work: not found, no tests, unknown type, more than 15 minutes of tests | Ends at once as `SYSTEM_ERROR` | What is wrong with the question |
+| The machine dies or runs out of memory | Counts as a try. Another machine takes over after the lease, about 1 minute | Waits longer |
+| Another internal error | Counts as a try, given back at once | "Internal judge error. Trying again." |
+| Three tries failed | The next call runs nothing and marks it as failed | "System error, please submit again." |
+| The machine is shut down (SIGTERM) | 4 seconds to end, then stopped and given back. Does not count | Waits a little longer |
+| Database down before the claim | 503, does not count | Waits until the database is back |
+| Database down before the question was read | Tried for 3 minutes, then 503. The count is taken back if the database answers again within 15 seconds | The same |
+| Database down during the tests | The tests go on, saving checks again | Nothing |
+| Database down when saving | The result is kept and saving is tried for 10 minutes. Then it counts as a failed try | Waits until the database is back |
+| Saved, but no answer came | Saving again finds the own result by its `completedAt` | Nothing |
+| Saved, but not yet counted in the activity record | The next call finds it finished and only does that | The result |
+| The same job twice | One machine judges, the other answers 409 until it is finished, then 200 | Nothing |
+| Cancelled | Noticed within about 5 seconds. A late result never replaces it. The API can still replace a result that is saved at the same moment, and then counts it twice in the activity record | Cancelled |
+| Submission deleted | 200 | - |
+
+- **Why 10 minutes:** while the database is down, no machine can do anything else, so waiting costs only money. All
+  limits of one call add up to 29 minutes, and Cloud Tasks waits at most 30.
+- **One new field:** `judge: {by, at, tries}`, see `internal/store/claim.go`. `tries` 4 means that the fourth call only
+  marked it as failed. Submissions without the field work.
+- **With the first executor:** each can take over what the other left. It keeps a submission for 120 seconds without
+  renewing, and this judge respects that.
+- **Activity record:** counted exactly once, unless the machine dies just after saving and 20 other submissions of the
+  same student are counted before the next call. Then it is counted twice.
 
 ### Big tests
 
@@ -167,6 +199,8 @@ docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
   --entrypoint /suite/harness.test zap-judge-suite -test.v -test.timeout 60m
 docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g \
   --entrypoint /suite/judge.test zap-judge-suite -test.v
+docker run --rm --privileged --cpuset-cpus=0 --memory=2g --memory-swap=2g -e ZAP_SERVICE_TEST=1 \
+  --entrypoint /suite/service.test zap-judge-suite -test.v -test.run Shutdown
 ```
 
 `judge.test` judges whole submissions with the database in memory. The tests with a real MongoDB, and the
@@ -183,6 +217,18 @@ docker run --rm --privileged --cpus=4 --memory=4g --network judge -w /tmp -e LAN
   -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/judge/testdata:/td:ro \
   --entrypoint python3 zap-judge-compare /td/side_by_side.py
 ```
+
+The fault tests break machines, the network and a database with three members on purpose, also at random. They
+check in the log of the database that every submission ends once and with the right result:
+
+```sh
+docker build --target faults -t zap-judge-faults .
+docker run --rm --privileged --tmpfs /work -e LANG=C.UTF-8 -e PYTHONDONTWRITEBYTECODE=1 -e JUDGE_LEASE_SECONDS=6 -w /tmp \
+  -v $PWD/../ZAP-BE:/be:ro -v $PWD/internal/judge/testdata:/td:ro --entrypoint python3 zap-judge-faults \
+  /td/faults.py steps database switch soak 180
+```
+
+A short lease saves time. Without `JUDGE_LEASE_SECONDS` it is the real one. `-e SEED=7` repeats the choices of a soak.
 
 `side_by_side.py` gives the same submissions to both judges and compares the saved documents field by field. Each
 difference is listed there with its reason, and one that is not listed fails.
