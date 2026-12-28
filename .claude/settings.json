@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/guard.py\"",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/submission-flow-reminder.py\"",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.agents/hooks/docs-reminder.py\"",
             "timeout": 10
           }
         ]

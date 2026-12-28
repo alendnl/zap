@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Stops a few commands that break a hard rule of AGENTS.md, and says what to do instead.
 
-Runs before every Bash and Read call. It catches mistakes, it is not a security wall.
-Exit code 0 with no output means "go on as usual".
+Runs before every command and every reading of a file, in Claude Code and Antigravity.
+It catches mistakes, it is not a security wall.
 """
-import json
 import os
 import re
 import shlex
-import sys
+
+from agent import Call
 
 ZAP_OPS = ".agents/skills/project-operations/scripts/zap-ops"
 READERS = {"cat", "less", "more", "head", "tail", "bat", "grep", "egrep", "rg", "sed", "awk",
@@ -18,12 +18,7 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 
 
 def answer(decision, reason):
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": decision,
-        "permissionDecisionReason": reason,
-    }}))
-    sys.exit(0)
+    CALL.decide(decision, reason)
 
 
 def is_secret_file(word):
@@ -94,14 +89,8 @@ def check_bash(text):
                                "MONGODB_URI=mongodb://localhost:27017 (it means a database in memory).")
 
 
-def main():
-    call = json.load(sys.stdin)
-    data = call.get("tool_input", {})
-    if call.get("tool_name") == "Read":
-        if is_secret_file(data.get("file_path", "")):
-            answer("deny", ".env holds secrets. For the names only: cut -d= -f1 .env")
-    else:
-        check_bash(data.get("command", ""))
-
-
-main()
+CALL = Call()
+if is_secret_file(CALL.path):
+    answer("deny", ".env holds secrets. For the names only: cut -d= -f1 .env")
+check_bash(CALL.command)
+CALL.nothing()

@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Workflow guidelines
 
 Short copy of [`context/04-workflow-rules.md`](../../context/04-workflow-rules.md). Change that file first.

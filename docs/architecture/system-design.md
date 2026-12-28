@@ -10,8 +10,8 @@ zap/
 ├── GLOSSARY.md          The words of the project
 ├── context/             What every task may need: product, architecture, standards, decisions
 ├── docs/                How single parts work
-├── .agents/             Rules and skills for AI agents (.claude/skills is a link to the skills)
-├── .claude/             Settings and hooks of Claude Code
+├── .agents/             Rules, skills and hooks for AI agents; hooks.json connects Antigravity
+├── .claude/             Claude Code: settings.json connects the hooks, skills is a link to .agents/skills
 ├── ZAP-FE/src/          Website
 │   ├── app/             Pages
 │   ├── features/        One folder for each area: practice, contest, admin, ...

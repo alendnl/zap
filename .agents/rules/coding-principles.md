@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Coding principles
 
 Short copy of [`context/03-code-standards.md`](../../context/03-code-standards.md), which also has the rules for Python, TypeScript, Go and the database. Change that file first.

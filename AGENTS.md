@@ -20,9 +20,9 @@ Online judge and assessment platform for college students in India: practice pro
 4. **Pushing code to `main` deploys to live students.** Commit or push only when the user asks.
 5. **Remote Git uses HTTPS and the token only.** Use `.agents/skills/project-operations/scripts/zap-ops git <push|pull|fetch|exec>`, or `zap-ops github ...` for GitHub. It signs in to `https://github.com/alendnl/zap.git` with `GIT_TOKEN` from `.env`. Never use SSH (`git@github.com*`), cached OS Keychain credentials, or a plaintext token in `.git/config`.
 6. **Secrets live in `.env`.** Never print, copy or commit them.
-7. **A change to the submission flow updates [its document](docs/architecture/compiler-request-lifecycle.md) in the same change.** That covers submitting, polling, the queue, claiming, judging and contest marks.
+7. **Documents stay true.** After any change (code, skill, rule, hook, setting, or a new part), search the documents for what you changed. In the same change, correct what is no longer true and add what the next reader needs. If nothing is wrong or missing, leave them alone. The submission flow (submitting, polling, the queue, claiming, judging, contest marks) always gets this check: [its document](docs/architecture/compiler-request-lifecycle.md).
 
-In Claude Code, the hooks in `.claude/hooks/` stop direct remote Git, reading `.env`, and `pytest` without the safe address, and say what to do instead.
+These instructions are for every AI tool; Claude Code and Antigravity share them. In both, the hooks in `.agents/hooks/` stop direct remote Git, reading `.env`, and `pytest` without the safe address, and say what to do instead. After an edit, another hook finds the documents that mention the changed file and names them.
 
 All invariants, with the reasons: [`context/02-architecture.md`](context/02-architecture.md).
 

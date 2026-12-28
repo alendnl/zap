@@ -75,6 +75,6 @@ Two things it does not prove:
 
 ## 6. Finish
 
-1. Update a document only if what it says is no longer true. Submission flow: [its document](../../../docs/architecture/compiler-request-lifecycle.md), always, in the same change. A decision that is hard to undo: an ADR in [the tracker](../../../context/06-progress-tracker.md).
+1. Keep the documents true ([hard rule 7](../../../AGENTS.md#hard-rules)): search them for what you changed, correct what is wrong, add what is missing, else change nothing. A decision that is hard to undo: an ADR in [the tracker](../../../context/06-progress-tracker.md).
 2. Tell the user, in short: what changed, what you ran and its result, and what you did not check.
 3. Commit or push only when the user asks. A push to `main` goes live.

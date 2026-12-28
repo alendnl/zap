@@ -53,12 +53,22 @@ If the user still wants it, do it well and leave a note in the code: `# TRADEOFF
 
 ## Documents
 
-Update documents when behaviour, an interface or a decision changed. Not for inner clean-ups.
+The rule is hard rule 7 in [`AGENTS.md`](../AGENTS.md#hard-rules), and it holds for every change, also of a skill or an instruction. Ask two questions:
+
+1. **Is something written now wrong?** Search `AGENTS.md`, `GLOSSARY.md`, `context/`, `docs/`, `.agents/` and the `README.md` files for the name of what you changed. Correct what is wrong.
+2. **Would the next reader miss something?** A new part, setting, command, skill or decision gets a short text where the reader would look.
+
+Twice no: change nothing. An inner clean-up needs no document.
+
+Rules, skills and hooks live once, in `.agents/`, for Claude Code and Antigravity alike. A rule file needs the header `trigger: always_on`, or Antigravity skips it. A new hook is connected twice: in `.claude/settings.json` and in `.agents/hooks.json`.
+
+Where it goes:
 
 | Changed | Update |
 |---|---|
 | The submission flow | [submission flow](../docs/architecture/compiler-request-lifecycle.md), always in the same change |
-| How one part works | Its file in `docs/` |
+| How one part works | Its file in `docs/`. A new file also gets a line in [`docs/README.md`](../docs/README.md) |
+| A skill added, removed or used for something else | The table of skills in [`AGENTS.md`](../AGENTS.md#skills) |
 | A rule for everyone | The file here first, then its short copy in `.agents/rules/` |
 | A decision that is hard to undo and had real alternatives | A new ADR in [06](06-progress-tracker.md) |
 | The meaning of a word | [`GLOSSARY.md`](../GLOSSARY.md) |

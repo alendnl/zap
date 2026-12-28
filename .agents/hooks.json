@@ -1,0 +1,37 @@
+{
+  "zap-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "zap-docs-reminder": {
+    "PostToolUse": [
+      {
+        "matcher": ".*(write|edit|replace).*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/docs-reminder.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 hooks/docs-reminder.py",
+        "timeout": 10
+      }
+    ]
+  }
+}
