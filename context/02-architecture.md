@@ -12,13 +12,18 @@ flowchart LR
     API -->|playground, direct call| Play["zap-judge-play<br/>ZAP-JUDGE"]
     API -.->|only if the judge is switched off| Old["zap-executor<br/>ZAP-BE/executor"]
     Browser -->|asks every 5 s for the result| API
+    Browser <-->|live quiz, pushed| Quiz["zap-quiz<br/>ZAP-QUIZ"]
+    Quiz <-->|running quiz| Redis[("Redis")]
+    Quiz <--> DB
+    Quiz -->|is this an admin?| API
 ```
 
 | Part | Owns | Must not |
 |---|---|---|
 | `ZAP-FE` | Pages, editor, polling | Decide marks or verdicts |
-| `ZAP-BE/app` | Accounts, content, submissions, contests, marks, quizzes, attendance | Run student code |
+| `ZAP-BE/app` | Accounts, content, submissions, contests, marks, attendance | Run student code |
 | `ZAP-JUDGE` | Compiling, running, comparing answers, verdicts | Know single questions, contests or marks |
+| `ZAP-QUIZ` | Live quizzes: content, running, points, results | Send a student the right option while the question is open, or decide who is an admin |
 | `ZAP-BE/executor` | The same work as the judge, as the fallback | Get new features |
 
 The old engine goes away in task 15 of the [build plan](../docs/architecture/judge-build-plan.md). Until then both must give the same results; the pipeline compares them.
@@ -48,7 +53,7 @@ A change that breaks one of these needs a push-back first ([04](04-workflow-rule
 | Switch for the judge | `JUDGE_V2_ENABLED` | `JUDGE_V2_QA_ENABLED` |
 | Used by | The whole website | The page `/admin/load-test` |
 
-Services and queues are shared. The website has no way to switch: `services/environment.ts` always says production.
+The live quiz uses only the production database. The other services and the queues are shared. The website has no way to switch: `services/environment.ts` always says production.
 
 ## The life of a submission
 

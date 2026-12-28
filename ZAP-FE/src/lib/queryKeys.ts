@@ -46,6 +46,8 @@ export const queryKeys = {
     all: ["quizzes"] as const,
     studentList: ["quizzes", "student-list"] as const,
     adminList: ["quizzes", "admin-list"] as const,
+    host: (id: string) => ["quizzes", "host", id] as const,
+    hostResults: (id: string, page: number) => ["quizzes", "host-results", id, page] as const,
   },
   admin: {
     all: ["admin"] as const,

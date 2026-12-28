@@ -31,10 +31,10 @@ When two rules disagree, choose what makes a mistake cheaper and the code easier
 - Shared types in `src/types/`, calls to the API in `src/services/`, features in `src/features/<name>/`, small shared pieces in `src/components/ui/`.
 - Never `fetch` the API from a component: the services set the environment header.
 - Logic worth testing goes into plain functions in `src/lib/`. In those tests, imports need the `.ts` ending.
-- To poll, wait for the answer before you plan the next request. Stop when the page closes.
+- What a server can push is not polled: see [live quiz](../docs/architecture/live-quiz.md). To poll, wait for the answer before you plan the next request. Stop when the page closes.
 - Styles: [05](05-ui-context.md).
 
-## Go: `ZAP-JUDGE`
+## Go: `ZAP-JUDGE`, `ZAP-QUIZ`
 
 - `gofmt` and `go vet` are clean. Pass `context.Context` to everything that waits.
 - Every wait has a limit, every process and temporary folder an owner that cleans up.

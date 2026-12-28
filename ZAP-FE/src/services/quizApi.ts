@@ -1,89 +1,40 @@
-import { api } from "@/lib/apiClient";
+import { QUIZ_URL } from "@/config/quizService";
+import { api, type ApiRequestOptions } from "@/lib/apiClient";
 import type {
-  CreateLiveQuizPayload,
-  LiveQuizAdminDetail,
-  LiveQuizStudentStateResponse,
-  LiveQuizSummary,
-  StudentAnswerState,
+  HostAction,
+  HostQuiz,
+  HostQuizSummary,
+  HostResultsPage,
+  OwnAnswer,
+  QuizContent,
+  QuizResults,
+  QuizState,
+  QuizSummary,
 } from "@/types/quiz";
 
+const at = (options: ApiRequestOptions = {}): ApiRequestOptions => ({ ...options, baseUrl: QUIZ_URL });
+const quizPath = (id: string) => `/v1/quizzes/${encodeURIComponent(id)}`;
+const hostPath = (id: string) => `/v1/admin/quizzes/${encodeURIComponent(id)}`;
+
 export const quizApi = {
-  getConfig: (signal?: AbortSignal) =>
-    api.get<{ enabled: boolean }>("/api/v1/live-quiz/config", { signal }),
+  // Students
+  list: (signal?: AbortSignal) => api.get<QuizSummary[]>("/v1/quizzes", at({ signal })),
+  join: (id: string) => api.post<QuizState>(`${quizPath(id)}/join`, at()),
+  state: (id: string) => api.get<QuizState>(`${quizPath(id)}/state`, at({ timeoutMs: 8000 })),
+  answer: (id: string, questionIndex: number, option: number, timeoutMs: number) =>
+    api.post<OwnAnswer>(`${quizPath(id)}/answers`, at({ body: { questionIndex, option }, timeoutMs })),
+  results: (id: string, signal?: AbortSignal) =>
+    api.get<QuizResults>(`${quizPath(id)}/results`, at({ signal })),
 
-  // Student endpoints
-  listStudentQuizzes: (signal?: AbortSignal) =>
-    api.get<LiveQuizSummary[]>("/api/v1/live-quiz", { signal }),
-
-  joinQuiz: (
-    quizId: string,
-    payload: {
-      studentId: string;
-      studentEmail: string;
-      studentName: string;
-      collegeName?: string;
-    }
-  ) =>
-    api.post<LiveQuizStudentStateResponse>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/join`, {
-      body: payload,
-    }),
-
-  getStudentState: (quizId: string, _studentId: string, signal?: AbortSignal) =>
-    api.get<LiveQuizStudentStateResponse>(
-      `/api/v1/live-quiz/${encodeURIComponent(quizId)}/state`,
-      { signal }
-    ),
-
-  submitAnswer: (
-    quizId: string,
-    payload: { studentId: string; questionIndex: number; selectedIndex: number }
-  ) =>
-    api.post<StudentAnswerState>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/answer`, {
-      body: payload,
-    }),
-
-  // Admin endpoints
-  listAdminQuizzes: (_adminEmail: string, signal?: AbortSignal) =>
-    api.get<LiveQuizSummary[]>("/api/v1/admin/live-quiz", { signal }),
-
-  getAdminQuiz: (quizId: string, _adminEmail: string, signal?: AbortSignal) =>
-    api.get<LiveQuizAdminDetail>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
-      signal,
-    }),
-
-  createQuiz: (payload: CreateLiveQuizPayload, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>("/api/v1/admin/live-quiz", { body: payload }),
-
-  deleteQuiz: (quizId: string, _adminEmail: string) =>
-    api.delete<void>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`),
-
-  openLobby: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/open-lobby`
-    ),
-
-  startQuiz: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/start`
-    ),
-
-  closeQuestion: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/close-question`
-    ),
-
-  nextQuestion: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/next-question`
-    ),
-
-  finishQuiz: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/finish`
-    ),
-
-  resetQuiz: (quizId: string, _adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/reset`
-    ),
+  // Host
+  hostList: (signal?: AbortSignal) => api.get<HostQuizSummary[]>("/v1/admin/quizzes", at({ signal })),
+  hostGet: (id: string, signal?: AbortSignal) => api.get<HostQuiz>(hostPath(id), at({ signal })),
+  create: (content: QuizContent) => api.post<HostQuiz>("/v1/admin/quizzes", at({ body: content })),
+  update: (id: string, version: number, content: QuizContent) =>
+    api.put<HostQuiz>(hostPath(id), at({ body: { ...content, version } })),
+  remove: (id: string) => api.delete<void>(hostPath(id), at()),
+  act: (id: string, action: HostAction, version: number) =>
+    api.post<HostQuiz>(`${hostPath(id)}/actions`, at({ body: { action, version } })),
+  hostResults: (id: string, page: number, signal?: AbortSignal) =>
+    api.get<HostResultsPage>(`${hostPath(id)}/results?page=${page}`, at({ signal })),
 };

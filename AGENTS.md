@@ -10,6 +10,7 @@ Online judge and assessment platform for college students in India: practice pro
 | `ZAP-BE/app` | API: FastAPI, MongoDB | Cloud Run `zap-api` |
 | `ZAP-JUDGE` | Judge: Go service that runs all student code | Cloud Run `zap-judge` and `zap-judge-play` |
 | `ZAP-BE/executor` | Old Python engine, kept only as the fallback | Cloud Run `zap-executor` |
+| `ZAP-QUIZ` | Live quiz: Go service, pushes every change to the pages; Redis while a quiz runs | Cloud Run `zap-quiz` |
 | `infra`, `.github/workflows/ci.yml` | Scaling profiles, deploy scripts, pipeline | GitHub Actions |
 
 ## Hard rules
@@ -36,6 +37,7 @@ Read only what the task needs.
 | [`context/README.md`](context/README.md) | Index of the six context files: product, architecture, code standards, workflow, UI, progress and decisions |
 | [`docs/README.md`](docs/README.md) | You need the details of one part: API, database, frontend, judge, cloud, local setup |
 | [`ZAP-JUDGE/README.md`](ZAP-JUDGE/README.md) | You touch the judge |
+| [`docs/architecture/live-quiz.md`](docs/architecture/live-quiz.md) | You touch the live quiz |
 | [`docs/infrastructure/turn-judge-off.md`](docs/infrastructure/turn-judge-off.md) | Emergency: the judge is broken on the live site |
 
 ## Check your work
@@ -48,6 +50,7 @@ Run the checks of every part you changed, from the repository root:
 | `ZAP-BE` | `MONGODB_URI=mongodb://localhost:27017 .venv/bin/pytest -q` (the address means "in memory"; `ZAP-BE/tests/conftest.py` also forces it) |
 | `ZAP-FE` | `npm run build --workspace=ZAP-FE` and `npm test --workspace=ZAP-FE` |
 | `ZAP-JUDGE` | `cd ZAP-JUDGE && go vet ./... && go test ./...` (the sandbox tests need Docker, see its README) |
+| `ZAP-QUIZ` | `cd ZAP-QUIZ && go vet ./... && go test ./...` (most tests need a real Redis and MongoDB, see its README) |
 
 ## Skills
 

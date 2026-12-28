@@ -17,6 +17,8 @@
  * - Basic Concepts, Compiler, and Contests tabs are ENABLED (enabled: true)
  */
 
+import { QUIZ_URL } from "./quizService";
+
 export type NavigationTopic = "dsa" | "basic" | "compiler" | "contest" | "quiz";
 
 export interface TabConfig {
@@ -64,11 +66,11 @@ export const TAB_CONFIG: Record<NavigationTopic, TabConfig> = {
     enabled: getEnvOverride("NEXT_PUBLIC_ENABLE_TAB_CONTEST", true),
     description: "Timed technical assessments and competitions",
   },
-  // Live Quiz tab: enabled (isolated feature flag)
+  // Live Quiz tab: only with the address of its service (NEXT_PUBLIC_QUIZ_URL)
   quiz: {
     id: "quiz",
     label: "Live Quiz",
-    enabled: getEnvOverride("NEXT_PUBLIC_ENABLE_TAB_QUIZ", true),
+    enabled: QUIZ_URL !== "" && getEnvOverride("NEXT_PUBLIC_ENABLE_TAB_QUIZ", true),
     description: "Real-time admin-controlled interactive quiz arena",
   },
 };

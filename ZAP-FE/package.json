@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test src/lib/__tests__/*.test.ts src/features/contest/lib/__tests__/*.test.ts"
+    "test": "node --test src/lib/__tests__/*.test.ts src/features/contest/lib/__tests__/*.test.ts src/features/quiz/lib/__tests__/*.test.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",

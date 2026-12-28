@@ -188,3 +188,12 @@ Old records keep their words. Lines that start with **Changed by** or **Today** 
   4. Limits for each language. Tests above 32,000 characters can move to file storage.
   5. The playground has its own service, so it cannot slow down submissions.
 - **Consequences**: Fair times and hard limits. The first Submit after a quiet time waits for a machine to start. Until task 15 there are two engines that must give the same results, and one switch turns back to the old one.
+
+### ADR-019: An Own Service for the Live Quiz, with WebSockets and Redis
+- **Status**: Accepted (28 December 2026)
+- **Context**: The live quiz was a part of the API. Every page asked for the state every few seconds, and each answer read and counted records in MongoDB. Screens were seconds apart, and the load grew with every student. Shorter waits between the questions would have made the load worse.
+- **Decision**:
+  1. A separate service in Go, `ZAP-QUIZ`. It pushes every change over WebSockets. Asking again and again is only the way out where WebSockets are blocked.
+  2. A running quiz is only in Redis, where every change is one script. MongoDB gets the content before and the results after, one record for each player.
+  3. Who is an admin stays a question to the API, so that this rule exists once.
+- **Consequences**: All screens change together, and a deploy or a crash does not end a running quiz. One more service and one more product, a Redis that must keep its data. Without Redis there is no live quiz, but the rest of ZAP works.

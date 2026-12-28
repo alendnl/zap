@@ -12,23 +12,26 @@ Without a part, it checks what changed since origin/main, with uncommitted files
   -b, --backend    API and old executor: pytest
   -f, --frontend   Website: next build and npm test
   -j, --judge      Judge: gofmt, go vet, go test
-  -a, --all        All three
+  -q, --quiz       Live quiz: gofmt, go vet, go test
+  -a, --all        All four
   -l, --lint       Also ESLint for the website, or tsc if ESLint is missing
       --fast       Short pytest errors
   -h, --help       This text
 
-Not included: the sandbox tests and the comparison of both engines (they need Docker).
+Not included: the sandbox tests and the comparison of both engines (they need Docker), and the tests
+of the live quiz that need a real Redis and MongoDB (see ZAP-QUIZ/README.md).
 TXT
 }
 
-BACKEND=false; FRONTEND=false; JUDGE=false; LINT=false; CHOSEN=false
+BACKEND=false; FRONTEND=false; JUDGE=false; QUIZ=false; LINT=false; CHOSEN=false
 TRACEBACK="long"
 while [ $# -gt 0 ]; do
     case "$1" in
         -b|--backend)  BACKEND=true; CHOSEN=true ;;
         -f|--frontend) FRONTEND=true; CHOSEN=true ;;
         -j|--judge)    JUDGE=true; CHOSEN=true ;;
-        -a|--all)      BACKEND=true; FRONTEND=true; JUDGE=true; CHOSEN=true ;;
+        -q|--quiz)     QUIZ=true; CHOSEN=true ;;
+        -a|--all)      BACKEND=true; FRONTEND=true; JUDGE=true; QUIZ=true; CHOSEN=true ;;
         -l|--lint)     LINT=true ;;
         --fast)        TRACEBACK="short" ;;
         -h|--help)     usage; exit 0 ;;
@@ -51,6 +54,7 @@ if [ "$CHOSEN" = false ]; then
             # The API's tests read this file too.
             ZAP-JUDGE/internal/judge/testdata/*) JUDGE=true; BACKEND=true ;;
             ZAP-JUDGE/*) JUDGE=true ;;
+            ZAP-QUIZ/*) QUIZ=true ;;
             # The API's tests also check the deploy scripts.
             ZAP-BE/*|pytest.ini|infra/*|.github/*) BACKEND=true ;;
         esac
@@ -80,7 +84,7 @@ no_conflicts() {
     ! git grep --untracked -nE '^(<<<<<<< |>>>>>>> )' -- ':!*.md'
 }
 
-judge_format() {
+go_format() {
     local files; files="$(gofmt -l .)" || return 1
     [ -z "$files" ] || { echo "Run gofmt -w on:"; echo "$files"; return 1; }
 }
@@ -136,17 +140,20 @@ if [ "$FRONTEND" = true ]; then
     fi
 fi
 
-if [ "$JUDGE" = true ]; then
+# go_part <name> <folder>
+go_part() {
     if ! command -v go >/dev/null 2>&1; then
-        start "judge" missing "go not found. See docs/development/local-setup.md"
-    else
-        cd ZAP-JUDGE || exit 2
-        start "judge format" judge_format
-        start "judge vet" go vet ./...
-        start "judge tests" go test ./...
-        cd "$ROOT" || exit 2
+        start "$1" missing "go not found. See docs/development/local-setup.md"
+        return
     fi
-fi
+    cd "$2" || exit 2
+    start "$1 format" go_format
+    start "$1 vet" go vet ./...
+    start "$1 tests" go test ./...
+    cd "$ROOT" || exit 2
+}
+[ "$JUDGE" = true ] && go_part "judge" ZAP-JUDGE
+[ "$QUIZ" = true ] && go_part "quiz" ZAP-QUIZ
 
 if [ ${#NAMES[@]} -eq 1 ]; then
     echo "No code changed, so no tests run. Use --all to run them anyway."

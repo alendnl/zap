@@ -9,10 +9,11 @@ import { DEFAULT_TAB, isTabEnabled, type NavigationTopic } from "@/config/tabs";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { ProblemCatalog } from "@/features/catalog/ProblemCatalog";
-import { LiveQuizArena } from "@/components/quiz/LiveQuizArena";
-import { LiveQuizCatalog } from "@/components/quiz/LiveQuizCatalog";
 import { VanillaCompiler } from "@/features/compiler/VanillaCompiler";
 import { ContestArena } from "@/features/contest/ContestArena";
+import { LiveQuizCatalog } from "@/features/quiz/LiveQuizCatalog";
+import { QuizOpening, QuizScreen } from "@/features/quiz/QuizScreen";
+import { useQuizEntry } from "@/features/quiz/useQuizEntry";
 import type { QuestionData } from "@/features/workspace/QuestionPane";
 import { StudentWorkspace } from "@/features/workspace/StudentWorkspace";
 import { useAuthSession } from "@/hooks/useAuthSession";
@@ -26,7 +27,6 @@ import { ENVIRONMENT_CHANGE_EVENT } from "@/services/environment";
 import { questionsApi } from "@/services/questionsApi";
 import { quizApi } from "@/services/quizApi";
 import type { Contest, ContestStartResponse, ContestSummary } from "@/types/contest";
-import type { LiveQuizStudentStateResponse, LiveQuizSummary } from "@/types/quiz";
 import type { Question, QuestionSummary } from "@/types/question";
 
 const toQuestionData = (q: Question): QuestionData => ({
@@ -81,8 +81,8 @@ export default function Home() {
   const [deepLinkedContest, setDeepLinkedContest] = useState<ContestSummary | null>(null);
   const [activeContestSession, setActiveContestSession] = useState<ContestStartResponse | null>(null);
 
-  const [joiningQuizId, setJoiningQuizId] = useState<string | null>(null);
-  const [activeQuizState, setActiveQuizState] = useState<LiveQuizStudentStateResponse | null>(null);
+  const showQuizError = useCallback((message: string) => toast.error("Could not open the quiz", message), [toast]);
+  const { entry: quizEntry, setEntry: setQuizEntry, openingId: openingQuizId, open: openQuiz } = useQuizEntry(showQuizError);
 
   const inFlightProblemRef = useRef<string | null>(null);
   const userIdent = student?.id || student?._id || student?.email || "";
@@ -134,7 +134,7 @@ export default function Home() {
 
   const quizzesQuery = useQuery({
     queryKey: queryKeys.quizzes.studentList,
-    queryFn: ({ signal }) => quizApi.listStudentQuizzes(signal),
+    queryFn: ({ signal }) => quizApi.list(signal),
     enabled: Boolean(student) && isTabEnabled("quiz"),
   });
   const quizzes = quizzesQuery.data ?? [];
@@ -193,6 +193,10 @@ export default function Home() {
     const tabParam = params.get("tab") as NavigationTopic | null;
     const contestParam = params.get("contest");
     const problemParam = params.get("problem") || params.get("id");
+    const quizParam = isTabEnabled("quiz") ? params.get("quiz") : null;
+
+    if (!quizParam) setQuizEntry(null);
+    else if (student) void openQuiz(quizParam);
 
     if (contestParam && isTabEnabled("contest")) {
       setActiveTab("contest");
@@ -234,7 +238,7 @@ export default function Home() {
     setIntendedProblem(problemParam);
     if (problemParam && student) void openQuestion(problemParam, false);
     else if (!problemParam) setSelectedQuestion(null);
-  }, [openQuestion, student]);
+  }, [openQuestion, openQuiz, setQuizEntry, student]);
 
   const syncFromUrlRef = useRef(syncFromUrl);
   syncFromUrlRef.current = syncFromUrl;
@@ -247,7 +251,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); return; }
+    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setQuizEntry(null); return; }
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const problemParam = params.get("problem") || params.get("id");
@@ -255,6 +259,8 @@ export default function Home() {
         setIntendedProblem(problemParam);
         void openQuestion(problemParam, false);
       }
+      const quizParam = params.get("quiz");
+      if (quizParam && isTabEnabled("quiz")) void openQuiz(quizParam);
     }
     const onEnvChange = () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.questions.all });
@@ -263,7 +269,7 @@ export default function Home() {
     };
     window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
-  }, [student, openQuestion, queryClient]);
+  }, [student, openQuestion, openQuiz, setQuizEntry, queryClient]);
 
   const handleTabChange = useCallback((newTab: NavigationTopic) => {
     if (!isTabEnabled(newTab)) return;
@@ -274,7 +280,7 @@ export default function Home() {
   }, [loadContests, loadQuizzes]);
 
   const handleBrandClick = useCallback(() => {
-    setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); setDeepLinkedContest(null); setActiveTab(DEFAULT_TAB);
+    setSelectedQuestion(null); setActiveContestSession(null); setQuizEntry(null); setDeepLinkedContest(null); setActiveTab(DEFAULT_TAB);
     updateBrowserUrl((u) => { u.searchParams.delete("tab"); u.searchParams.delete("problem"); u.searchParams.delete("id"); u.searchParams.delete("contest"); });
   }, []);
 
@@ -296,24 +302,16 @@ export default function Home() {
     } finally { setEnteringContestId(null); }
   }, [student, toast]);
 
-  const handleJoinQuiz = useCallback(async (quiz: LiveQuizSummary) => {
-    if (!student) return;
-    setJoiningQuizId(quiz.id);
-    try {
-      const sid = student.id || student._id || student.studentId || student.email;
-      const joined = await quizApi.joinQuiz(quiz.id, {
-        studentId: sid,
-        studentEmail: student.email,
-        studentName: student.name,
-        collegeName: student.collegeName,
-      });
-      setActiveQuizState(joined);
-    } catch (err: unknown) {
-      toast.error("Failed to join quiz", err instanceof Error ? err.message : "Could not enter live quiz.");
-    } finally {
-      setJoiningQuizId(null);
-    }
-  }, [student, toast]);
+  // The quiz is in the address, so that a reload comes back to it.
+  const handleOpenQuiz = useCallback(async (id: string) => {
+    if (await openQuiz(id)) updateBrowserUrl((u) => { u.searchParams.set("tab", "quiz"); u.searchParams.set("quiz", id); });
+  }, [openQuiz]);
+
+  const handleExitQuiz = useCallback(() => {
+    setQuizEntry(null);
+    updateBrowserUrl((u) => u.searchParams.delete("quiz"));
+    void loadQuizzes();
+  }, [loadQuizzes, setQuizEntry]);
 
   const topicQuestions = useMemo(() => {
     const isBasic = activeTab === "basic";
@@ -343,13 +341,14 @@ export default function Home() {
       />
     );
   }
-  if (activeQuizState && isTabEnabled("quiz")) {
+  if (quizEntry) {
     return (
-      <LiveQuizArena
-        quizId={activeQuizState.quizId}
-        studentId={student.id || student._id || student.studentId || student.email}
-        initialState={activeQuizState}
-        onExit={() => { setActiveQuizState(null); void loadQuizzes(); }}
+      <QuizScreen
+        entry={quizEntry}
+        opening={openingQuizId !== null}
+        onOpen={(id) => void openQuiz(id)}
+        onMessage={(id, text, canRetry) => setQuizEntry({ kind: "message", id, text, canRetry })}
+        onExit={handleExitQuiz}
       />
     );
   }
@@ -375,14 +374,16 @@ export default function Home() {
         </>
       )}
       {activeTab === "quiz" && isTabEnabled("quiz") && (
-        <LiveQuizCatalog
-          quizzes={quizzes}
-          loading={loadingQuizzes}
-          error={quizzesError}
-          joiningQuizId={joiningQuizId}
-          onRefresh={() => void loadQuizzes()}
-          onJoinQuiz={(q) => void handleJoinQuiz(q)}
-        />
+        openingQuizId && !quizzes.some((q) => q.id === openingQuizId) ? <QuizOpening /> : (
+          <LiveQuizCatalog
+            quizzes={quizzes}
+            loading={loadingQuizzes}
+            error={quizzesError}
+            openingQuizId={openingQuizId}
+            onRefresh={() => void loadQuizzes()}
+            onOpenQuiz={(id) => void handleOpenQuiz(id)}
+          />
+        )
       )}
     </div>
   );

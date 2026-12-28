@@ -8,6 +8,7 @@ How single parts of ZAP work. The rules and the product are in [`context/`](../c
 | [Submission flow](architecture/compiler-request-lifecycle.md) | You touch Run, Submit, polling, the queue, statuses, hidden tests, cancel, or contest marks |
 | [API and database](backend/api-and-database.md) | You touch `ZAP-BE/app`, a collection, limits or big tests |
 | [The engines](backend/compiler-engine.md) | You touch `ZAP-BE/executor`, or need the difference between the two engines |
+| [Live quiz](architecture/live-quiz.md) | You touch `ZAP-QUIZ`, or the quiz pages |
 | [The judge](../ZAP-JUDGE/README.md) | You touch `ZAP-JUDGE` |
 | [Website](frontend/architecture.md) | You touch `ZAP-FE` |
 | [Cloud and pipeline](infrastructure/cloud-and-pipeline.md) | You touch `infra` or `ci.yml`, or change scaling |

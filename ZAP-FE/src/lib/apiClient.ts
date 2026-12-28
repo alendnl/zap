@@ -7,18 +7,22 @@ export class ApiError extends Error {
   status: number;
   detail: unknown;
   retryAfter: number | null;
+  /** The whole answer of the server, if it was JSON. */
+  body: unknown;
 
   constructor(
     status: number,
     message: string,
     detail: unknown = null,
-    retryAfter: number | null = null
+    retryAfter: number | null = null,
+    body: unknown = null
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
     this.retryAfter = retryAfter;
+    this.body = body;
   }
 }
 
@@ -96,6 +100,8 @@ export interface ApiRequestOptions {
   keepalive?: boolean;
   env?: string;
   skipAuthRedirect?: boolean;
+  /** Another service than the API, such as the live quiz. It gets the login, but no environment. */
+  baseUrl?: string;
   /** Skip attaching the stored Bearer token when calling public endpoints. */
   skipAuthHeader?: boolean;
 }
@@ -145,7 +151,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     path: string,
     options: ApiRequestOptions = {}
   ): Promise<{ data: T; headers: Headers }> {
-    const base = getBaseUrl();
+    const base = options.baseUrl ?? getBaseUrl();
     if (!base) {
       throw new ApiError(0, "NEXT_PUBLIC_API_URL is not configured for this deployment.");
     }
@@ -156,7 +162,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     } else if (!headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    headers.set(ENVIRONMENT_HEADER, options.env ?? getEnv());
+    if (options.baseUrl === undefined) headers.set(ENVIRONMENT_HEADER, options.env ?? getEnv());
 
     if (!options.skipAuthHeader) {
       const token = getToken();
@@ -262,7 +268,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
         }
       }
 
-      throw new ApiError(response.status, message, detail, retryAfter);
+      throw new ApiError(response.status, message, detail, retryAfter, parsed);
     }
 
     if (response.status === 204 || response.status === 205) {

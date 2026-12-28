@@ -66,10 +66,11 @@ bash .agents/skills/build/scripts/verify_build.sh
 
 It finds the changed parts and checks them at the same time. `--all` checks everything, `--help` lists the rest.
 
-Two things it does not prove:
+Three things it does not prove:
 
 - **How a page behaves.** After a visible change, look at it with `universal-website-operator`, or say that you did not.
 - **The sandbox and the comparison of both engines.** They need Docker and run in the pipeline. After a change to `ZAP-JUDGE/internal/sandbox`, `language` or `harness`, run them as [the judge's README](../../../ZAP-JUDGE/README.md#tests) says, or say that you did not.
+- **The live quiz as a whole.** Most of its tests need a real Redis and MongoDB. After a change to `ZAP-QUIZ`, run them as [its README](../../../ZAP-QUIZ/README.md#tests) says.
 
 **After 2 to 3 failed attempts at the same problem, stop.** Tell the user the error, what you tried, and your best guess. Never weaken a test to make it pass.
 

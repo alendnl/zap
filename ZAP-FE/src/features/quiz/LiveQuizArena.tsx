@@ -1,34 +1,34 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
-  Clock,
   Flame,
   Lock,
   Trophy,
   Users,
+  WifiOff,
   XCircle,
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { quizApi } from "@/services/quizApi";
-import type { LiveQuizStudentStateResponse } from "@/types/quiz";
-import {
-  FinalQuizLeaderboard,
-  formatScore,
-  QuestionTop10Leaderboard,
-} from "./QuizLeaderboards";
+import type { QuizState } from "@/types/quiz";
+import { sendAnswer } from "./lib/sendAnswer";
+import type { QuizEnd } from "./lib/quizSocket";
+import { FinalQuizLeaderboard, formatScore, QuestionTop10Leaderboard } from "./QuizLeaderboards";
+import { useCountdown, useQuizConnection } from "./useQuizConnection";
 
 interface LiveQuizArenaProps {
-  quizId: string;
-  studentId: string;
-  initialState: LiveQuizStudentStateResponse;
+  initialState: QuizState;
   onExit: () => void;
+  /** The connection has ended for good, and the quiz is not finished. */
+  onEnd: (end: QuizEnd, reason: string) => void;
 }
 
 const OPTION_LABELS = ["A", "B", "C", "D", "E", "F"];
+const KEY_TO_OPTION: Record<string, number> = { "1": 0, A: 0, "2": 1, B: 1, "3": 2, C: 2, "4": 3, D: 3 };
 const OPTION_ACCENTS = [
   "border-sky-400/30 hover:border-sky-400/70",
   "border-amber-400/30 hover:border-amber-400/70",
@@ -36,152 +36,72 @@ const OPTION_ACCENTS = [
   "border-emerald-400/30 hover:border-emerald-400/70",
 ];
 
-export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
-  quizId,
-  studentId,
-  initialState,
-  onExit,
-}) => {
-  const [state, setState] = useState<LiveQuizStudentStateResponse>(initialState);
-  const [submittingIndex, setSubmittingIndex] = useState<number | null>(null);
+const fetchStudentState = (id: string) => quizApi.state(id);
+
+export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({ initialState, onExit, onEnd }) => {
+  const quizId = initialState.quiz.id;
+  const { state: latest, offline, serverNow, patch } = useQuizConnection<QuizState>({
+    quizId,
+    initialState,
+    fetchState: fetchStudentState,
+    isOver: (s) => s.status === "FINISHED",
+    onEnd,
+  });
+  const state = latest ?? initialState;
+  const { status, question, reveal, me, questionIndex, run } = state;
+
+  const [sending, setSending] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [remainingMs, setRemainingMs] = useState<number>(0);
   const [practiceKey, setPracticeKey] = useState<number | null>(null);
-
-  const serverOffsetRef = useRef<number>(
-    new Date(initialState.serverNow).getTime() - Date.now()
-  );
-
-  const syncServerOffset = useCallback((serverNowIso: string) => {
-    const serverMs = new Date(serverNowIso).getTime();
-    if (!Number.isNaN(serverMs)) {
-      serverOffsetRef.current = serverMs - Date.now();
-    }
-  }, []);
-
-  // Sequential polling latch
-  useEffect(() => {
-    let cancelled = false;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-
-    const poll = async () => {
-      const start = Date.now();
-      let nextDelay = 1500;
-      try {
-        const fresh = await quizApi.getStudentState(quizId, studentId);
-        if (!cancelled) {
-          syncServerOffset(fresh.serverNow);
-          setState(fresh);
-          if (fresh.status === "FINAL_LEADERBOARD") {
-            nextDelay = 5000;
-          } else if (fresh.status === "QUESTION_LEADERBOARD") {
-            nextDelay = 2500;
-          }
-        }
-      } catch {
-        nextDelay = 2500;
-      } finally {
-        if (!cancelled) {
-          const elapsed = Date.now() - start;
-          timerId = setTimeout(poll, Math.max(400, nextDelay - elapsed));
-        }
-      }
-    };
-
-    timerId = setTimeout(poll, 1500);
-    return () => {
-      cancelled = true;
-      if (timerId) clearTimeout(timerId);
-    };
-  }, [quizId, studentId, syncServerOffset]);
-
-  // Smooth 100ms ticker for circular timer & live potential points meter
-  useEffect(() => {
-    if (state.status !== "QUESTION_ACTIVE" || !state.questionEndsAt) {
-      setRemainingMs(0);
-      return;
-    }
-    const endsAtMs = new Date(state.questionEndsAt).getTime();
-    const updateTick = () => {
-      const serverNowApprox = Date.now() + serverOffsetRef.current;
-      setRemainingMs(Math.max(0, endsAtMs - serverNowApprox));
-    };
-    updateTick();
-    const id = setInterval(updateTick, 100);
-    return () => clearInterval(id);
-  }, [state.status, state.questionEndsAt, state.currentQuestionIndex]);
+  const remainingMs = useCountdown(status === "QUESTION" ? state.endsAt : 0, serverNow, 100);
+  const remainingSeconds = Math.ceil(remainingMs / 1000);
 
   useEffect(() => {
     setSubmitError(null);
-    setSubmittingIndex(null);
-  }, [state.currentQuestionIndex, state.status]);
+    setSending(null);
+  }, [run, questionIndex, status]);
 
-  const remainingSeconds = Math.ceil(remainingMs / 1000);
-
-  const handleSelectOption = useCallback(
-    async (optionIdx: number) => {
-      if (
-        state.status !== "QUESTION_ACTIVE" ||
-        !state.activeQuestion ||
-        state.myAnswer ||
-        submittingIndex !== null ||
-        remainingMs <= 0
-      ) {
-        return;
-      }
-
-      setSubmittingIndex(optionIdx);
+  const selectOption = useCallback(
+    async (option: number) => {
+      if (status !== "QUESTION" || me.answer || sending !== null || remainingMs <= 0) return;
+      const left = () => state.endsAt - serverNow();
+      setSending(option);
       setSubmitError(null);
       try {
-        const answer = await quizApi.submitAnswer(quizId, {
-          studentId,
-          questionIndex: state.activeQuestion.index,
-          selectedIndex: optionIdx,
-        });
-        setState((prev) => ({
-          ...prev,
-          myAnswer: answer,
-        }));
+        const answer = await sendAnswer(
+          () => quizApi.answer(quizId, questionIndex, option, Math.max(2000, Math.min(6000, left()))),
+          left
+        );
+        patch((s) =>
+          s.run === run && s.questionIndex === questionIndex && s.status === "QUESTION"
+            ? { ...s, me: { ...s.me, answer: { option: answer.option, timeMs: answer.timeMs } } }
+            : s
+        );
       } catch (err: unknown) {
-        setSubmitError(err instanceof Error ? err.message : "Could not record answer.");
-        try {
-          const fresh = await quizApi.getStudentState(quizId, studentId);
-          syncServerOffset(fresh.serverNow);
-          setState(fresh);
-        } catch {
-          // ignore
-        }
+        setSubmitError(err instanceof Error ? err.message : "Your answer was not saved. Please try again.");
       } finally {
-        setSubmittingIndex(null);
+        setSending(null);
       }
     },
-    [quizId, remainingMs, state.activeQuestion, state.myAnswer, state.status, studentId, submittingIndex, syncServerOffset]
+    [me.answer, patch, questionIndex, quizId, remainingMs, run, sending, serverNow, state.endsAt, status]
   );
 
-  // Keyboard shortcuts (1-4 or A-D) for instant lock-on-click (and lobby practice)
+  // Keys 1-4 or A-D lock an answer. In the lobby they only light up.
+  const optionCount = question?.options.length ?? 0;
   useEffect(() => {
-    if (state.status === "WAITING") {
-      const onLobbyKey = (e: KeyboardEvent) => {
-        const key = e.key.toUpperCase();
-        const idxMap: Record<string, number> = { "1": 0, A: 0, "2": 1, B: 1, "3": 2, C: 2, "4": 3, D: 3 };
-        if (key in idxMap) setPracticeKey(idxMap[key]);
-      };
-      window.addEventListener("keydown", onLobbyKey);
-      return () => window.removeEventListener("keydown", onLobbyKey);
-    }
-    if (state.status !== "QUESTION_ACTIVE" || !state.activeQuestion || state.myAnswer) return;
+    if (status !== "LOBBY" && status !== "QUESTION") return;
     const onKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toUpperCase();
-      const idxMap: Record<string, number> = { "1": 0, A: 0, "2": 1, B: 1, "3": 2, C: 2, "4": 3, D: 3 };
-      if (key in idxMap && idxMap[key] < (state.activeQuestion?.options.length ?? 0)) {
-        void handleSelectOption(idxMap[key]);
-      }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const option = KEY_TO_OPTION[e.key.toUpperCase()];
+      if (option === undefined) return;
+      if (status === "LOBBY") setPracticeKey(option);
+      else if (option < optionCount) void selectOption(option);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSelectOption, state.activeQuestion, state.myAnswer, state.status]);
+  }, [optionCount, selectOption, status]);
 
-  const totalTimeMs = (state.activeQuestion?.timeLimitSeconds ?? 60) * 1000;
+  const totalTimeMs = (question?.seconds ?? 60) * 1000;
   const timeRatio = totalTimeMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalTimeMs)) : 0;
   const livePotentialPts = (5 + 5 * timeRatio).toFixed(1);
   const ringRadius = 22;
@@ -204,38 +124,48 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
             </button>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold text-[var(--ink)] truncate">
-                {state.title}
+                {state.quiz.title}
               </h1>
               <p className="text-[11px] text-[var(--muted)]">
-                {state.currentQuestionIndex >= 0
-                  ? `Question ${state.currentQuestionIndex + 1} of ${state.questionCount}`
-                  : `${state.questionCount} Questions`}
+                {questionIndex >= 0
+                  ? `Question ${questionIndex + 1} of ${state.quiz.questionCount}`
+                  : `${state.quiz.questionCount} Questions`}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {state.myCorrectCount > 0 && (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-300">
+            {me.right > 0 && (
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-[var(--med)]">
                 <Flame className="w-3.5 h-3.5" />
-                {state.myCorrectCount}
+                {me.right}
               </span>
             )}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--muted)]">
               <Users className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>{state.participantCount}</span>
+              <span>{state.players}</span>
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold font-mono text-[var(--accent)]">
               <Trophy className="w-3.5 h-3.5" />
-              <span>{formatScore(state.myTotalScore)} pts</span>
+              <span>{formatScore(me.points)} pts</span>
             </span>
           </div>
         </div>
       </header>
 
+      {offline && status !== "FINISHED" && (
+        <p
+          role="status"
+          className="flex items-center justify-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 text-xs font-medium text-[var(--med)]"
+        >
+          <WifiOff className="w-3.5 h-3.5" />
+          Connecting again...
+        </p>
+      )}
+
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {/* 1. WAITING ROOM */}
-        {state.status === "WAITING" && (
+        {status === "LOBBY" && (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 sm:p-8 lg:p-10 max-w-3xl mx-auto mt-2 sm:mt-4 space-y-6 shadow-xl">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border-muted)]">
               <div className="flex items-center gap-4 min-w-0">
@@ -262,11 +192,11 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
               <div className="flex items-center gap-2.5 shrink-0">
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-center">
                   <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Joined</p>
-                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.participantCount}</p>
+                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.players}</p>
                 </div>
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-center">
                   <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Questions</p>
-                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.questionCount}</p>
+                  <p className="text-sm font-bold font-mono text-[var(--ink)]">{state.quiz.questionCount}</p>
                 </div>
               </div>
             </div>
@@ -281,7 +211,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
-                <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <p className="text-xs font-bold text-[var(--med)] flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 shrink-0" /> Instant Lock
                 </p>
                 <p className="text-[11px] text-[var(--muted)] mt-1">
@@ -289,7 +219,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
-                <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                <p className="text-xs font-bold text-[var(--info)] flex items-center gap-1.5">
                   <Trophy className="w-3.5 h-3.5 shrink-0" /> Live Top 10
                 </p>
                 <p className="text-[11px] text-[var(--muted)] mt-1">
@@ -330,7 +260,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
         )}
 
         {/* 2. ACTIVE QUESTION (NO PER-QUESTION SUBMIT BUTTON — LOCK ON CLICK) */}
-        {state.status === "QUESTION_ACTIVE" && state.activeQuestion && (
+        {status === "QUESTION" && question && (
           <div className="space-y-5 max-w-3xl mx-auto">
             {/* Interactive Timer Ring + Live Speed Points Meter */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 flex items-center justify-between gap-4">
@@ -352,10 +282,10 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                       fill="none"
                       stroke={
                         remainingSeconds <= 10
-                          ? "#fb7185"
+                          ? "var(--hard)"
                           : remainingSeconds <= 20
-                            ? "#fbbf24"
-                            : "#34d399"
+                            ? "var(--med)"
+                            : "var(--easy)"
                       }
                       strokeWidth="5"
                       strokeLinecap="round"
@@ -368,10 +298,10 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                     className={cn(
                       "absolute font-mono text-sm font-extrabold",
                       remainingSeconds <= 10
-                        ? "text-rose-400"
+                        ? "text-[var(--hard)]"
                         : remainingSeconds <= 20
-                          ? "text-amber-300"
-                          : "text-emerald-400"
+                          ? "text-[var(--med)]"
+                          : "text-[var(--easy)]"
                     )}
                   >
                     {remainingSeconds}s
@@ -379,7 +309,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 </div>
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Question {state.activeQuestion.index + 1} of {state.questionCount}
+                    Question {questionIndex + 1} of {state.quiz.questionCount}
                   </p>
                   <p className="text-xs text-[var(--subtle)] mt-0.5">
                     Press <kbd className="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[10px]">1–4</kbd> or click to lock
@@ -391,7 +321,7 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
                   Speed Value Now
                 </p>
-                <p className="text-base font-extrabold font-mono text-amber-300 flex items-center justify-end gap-1">
+                <p className="text-base font-extrabold font-mono text-[var(--med)] flex items-center justify-end gap-1">
                   <Zap className="w-4 h-4" />
                   +{livePotentialPts} pts
                 </p>
@@ -401,26 +331,26 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
             {/* Question Card */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 sm:p-8 space-y-6 shadow-xl">
               <h2 className="text-lg sm:text-xl font-bold text-[var(--ink)] leading-relaxed whitespace-pre-wrap">
-                {state.activeQuestion.question}
+                {question.text}
               </h2>
 
               {submitError && (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-300">
+                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-[var(--hard)]">
                   {submitError}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {state.activeQuestion.options.map((option, idx) => {
-                  const isSelected = state.myAnswer?.selectedIndex === idx;
-                  const isLocked = Boolean(state.myAnswer);
-                  const isSubmitting = submittingIndex === idx;
+                {question.options.map((option, idx) => {
+                  const isSelected = me.answer?.option === idx;
+                  const isLocked = Boolean(me.answer);
+                  const isSubmitting = sending === idx;
                   return (
                     <button
                       key={idx}
                       type="button"
-                      disabled={isLocked || submittingIndex !== null || remainingSeconds <= 0}
-                      onClick={() => void handleSelectOption(idx)}
+                      disabled={isLocked || sending !== null || remainingSeconds <= 0}
+                      onClick={() => void selectOption(idx)}
                       className={cn(
                         "group text-left rounded-xl border p-4 transition-all duration-150 flex items-start gap-3",
                         isSelected
@@ -451,19 +381,21 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 })}
               </div>
 
-              {state.myAnswer ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-300">
+              {me.answer ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--easy)]">
                   <span className="inline-flex items-center gap-2 font-semibold">
                     <Lock className="w-4 h-4" />
-                    Answer locked in {(state.myAnswer.responseTimeMs / 1000).toFixed(2)}s!
+                    Answer locked in {(me.answer.timeMs / 1000).toFixed(2)}s!
                   </span>
-                  <span className="text-emerald-200/80">
-                    Waiting for timer or admin to reveal Top 10...
+                  <span className="text-[var(--easy)]">
+                    Waiting for the Top 10...
                   </span>
                 </div>
               ) : (
                 <p className="text-[11px] text-[var(--muted)] text-center">
-                  Tap an option to submit immediately — no separate submit button needed.
+                  {remainingMs <= 0
+                    ? "Time is up. The result comes in a moment."
+                    : "Tap an option to lock it. It cannot be changed."}
                 </p>
               )}
             </div>
@@ -471,23 +403,23 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
         )}
 
         {/* 3. PER-QUESTION TOP 10 LEADERBOARD */}
-        {state.status === "QUESTION_LEADERBOARD" && (
+        {status === "LEADERBOARD" && (
           <div className="space-y-6 max-w-4xl mx-auto">
-            {state.revealedQuestion && (
+            {question && reveal && (
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                    Question {state.revealedQuestion.index + 1} Result
+                    Question {questionIndex + 1} Result
                   </span>
-                  {state.myAnswer ? (
-                    state.myAnswer.isCorrect ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-300">
+                  {me.answer ? (
+                    me.answer.right ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-bold text-[var(--easy)]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Correct · +{formatScore(state.myAnswer.pointsEarned)} pts (
-                        {(state.myAnswer.responseTimeMs / 1000).toFixed(2)}s)
+                        Correct · +{formatScore(me.answer.points)} pts (
+                        {(me.answer.timeMs / 1000).toFixed(2)}s)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 px-3 py-1 text-xs font-bold text-rose-300">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 border border-rose-500/30 px-3 py-1 text-xs font-bold text-[var(--hard)]">
                         <XCircle className="w-3.5 h-3.5" />
                         Incorrect · +0 pts
                       </span>
@@ -500,22 +432,22 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                 </div>
 
                 <p className="text-base font-semibold text-[var(--ink)]">
-                  {state.revealedQuestion.question}
+                  {question.text}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {state.revealedQuestion.options.map((opt, idx) => {
-                    const isCorrect = idx === state.revealedQuestion?.correctIndex;
-                    const isMine = state.myAnswer?.selectedIndex === idx;
+                  {question.options.map((opt, idx) => {
+                    const isCorrect = idx === reveal.correct;
+                    const isMine = me.answer?.option === idx;
                     return (
                       <div
                         key={idx}
                         className={cn(
                           "rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-2",
                           isCorrect
-                            ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 font-semibold"
+                            ? "border-emerald-500/50 bg-emerald-500/15 text-[var(--easy)] font-semibold"
                             : isMine
-                              ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                              ? "border-rose-500/40 bg-rose-500/10 text-[var(--hard)]"
                               : "border-[var(--border-muted)] bg-[var(--surface)] text-[var(--muted)]"
                         )}
                       >
@@ -523,48 +455,47 @@ export const LiveQuizArena: React.FC<LiveQuizArenaProps> = ({
                           <strong className="mr-1.5">{OPTION_LABELS[idx]}.</strong>
                           {opt}
                         </span>
-                        {isCorrect && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                        {isCorrect && <CheckCircle2 className="w-4 h-4 text-[var(--easy)] shrink-0" />}
                         {!isCorrect && isMine && (
-                          <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                          <XCircle className="w-4 h-4 text-[var(--hard)] shrink-0" />
                         )}
                       </div>
                     );
                   })}
                 </div>
 
-                {state.revealedQuestion.explanation && (
+                {reveal.explanation && (
                   <p className="text-xs text-[var(--muted)] bg-[var(--surface)] rounded-lg px-3.5 py-2.5 border border-[var(--border-muted)]">
                     <strong className="text-[var(--ink)]">Explanation:</strong>{" "}
-                    {state.revealedQuestion.explanation}
+                    {reveal.explanation}
                   </p>
                 )}
               </div>
             )}
 
             <QuestionTop10Leaderboard
-              entries={state.leaderboardTop10}
-              currentStudentId={studentId}
-              myRank={state.myRank}
-              myTotalScore={state.myTotalScore}
-              questionNumber={state.currentQuestionIndex + 1}
+              entries={state.leaderboard ?? []}
+              myPosition={me.position}
+              myRank={me.rank}
+              myPoints={me.points}
+              questionNumber={questionIndex + 1}
             />
 
             <p className="text-center text-xs text-[var(--muted)]">
-              Waiting for the admin to launch the next question or final leaderboard...
+              Waiting for the host to go on...
             </p>
           </div>
         )}
 
         {/* 4. FINAL LEADERBOARD (TOP 3 PODIUM + NEXT 3 IN RIGHT CORNER) */}
-        {state.status === "FINAL_LEADERBOARD" && (
+        {status === "FINISHED" && (
           <FinalQuizLeaderboard
-            top3={state.finalTop3}
-            next3={state.finalNext3}
-            currentStudentId={studentId}
-            myRank={state.myRank}
-            myTotalScore={state.myTotalScore}
-            myCorrectCount={state.myCorrectCount}
-            totalQuestions={state.questionCount}
+            places={state.leaderboard ?? []}
+            myPosition={me.position}
+            myRank={me.rank}
+            myPoints={me.points}
+            myRight={me.right}
+            totalQuestions={state.quiz.questionCount}
           />
         )}
       </main>

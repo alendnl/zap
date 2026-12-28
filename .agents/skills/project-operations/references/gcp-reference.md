@@ -56,6 +56,12 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 - **Runtime identities**: `zap-judge-runtime@...` and `zap-judge-play-runtime@...`
 - **Emergency**: `docs/infrastructure/turn-judge-off.md`
 
+### 2.4 `zap-quiz` (Live Quiz)
+- **Role**: runs the live quizzes over WebSockets. Public, because it checks the logins itself. How it works: `docs/architecture/live-quiz.md`
+- **Sizing**: 1 CPU, 512 MiB, 1,000 connections for each machine, 0 to 2 machines (Redis connections), timeout 3600 s, set by `infra/scripts/create-quiz.sh`
+- **Runtime identity**: `zap-quiz-runtime@...`, with the secrets `zap-mongodb-uri` and `zap-redis-url`
+- **Logs**: one line for each host action, save and error, with the id of the quiz
+
 ---
 
 ## 3. Google Cloud Tasks Queue Topology

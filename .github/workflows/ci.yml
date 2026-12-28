@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Component to test and deploy (auto, all, backend, frontend, judge)'
+        description: 'Component to test and deploy (auto, all, backend, frontend, judge, quiz)'
         required: true
         default: 'auto'
         type: choice
@@ -36,6 +36,7 @@ on:
           - backend
           - frontend
           - judge
+          - quiz
       scaling_profile:
         description: 'Scaling profile to deploy (default = read from ci.yml, normal = scale-to-zero, contest = pre-warmed)'
         required: false
@@ -62,6 +63,7 @@ jobs:
       backend: ${{ steps.set-outputs.outputs.backend }}
       frontend: ${{ steps.set-outputs.outputs.frontend }}
       judge: ${{ steps.set-outputs.outputs.judge }}
+      quiz: ${{ steps.set-outputs.outputs.quiz }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -83,6 +85,9 @@ jobs:
               - '.env*'
             judge:
               - 'ZAP-JUDGE/**'
+              - '.github/workflows/**'
+            quiz:
+              - 'ZAP-QUIZ/**'
               - '.github/workflows/**'
 
       # The comparison of both judges is slow, so it runs only for the code that it loads. On main
@@ -126,32 +131,43 @@ jobs:
           FILTER_BE="${{ steps.filter.outputs.backend }}"
           FILTER_FE="${{ steps.filter.outputs.frontend }}"
           JD="${{ steps.filter.outputs.judge }}"
+          QZ="${{ steps.filter.outputs.quiz }}"
 
           if [ "$TARGET" = "all" ]; then
             BE="true"
             FE="true"
             JD="true"
+            QZ="true"
           elif [ "$TARGET" = "backend" ]; then
             BE="true"
             FE="false"
             JD="false"
+            QZ="false"
           elif [ "$TARGET" = "frontend" ]; then
             BE="false"
             FE="true"
             JD="false"
+            QZ="false"
           elif [ "$TARGET" = "judge" ]; then
             BE="false"
             FE="false"
             JD="true"
+            QZ="false"
+          elif [ "$TARGET" = "quiz" ]; then
+            BE="false"
+            FE="false"
+            JD="false"
+            QZ="true"
           else
             # 'auto' mode
-            if [ "$FILTER_BE" = "true" ] || [ "$FILTER_FE" = "true" ] || [ "$JD" = "true" ]; then
+            if [ "$FILTER_BE" = "true" ] || [ "$FILTER_FE" = "true" ] || [ "$JD" = "true" ] || [ "$QZ" = "true" ]; then
               BE="$FILTER_BE"
               FE="$FILTER_FE"
             elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
               BE="true"
               FE="true"
               JD="true"
+              QZ="true"
             else
               BE="$FILTER_BE"
               FE="$FILTER_FE"
@@ -160,7 +176,7 @@ jobs:
 
           # Also when somebody starts the run by hand and asks for the backend or the judge.
           COMPARE="${{ steps.engine.outputs.comparison }}"
-          if [ "$TARGET" = "frontend" ]; then
+          if [ "$TARGET" = "frontend" ] || [ "$TARGET" = "quiz" ]; then
             COMPARE="false"
           elif [ "$TARGET" != "auto" ] || [ "$JD" = "true" ]; then
             COMPARE="true"
@@ -170,7 +186,8 @@ jobs:
           echo "backend=$BE" >> "$GITHUB_OUTPUT"
           echo "frontend=$FE" >> "$GITHUB_OUTPUT"
           echo "judge=$JD" >> "$GITHUB_OUTPUT"
-          echo "Change Detection -> Backend: $BE | Frontend: $FE | Judge: $JD (Mode: $TARGET, Event: ${{ github.event_name }})"
+          echo "quiz=$QZ" >> "$GITHUB_OUTPUT"
+          echo "Change Detection -> Backend: $BE | Frontend: $FE | Judge: $JD | Quiz: $QZ (Mode: $TARGET, Event: ${{ github.event_name }})"
 
   backend-tests:
     name: Backend Tests
@@ -228,8 +245,47 @@ jobs:
         run: npm run build --workspace=ZAP-FE
         env:
           NEXT_PUBLIC_API_URL: https://zap-api-394729648143.asia-south1.run.app
+          NEXT_PUBLIC_QUIZ_URL: https://zap-quiz-394729648143.asia-south1.run.app
       - name: Run frontend tests
         run: npm test --workspace=ZAP-FE
+
+  quiz-tests:
+    name: Live Quiz Tests
+    runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.quiz == 'true'
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-retries 20
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: ZAP-QUIZ
+    env:
+      QUIZ_TEST_REDIS_URL: redis://127.0.0.1:6379
+      QUIZ_TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ZAP-QUIZ/go.mod
+          cache-dependency-path: ZAP-QUIZ/go.sum
+      - name: Check format
+        run: files="$(gofmt -l .)"; echo "$files"; test -z "$files"
+      - name: Vet
+        run: go vet ./...
+      - name: Test with the race detector
+        run: go test -race ./...
 
   judge-go-tests:
     name: Judge Go Tests
@@ -375,12 +431,12 @@ jobs:
   deploy:
     name: Deploy Backend
     runs-on: ubuntu-latest
-    needs: [detect-changes, backend-tests, frontend-tests, judge-go-tests, judge-sandbox-tests, judge-comparison]
+    needs: [detect-changes, backend-tests, frontend-tests, quiz-tests, judge-go-tests, judge-sandbox-tests, judge-comparison]
     if: |
       always() &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.judge == 'true') &&
+      (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.judge == 'true' || needs.detect-changes.outputs.quiz == 'true') &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     environment: production
@@ -623,3 +679,12 @@ jobs:
           gcloud run services describe "$EXECUTOR_SERVICE" --project="$PROJECT_ID" --region="$REGION" --format=json > /tmp/executor-service.json &
           wait
           python -c 'import json,sys; d=json.load(open("/tmp/executor-service.json")); conditions=d.get("status",{}).get("conditions",[]); ready=next((c.get("status") for c in conditions if c.get("type")=="Ready"),None); print("Executor Ready condition:", ready); print("Conditions:", conditions); sys.exit(0 if ready=="True" else 1)'
+
+      # Last, and also after a failed step before: nothing else needs the live quiz.
+      - name: Deploy the live quiz
+        if: ${{ !cancelled() }}
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          ./infra/scripts/deploy-quiz.sh
+        env:
+          QUIZ_TESTED: ${{ needs.quiz-tests.result == 'success' }}

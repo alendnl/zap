@@ -44,9 +44,10 @@ flowchart TD
         API["zap-api (Cloud Run)<br/>Public REST Gateway"]
         EXEC["zap-executor (Cloud Run)<br/>Private Sandboxed Runner"]
         JUDGE["zap-judge, zap-judge-play (Cloud Run)<br/>New judge, used when its switch is on"]
+        QUIZ["zap-quiz (Cloud Run)<br/>Live quiz, with its own Redis"]
         QJ["zap-judge (Cloud Tasks)"]
         QP["zap-submissions (Cloud Tasks)"]
-        SM["Secret Manager (zap-mongodb-uri)"]
+        SM["Secret Manager (zap-mongodb-uri, zap-redis-url)"]
         LOGS["Cloud Logging"]
         AR["Artifact Registry (zap-images)"]
     end
@@ -62,7 +63,7 @@ flowchart TD
     API --> QP
     QP --> EXEC
     API --> QJ --> JUDGE
-    SM --> API & EXEC
+    SM --> API & EXEC & QUIZ
     AR --> API & EXEC
 ```
 

@@ -85,9 +85,6 @@ class Settings(BaseSettings):
     # Reading always supports both forms; turn on only after verifying the release.
     CONTEST_PAPERS_ENABLED: bool = False
 
-    # Isolated Live Quiz feature flag (toggleable on/off without affecting other modules)
-    ENABLE_LIVE_QUIZ: bool = True
-
     model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
     def get_environment_config(self, env: str) -> EnvironmentConfig:

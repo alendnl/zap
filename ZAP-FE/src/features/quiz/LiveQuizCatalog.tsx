@@ -1,50 +1,34 @@
 "use client";
 
 import React from "react";
-import { ArrowRight, Clock, Radio, RefreshCw, Trophy, Users } from "lucide-react";
+import { ArrowRight, Radio, RefreshCw, Trophy, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { LiveQuizStatus, LiveQuizSummary } from "@/types/quiz";
+import type { QuizSummary } from "@/types/quiz";
 
 interface LiveQuizCatalogProps {
-  quizzes: LiveQuizSummary[];
+  quizzes: QuizSummary[];
   loading: boolean;
   error: string | null;
-  joiningQuizId: string | null;
+  openingQuizId: string | null;
   onRefresh: () => void;
-  onJoinQuiz: (quiz: LiveQuizSummary) => void;
+  onOpenQuiz: (id: string) => void;
 }
 
-const STATUS_BADGE: Record<LiveQuizStatus, { label: string; cls: string }> = {
-  DRAFT: { label: "Draft", cls: "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)]" },
-  WAITING: {
-    label: "Waiting Room Open",
-    cls: "bg-amber-500/15 text-amber-300 border-amber-400/30",
-  },
-  QUESTION_ACTIVE: {
-    label: "Live Now",
-    cls: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
-  },
-  QUESTION_LEADERBOARD: {
-    label: "In Progress",
-    cls: "bg-sky-500/15 text-sky-300 border-sky-400/30",
-  },
-  FINAL_LEADERBOARD: {
-    label: "Completed",
-    cls: "bg-purple-500/15 text-purple-300 border-purple-400/30",
-  },
-  ARCHIVED: {
-    label: "Archived",
-    cls: "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)]",
-  },
+const BADGES = {
+  LOBBY: { label: "Waiting Room Open", cls: "bg-amber-500/15 text-[var(--med)] border-amber-400/30" },
+  QUESTION: { label: "Live Now", cls: "bg-emerald-500/15 text-[var(--easy)] border-emerald-400/30" },
+  LEADERBOARD: { label: "In Progress", cls: "bg-sky-500/15 text-[var(--info)] border-sky-400/30" },
+  FINISHED: { label: "Completed", cls: "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)]" },
+  "": { label: "Interrupted", cls: "bg-[var(--surface)] text-[var(--muted)] border-[var(--border)]" },
 };
 
 export const LiveQuizCatalog: React.FC<LiveQuizCatalogProps> = ({
   quizzes,
   loading,
   error,
-  joiningQuizId,
+  openingQuizId,
   onRefresh,
-  onJoinQuiz,
+  onOpenQuiz,
 }) => {
   return (
     <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -73,7 +57,7 @@ export const LiveQuizCatalog: React.FC<LiveQuizCatalogProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-[var(--hard)]">
           {error}
         </div>
       )}
@@ -92,15 +76,14 @@ export const LiveQuizCatalog: React.FC<LiveQuizCatalogProps> = ({
           <Trophy className="w-10 h-10 text-[var(--muted)] mx-auto mb-3 opacity-60" />
           <h2 className="text-base font-semibold text-[var(--ink)]">No Live Quizzes Open Yet</h2>
           <p className="text-sm text-[var(--muted)] mt-1 max-w-md mx-auto">
-            When an instructor opens a quiz lobby, it will appear here automatically after you
-            refresh.
+            When a host opens a quiz, it appears here. Press Refresh to look again.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {quizzes.map((q) => {
-            const badge = STATUS_BADGE[q.status] ?? STATUS_BADGE.WAITING;
-            const isJoining = joiningQuizId === q.id;
+            const badge = q.status === "COMPLETED" ? BADGES.FINISHED : BADGES[q.liveStatus];
+            const isOpening = openingQuizId === q.id;
             return (
               <div
                 key={q.id}
@@ -114,7 +97,7 @@ export const LiveQuizCatalog: React.FC<LiveQuizCatalogProps> = ({
                         badge.cls
                       )}
                     >
-                      {q.status === "QUESTION_ACTIVE" && (
+                      {q.liveStatus === "QUESTION" && (
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                       )}
                       {badge.label}
@@ -134,26 +117,20 @@ export const LiveQuizCatalog: React.FC<LiveQuizCatalogProps> = ({
                   <div className="flex items-center gap-4 text-xs text-[var(--muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      {q.participantCount} joined
+                      {q.players} joined
                     </span>
-                    {q.currentQuestionIndex >= 0 && (
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        Q{q.currentQuestionIndex + 1}/{q.questionCount}
-                      </span>
-                    )}
                   </div>
 
                   <button
                     type="button"
-                    disabled={isJoining}
-                    onClick={() => onJoinQuiz(q)}
+                    disabled={openingQuizId !== null}
+                    onClick={() => onOpenQuiz(q.id)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[var(--accent-ink)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                   >
                     <span>
-                      {isJoining
-                        ? "Joining..."
-                        : q.status === "FINAL_LEADERBOARD"
+                      {isOpening
+                        ? "Opening..."
+                        : q.status === "COMPLETED"
                           ? "View Leaderboard"
                           : "Enter Quiz"}
                     </span>

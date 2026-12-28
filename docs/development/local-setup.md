@@ -6,7 +6,7 @@
 |---|---|
 | Website | Node.js 22 |
 | API | Python 3.11 or newer |
-| Judge | Go (the version in `ZAP-JUDGE/go.mod`), and Docker for the sandbox |
+| Judge, live quiz | Go (the version in `ZAP-JUDGE/go.mod`), and Docker for the sandbox, Redis and MongoDB |
 | Tests of the old executor | `gcc`, `g++`, Java 21 and Node.js |
 
 From the repository root:
@@ -41,6 +41,8 @@ Without the variable it uses the address in `ZAP-FE/.env.local`. Look there firs
 
 **Judge**: [`ZAP-JUDGE/README.md`](../../ZAP-JUDGE/README.md#local-development-without-google-cloud) shows how to start it and hand it a job. This needs a real MongoDB.
 
+**Live quiz**: [`ZAP-QUIZ/README.md`](../../ZAP-QUIZ/README.md#start-it-locally). It needs a Redis and a real MongoDB, both in Docker. Without it, only the quiz tab shows an error.
+
 ## Tests
 
 Everything you changed, at once:
@@ -57,6 +59,7 @@ bash .agents/skills/build/scripts/verify_build.sh
 | One file | the same, with the path, such as `ZAP-BE/tests/test_contests.py` |
 | Website | `npm test --workspace=ZAP-FE` and `npm run build --workspace=ZAP-FE` |
 | Judge | `cd ZAP-JUDGE && go vet ./... && go test ./...` |
+| Live quiz | `cd ZAP-QUIZ && go vet ./... && go test ./...`. With a real Redis and MongoDB: [its README](../../ZAP-QUIZ/README.md#tests) |
 | Sandbox | In Docker, see [the judge's README](../../ZAP-JUDGE/README.md#tests) |
 
 - **API tests never reach a real database.** `ZAP-BE/tests/conftest.py` ignores `.env` and forces the address that means "in memory". The one in front of `pytest` is a second protection, and the guard hook of the AI tools asks for it.

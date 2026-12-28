@@ -121,8 +121,16 @@ A quiz that an **Admin** leads question by question while everyone answers at th
 _Avoid_: MCQ test, contest
 
 **Participant**:
-A **Student** who has joined a **Live quiz**.
+A **Student** who has joined a **Live quiz**. The code says player.
 _Avoid_: Candidate
+
+**Host**:
+The **Admin** who leads a **Live quiz**.
+_Avoid_: Moderator, quiz master
+
+**Lobby**:
+The time of a **Live quiz** before its first question, when **Participants** join and wait. The website says "waiting room".
+_Avoid_: Draft
 
 **Attendance session**:
 One class for which an **Admin** shows a **Rolling QR**.

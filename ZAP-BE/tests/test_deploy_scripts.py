@@ -52,9 +52,9 @@ def run(tmp_path):
     return run
 
 
-def image():
-    version = subprocess.run([SCRIPTS / "judge-version.sh"], capture_output=True, text=True, check=True).stdout.strip()
-    return f"asia-south1-docker.pkg.dev/zap-platform-prod/zap-images/zap-judge:{version}"
+def image(part="judge"):
+    version = subprocess.run([SCRIPTS / f"{part}-version.sh"], capture_output=True, text=True, check=True).stdout.strip()
+    return f"asia-south1-docker.pkg.dev/zap-platform-prod/zap-images/zap-{part}:{version}"
 
 
 def both(image):
@@ -82,6 +82,28 @@ def test_judge_stops_the_pipeline(run):
     assert done.returncode == 1 and "update" not in done.calls
     done = run("deploy-judge.sh", both("old"), JUDGE_TESTED="true", BROKEN="zap-judge")
     assert done.returncode == 1 and "zap-judge-play --project" not in done.calls.split("run services update")[1]
+
+
+def test_quiz_not_created_yet(run):
+    done = run("deploy-quiz.sh", {"zap-api": service()}, QUIZ_TESTED="true")
+    assert done.returncode == 0 and f"create-quiz.sh {image('quiz')}" in done.stdout
+    assert "--push" in done.calls and "update" not in done.calls
+    done = run("deploy-quiz.sh", {"zap-api": service()}, QUIZ_TESTED="false")
+    assert done.returncode == 0 and "--push" not in done.calls
+
+
+def test_quiz_deploys_a_new_version_only(run):
+    done = run("deploy-quiz.sh", {"zap-quiz": service()}, QUIZ_TESTED="true")
+    assert done.returncode == 0, done
+    assert done.calls.count("run services update zap-quiz") == 1 and f"--image={image('quiz')}" in done.calls
+    done = run("deploy-quiz.sh", {"zap-quiz": service(image("quiz"))})
+    assert done.returncode == 0 and "update" not in done.calls and "docker" not in done.calls
+
+
+def test_quiz_says_when_it_was_not_deployed(run):
+    done = run("deploy-quiz.sh", {"zap-quiz": service()}, QUIZ_TESTED="false")
+    assert done.returncode == 1 and "update" not in done.calls
+    assert run("deploy-quiz.sh", {"zap-quiz": service()}, QUIZ_TESTED="true", BROKEN="zap-quiz").returncode == 1
 
 
 @pytest.mark.parametrize("last, live, file, expected, warns", [

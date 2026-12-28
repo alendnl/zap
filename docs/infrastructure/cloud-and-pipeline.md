@@ -1,6 +1,6 @@
 # Cloud and pipeline
 
-Everything runs on managed services: the website on Vercel, the rest on Google Cloud in Mumbai (`asia-south1`), the database on MongoDB Atlas. GitHub Actions tests and deploys.
+Everything runs on managed services: the website on Vercel, the rest on Google Cloud in Mumbai (`asia-south1`), the database on MongoDB Atlas, and a Redis for running live quizzes. GitHub Actions tests and deploys.
 
 To look at or change the live platform, use the `project-operations` skill (`zap-ops`). In an emergency with the judge: [Turn the new judge off](turn-judge-off.md).
 
@@ -16,15 +16,19 @@ flowchart LR
     API --> Q["Cloud Tasks: zap-judge"] --> J
     API --> P
     API -.-> Q2["Cloud Tasks: zap-submissions"] -.-> E
+    GH -->|deploys| Z["zap-quiz, public"]
     V["Vercel"] -->|website| API
+    V -->|website| Z --> R[("Redis")]
 ```
 
 | | Value |
 |---|---|
 | Project | `zap-platform-prod`, number `394729648143` |
 | API | `https://zap-api-394729648143.asia-south1.run.app` |
+| Live quiz | `https://zap-quiz-394729648143.asia-south1.run.app` |
 | Website | `codezap.in`, `run.codezap.in`, `codezap-arena.vercel.app` |
 | Database password | Secret Manager, `zap-mongodb-uri`, given to the services as `MONGODB_URI` |
+| Redis address, with its password | Secret Manager, `zap-redis-url`, given to `zap-quiz` as `REDIS_URL` |
 | Bucket for big tests | `zap-platform-prod-question-tests`. The existing big tests were copied there on 28 December 2026, but no question points to them yet |
 
 ### Service accounts
@@ -37,6 +41,7 @@ flowchart LR
 | `zap-judge-runtime` | `zap-judge`. May read the database secret and the bucket |
 | `zap-judge-play-runtime` | `zap-judge-play`. No permissions at all: it needs none |
 | `zap-executor-runtime` | `zap-executor` |
+| `zap-quiz-runtime` | `zap-quiz`. May read the secrets of MongoDB and Redis, nothing else |
 
 `infra/scripts/create-judge.sh` created everything for the judge, once. It can run again: what exists is updated.
 
@@ -54,6 +59,7 @@ A profile is a file in `infra/profiles/`. The numbers in the files count; this t
 | `zap-executor` | 2 CPU, 2 GiB, 0 to 5 machines | 4 CPU, 4 GiB, 3 to 25 machines |
 | Queue `zap-submissions` | 5 a second, 10 at once | 10 a second, 40 at once |
 
+- `zap-quiz` is the same in both: 1 CPU, 512 MiB, 0 to 2 machines, 1,000 open connections each, set by `create-quiz.sh`. Two, because a copy uses about 11 connections to Redis and a free plan allows 30.
 - Queue `zap-judge`: 10 attempts, for at least 7200 s, with waits of 5 to 60 s. Queue `zap-submissions`: 3 attempts.
 - The project allows 100 machines in Mumbai. The contest profile adds up to 110 on paper. Google allows only 14 of the 25 for `zap-executor`, and the script then uses 14, so the sum is 99.
 
@@ -77,8 +83,9 @@ Changes only in `docs/`, `.agents/`, `.claude/`, `.issues/`, `*.md`, `.gitignore
 |---|---|---|
 | `ZAP-BE`, `pytest.ini` | `backend-tests`, and `judge-comparison` for engine code (§3.4) | API and executor |
 | `ZAP-JUDGE` | `judge-go-tests`, `judge-sandbox-tests`, `judge-comparison` | The judge |
+| `ZAP-QUIZ` | `quiz-tests` | The live quiz |
 | `ZAP-FE`, `package*.json` | `frontend-tests` | Nothing here: Vercel deploys the website |
-| `.github/workflows`, `.env*` | All | API and executor, and the judge if it changed |
+| `.github/workflows`, `.env*` | All | API and executor, and the judge and the live quiz if they changed |
 
 **Starting it by hand** (`workflow_dispatch`), with a `target`:
 
@@ -87,6 +94,7 @@ Changes only in `docs/`, `.agents/`, `.claude/`, `.issues/`, `*.md`, `.gitignore
 - `backend`: Runs backend tests and deployment only.
 - `frontend`: Runs frontend tests only.
 - `judge`: Runs the tests of the judge and deploys only the judge.
+- `quiz`: The same for the live quiz.
 
 ### 3.2 The website
 
@@ -121,3 +129,19 @@ A new test binary must be added to a shard of `judge-sandbox-tests`; a new test 
 - **"The judge of this commit is not live, and its tests did not run this time"**: an earlier run with a change of the judge failed. Start the workflow by hand on `main` with the target `all`.
 
 **Switches** are in `ci.yml`, in the `env` of `deploy`: `JUDGE_V2_ENABLED`, `JUDGE_V2_QA_ENABLED` and `TEST_STORAGE_ENABLED`, with the settings that belong to them. Every deploy of the API sets them. `infra/scripts/api-switches.sh` makes one exception: if somebody changed a switch by hand after the last deploy, the live value stays, with a warning, until it and `ci.yml` are the same. For this, the variable `PIPELINE_SWITCHES` on `zap-api` remembers what the pipeline set. In an emergency: [Turn the new judge off](turn-judge-off.md).
+
+### 3.5 The Live Quiz in the Pipeline
+
+`quiz-tests` runs `gofmt`, `go vet` and all Go tests with the race detector, a real Redis and a real MongoDB.
+
+`infra/scripts/deploy-quiz.sh` is the last step of `deploy`, because nothing else needs the live quiz. It works like `deploy-judge.sh`: the tag of the image is a hash of `ZAP-QUIZ`, only the image changes, and if the service does not exist yet, it builds the image and shows the command that creates it. A deploy during a quiz is safe: the pages connect again within seconds.
+
+**Creating it, once**: save the address of the Redis as the secret `zap-redis-url`. This command waits for the address without showing it, so it is not in the history of the terminal:
+
+```bash
+read -rs R && printf %s "$R" | gcloud secrets create zap-redis-url --project=zap-platform-prod --data-file=- ; unset R
+```
+
+Then `infra/scripts/create-quiz.sh <image>`, and `NEXT_PUBLIC_QUIZ_URL` in Vercel. The indexes come from `zap-quiz-tool indexes`.
+
+For a new address, use `gcloud secrets versions add` in the same way, and run `create-quiz.sh` again: a running machine keeps the old one.

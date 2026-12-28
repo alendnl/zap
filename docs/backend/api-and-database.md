@@ -15,7 +15,6 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `contests` | `/api/v1/contests`, with `/start`, `/sync`, `/submit`, `/results/{session}`, `/analytics`, `/submissions` | Split into `service.py` (CRUD), `papers.py` (question selection + `contest_papers`), `sessions.py` (start, batched sync), `finish.py` (marks, lock, late results), `candidates.py`, `statistics.py` and `submits.py` |
 | `mcq` | `/api/v1/mcq/questions`, `/counts` | MCQ bank (no auto-seeding or seed endpoint) |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |
-| `live_quiz` | `/api/v1/live-quiz/...` for students, `/api/v1/admin/live-quiz/...` | Off with `ENABLE_LIVE_QUIZ=false` |
 | `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | The website hides attendance (`NEXT_PUBLIC_ENABLE_ATTENDANCE`). These calls still work, but the face check is off: `ENABLE_FACE_AUTH=true` turns it on, together with `NEXT_PUBLIC_ENABLE_FACE_AUTH=true` on the website |
 | `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | Split into `service.py` (facade + `is_admin`), `overview.py` (60 s single-flight overview & question difficulty map), `users.py` (one aggregation), and `user_detail.py` (one `$in` lookup, 15 slim subs) |
 
@@ -77,10 +76,11 @@ Allowed: `timeMs` 100 to 30000, `memoryMb` 16 to 1536, `outputKb` 1 to 16384. A 
 
 The rules are in [Finishing a contest while code is still running](../architecture/compiler-request-lifecycle.md#finishing-a-contest-while-code-is-still-running).
 
-### Attendance and live quiz
+### Attendance
 
 - Attendance needs one step: scan the rolling QR. With the face check on there are two: the QR gives a short-lived challenge, then the face check follows. While it is off, `face/enroll` answers 403. Each student can be marked once in a session, and the order of arrival is kept.
-- A live quiz goes `DRAFT`, `WAITING`, then `QUESTION_ACTIVE` and `QUESTION_LEADERBOARD` for each question, then `FINAL_LEADERBOARD`. The students' pages ask for the state every few seconds; there are no web sockets.
+
+The live quiz is not in the API. It has [its own service](../architecture/live-quiz.md), which reads `sessions` and `users` and asks `GET /api/v1/auth/me` who is an admin.
 
 ## Collections
 
@@ -98,7 +98,8 @@ The rules are in [Finishing a contest while code is still running](../architectu
 | `contest_submissions` | A student's **attempt** at a contest, despite the name. New attempts use deterministic `_id` (`csub-<hash16>`) to block double-starts. With `CONTEST_PAPERS_ENABLED=true`, attempts store `paper: { mcqQuestions, codingQuestions }` (references into `contest_papers`); older attempts hold embedded copies. Reading (`papers.read_session_questions`) always supports both forms |
 | `contest_papers` | Contest questions stored once per version per contest (`_id`: `<contestId>:<sha256[:24]>`, indexed on `contestId`). Written only if missing and never overwritten; deleted when the contest is deleted |
 | `attendance_sessions`, `attendance_records`, `attendance_attempt_logs`, `attendance_challenges` | A class, a mark, a try, an open first step |
-| `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | A quiz, a participant, an answer |
+| `quizzes`, `quiz_results` | A live quiz, and one player's result. Written only by [`zap-quiz`](../architecture/live-quiz.md) |
+| `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | The live quiz of the first version. Nothing uses them any more |
 | `load_test_configs`, `load_test_runs` | Load tests, only in the lower database |
 
 The fields are in the `models.py` of each folder. New fields are optional and have a default.
