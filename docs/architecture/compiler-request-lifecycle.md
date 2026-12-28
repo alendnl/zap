@@ -216,6 +216,7 @@ sequenceDiagram
 | Tries | 3 calls | 3 real tries, see `ZAP-JUDGE/README.md`. The queue calls at least 10 times and for at least 2 hours |
 | Sign of life | `startedAt`, set once, 120 s | `startedAt`, renewed every 5 s, 60 s |
 
+- **Where the switches are set**: in `.github/workflows/ci.yml`. In an emergency see [Turn the new judge off](../infrastructure/turn-judge-off.md).
 - **A missing setting** (`JUDGE_URL`, `JUDGE_QUEUE_NAME` or `TASKS_SERVICE_ACCOUNT`) with the switch on: HTTP 500 with its name, before anything is saved. It never falls back to the old executor.
 - **Jobs have no name of their own.** Google makes one up. Names would block a second job for the same submission, but slow down creating jobs, and a second job does no harm: only one machine can claim a submission.
 - **Contest Run and Submit** use the same request, so the same rule. The admin load test uses the lower database, so `JUDGE_V2_QA_ENABLED`.

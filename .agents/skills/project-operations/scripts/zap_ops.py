@@ -83,12 +83,10 @@ DB_NAMES = {
     "staging": "zap_platform_lower",
 }
 
-QUEUE_NAMES = {
-    "prod": "zap-submissions",
-    "production": "zap-submissions",
-    "lower": "zap-submissions",
-    "qa": "zap-submissions",
-}
+# Both queues serve production and lower. zap-judge belongs to the new judge.
+QUEUES = ["zap-submissions", "zap-judge"]
+SERVICES = ["api", "executor", "judge", "judge-play"]
+SERVICE_CHOICES = SERVICES + [f"zap-{name}" for name in SERVICES]
 
 # Terminal colors and formatting
 class Colors:
@@ -922,7 +920,7 @@ def cmd_gcp_queue_state(args: argparse.Namespace):
     region = args.region or DEFAULT_GCP_REGION
     queue_name = args.queue
 
-    if "prod" in queue_name and not args.confirm_prod:
+    if queue_name in QUEUES and not args.confirm_prod:
         print(c_err("Safety Lock: Refusing to modify production queue without --confirm-prod!"))
         sys.exit(1)
 
@@ -957,7 +955,8 @@ def cmd_gcp_logs(args: argparse.Namespace):
     if args.severity:
         filter_parts.append(f'severity>={args.severity.upper()}')
     if args.search:
-        filter_parts.append(f'textPayload:"{args.search}"')
+        # Without a field name it searches all of them: the judge writes JSON, the others text.
+        filter_parts.append(f'"{args.search}"')
 
     filter_str = " AND ".join(filter_parts)
     print(c_bold(f"\nQuerying logs for '{service_target}' in '{project}'..."))
@@ -968,7 +967,7 @@ def cmd_gcp_logs(args: argparse.Namespace):
         filter_str,
         f"--project={project}",
         f"--limit={args.limit}",
-        "--format=table(timestamp,severity,textPayload)"
+        f"--format=table(timestamp,severity,{'jsonPayload' if 'judge' in service_target else 'textPayload'})"
     ]
     subprocess.run(cmd)
 
@@ -1050,7 +1049,11 @@ def cmd_gcp_deploy_status(args: argparse.Namespace):
     print(c_bold("=======================================================\n"))
     print(f"Local Git HEAD SHA: {c_bold(git_head)} ({git_short})\n")
 
-    for svc in ["zap-api", "zap-executor"]:
+    # The image of the judge has its own version, which changes only with ZAP-JUDGE.
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../infra/scripts/judge-version.sh")
+    judge_version = subprocess.run([script], capture_output=True, text=True).stdout.strip()
+
+    for svc in [f"zap-{name}" for name in SERVICES]:
         cmd = [
             gcloud_bin, "run", "services", "describe", svc,
             f"--project={project}",
@@ -1065,7 +1068,8 @@ def cmd_gcp_deploy_status(args: argparse.Namespace):
             img_tag = image_uri.split(":")[-1] if ":" in image_uri else ""
             rev_name = data.get("status", {}).get("latestReadyRevisionName", "")
 
-            synced = (img_tag == git_head) or (git_head.startswith(img_tag) and len(img_tag) >= 7)
+            wanted = judge_version if "judge" in svc else git_head
+            synced = (img_tag == wanted) or (wanted.startswith(img_tag) and len(img_tag) >= 7)
             status_str = c_ok("SYNCED (LATEST)") if synced else c_warn("DESYNCED (PENDING DEPLOY)")
             print(f"Service: {c_bold(svc)}")
             print(f"  Deployed Revision: {rev_name}")
@@ -1361,7 +1365,7 @@ def main():
     g_tasks.set_defaults(func=cmd_gcp_tasks)
 
     g_qstate = gcp_sub.add_parser("queue-state", help="Pause or resume a Cloud Tasks queue")
-    g_qstate.add_argument("queue", help="Queue name (e.g. zap-submissions)")
+    g_qstate.add_argument("queue", help=f"Queue name: {' or '.join(QUEUES)}")
     g_qstate.add_argument("action", choices=["pause", "resume"], help="Action to perform")
     g_qstate.add_argument("--confirm-prod", action="store_true", help="Explicit confirmation for production queue")
     g_qstate.add_argument("--project", default=DEFAULT_GCP_PROJECT, help="GCP Project ID")
@@ -1369,7 +1373,7 @@ def main():
     g_qstate.set_defaults(func=cmd_gcp_queue_state)
 
     g_logs = gcp_sub.add_parser("logs", help="Fetch recent Cloud Run logs")
-    g_logs.add_argument("--service", choices=["api", "executor", "zap-api", "zap-executor"], default="api", help="Service name")
+    g_logs.add_argument("--service", choices=SERVICE_CHOICES, default="api", help="Service name")
     g_logs.add_argument("--severity", choices=["INFO", "WARNING", "ERROR", "CRITICAL"], default=None, help="Minimum severity")
     g_logs.add_argument("--limit", type=int, default=20, help="Number of entries")
     g_logs.add_argument("--search", default=None, help="Text substring search in payload")
@@ -1381,7 +1385,7 @@ def main():
     g_sec.set_defaults(func=cmd_gcp_secrets)
 
     g_scale = gcp_sub.add_parser("scale", help="Update Cloud Run service scaling parameters")
-    g_scale.add_argument("--service", choices=["api", "executor", "zap-api", "zap-executor"], required=True, help="Target service")
+    g_scale.add_argument("--service", choices=SERVICE_CHOICES, required=True, help="Target service")
     g_scale.add_argument("--min-instances", type=int, default=None, help="Min instances (e.g. 1)")
     g_scale.add_argument("--max-instances", type=int, default=None, help="Max instances (e.g. 10)")
     g_scale.add_argument("--cpu", default=None, help="CPU allocation (e.g. 1, 2)")
@@ -1419,7 +1423,7 @@ def main():
     gh_trig = gh_sub.add_parser("trigger", help="Trigger workflow dispatch")
     gh_trig.add_argument("--workflow", default="ci.yml", help="Workflow file (default: ci.yml)")
     gh_trig.add_argument("--ref", default="main", help="Git branch or ref (default: main)")
-    gh_trig.add_argument("--target", choices=["auto", "all", "backend", "frontend"], default="auto", help="Component target")
+    gh_trig.add_argument("--target", choices=["auto", "all", "backend", "frontend", "judge"], default="auto", help="Component target")
     gh_trig.add_argument("--repo", default=DEFAULT_REPO, help="Repository")
     gh_trig.set_defaults(func=cmd_github_trigger)
 

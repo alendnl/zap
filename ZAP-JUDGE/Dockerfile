@@ -1,6 +1,6 @@
 # Targets: "judge" (default, production), "suite" (tests only, never deployed as the judge)
 # "compare" (both judges next to each other) and "faults" (several judges and a database
-# that are broken on purpose). The last two are only for local use.
+# that are broken on purpose). The last three are only for tests, here and in the pipeline.
 
 FROM golang:1.27.5-bookworm AS build
 WORKDIR /src

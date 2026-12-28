@@ -82,7 +82,15 @@ ZAP uses a dual-profile configuration system (`infra/profiles/normal.env` and `i
 - **Production Queue**: `zap-submissions` (configured dynamically via scaling profile, max 3 attempts, min backoff 3s, max backoff 60s)
 - **QA Queue**: `zap-submissions-lower` (Max 4.0 dispatches/sec, max 10 concurrent dispatches, min backoff 3s, max backoff 60s)
 
-- **New judge**: queue `zap-judge` (50 at a time, 10 attempts, 7200 s, waits of 5 to 60 s, 4 doublings), with the private services `zap-judge` and `zap-judge-play`. Not created yet: `infra/scripts/create-judge.sh <image>` does that, with the accounts and permissions. The API uses them when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on, see [the lifecycle](../architecture/compiler-request-lifecycle.md#the-switch-between-the-two-judges).
+- **New judge**: queue `zap-judge` (50 at a time, 10 attempts, 7200 s, waits of 5 to 60 s, 4 doublings), with the private services `zap-judge` (1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines) and `zap-judge-play` (the same, 0 to 10 machines). Not created yet: `infra/scripts/create-judge.sh <image>` does that once, with the accounts and permissions. Later versions come from the pipeline, see [3.4](#34-the-new-judge-in-the-pipeline). The API uses them when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on, see [the lifecycle](../architecture/compiler-request-lifecycle.md#the-switch-between-the-two-judges).
+
+- **Most machines of all services together** (the project allows 100 in Mumbai):
+
+| Profile | `zap-api` | `zap-executor` | `zap-judge` | `zap-judge-play` | Sum |
+|---|---|---|---|---|---|
+| Normal | 5 | 5 | 60 | 10 | 80 |
+| Contest, as in the file | 15 | 25 | 60 | 10 | **110** |
+| Contest, with the 14 that Google allows for `zap-executor` | 15 | 14 | 60 | 10 | 99 |
 
 ### 2.5 Profile Switching Mechanism
 You can switch between Normal and Contest profiles in three ways:
@@ -155,10 +163,12 @@ flowchart TD
 
 2. **Selective Component Detection (`detect-changes` Job)**:
    - **Backend (`backend: true`)**: Triggered by changes to `ZAP-BE/**`, `pytest.ini`, `.github/workflows/**`, `.env*`.
+   - **Judge (`judge: true`)**: Triggered by changes to `ZAP-JUDGE/**`, `.github/workflows/**`.
    - **Frontend (`frontend: true`)**: Triggered by changes to `ZAP-FE/**`, root `package.json`, `package-lock.json`, `.github/workflows/**`, `.env*`.
    - **Selective Execution**:
      - If only Frontend changes: `frontend-tests` runs; `backend-tests` and `deploy` are skipped.
-     - If only Backend changes: `backend-tests` runs, and `deploy` runs; `frontend-tests` is skipped.
+     - If only Backend changes: `backend-tests` and `judge-comparison` run, and `deploy` runs; `frontend-tests` is skipped.
+     - If only the judge changes: its three jobs run, and `deploy` updates only the judge.
      - If both change (or workflow / shared files change): Both test suites run and `deploy` executes.
 
 3. **Manual Trigger (`workflow_dispatch`)**:
@@ -167,6 +177,7 @@ flowchart TD
      - `all`: Forces both frontend & backend test suites and backend deployment.
      - `backend`: Runs backend tests and deployment only.
      - `frontend`: Runs frontend tests only.
+     - `judge`: Runs the tests of the judge and deploys only the judge.
 
 ### 3.2 Vercel Frontend Deployment Optimization
 
@@ -184,3 +195,23 @@ The backend deployment terminates with automated validation checks:
 2. `curl -X OPTIONS $API_URL/api/v1/submissions` with Vercel Origin ➔ verifies CORS preflight returns 200 OK.
 3. `gcloud tasks queues describe` ➔ validates queues are active.
 4. `gcloud run services describe zap-executor` ➔ validates `Ready` condition is True.
+
+### 3.4 The New Judge in the Pipeline
+
+| Job | Runs when | What it does |
+|---|---|---|
+| `judge-go-tests` | judge changed | `gofmt`, `go vet`, and the Go tests with the race detector and a real MongoDB |
+| `judge-sandbox-tests` | judge changed | All tests in the sandbox, in the `suite` image: 1 CPU and 2 GB, as on Cloud Run |
+| `judge-comparison` | judge or backend changed | The old and the new judge must give the same: built programs, matching of answers, saved submissions, big tests, plain compiler |
+
+`backend-tests` has a MongoDB too, so its race tests run. A pull request runs the tests and deploys nothing.
+
+**Deploying** (`infra/scripts/deploy-judge.sh`) is the first step of `deploy`, before the executor and the API:
+- The tag of the image is a hash of `ZAP-JUDGE` (`infra/scripts/judge-version.sh`). If both services run it already, nothing happens.
+- Only the image changes. `create-judge.sh` sets the rest, and `switch-scaling.sh` sets the numbers of machines from the profile.
+- Afterwards each service must be "Ready", with this image and all requests. The judge opens its port only after its sandbox passed a test. No request is sent, because the account of the pipeline may not call it.
+- If this fails, Cloud Run keeps the old version serving, and the API and the executor are not deployed.
+- **If the services do not exist yet**, it only builds the image and shows a warning with the command that creates them. With a switch on in `ci.yml` it fails instead.
+- **"The judge of this commit is not live, and its tests did not run this time"**: an earlier run with a change of the judge failed. Start the workflow by hand on `main` with the target `all`.
+
+**Switches** are in `ci.yml`, in the `env` of `deploy`: `JUDGE_V2_ENABLED`, `JUDGE_V2_QA_ENABLED` and `TEST_STORAGE_ENABLED`, with the settings that belong to them. Every deploy of the API sets them. `infra/scripts/api-switches.sh` makes one exception: if somebody changed a switch by hand after the last deploy, the live value stays, with a warning, until it and `ci.yml` are the same. For this, the variable `PIPELINE_SWITCHES` on `zap-api` remembers what the pipeline set. In an emergency: [Turn the new judge off](turn-judge-off.md).

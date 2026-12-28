@@ -55,7 +55,7 @@ INT = {"params": [{"name": "n", "type": "int"}], "returnType": "int"}
 MEMORY = "the first executor has no memory limit"
 CUT = "long texts are shortened when they are saved"
 TEXT = "the same error; file names without directories, line numbers of the student's own code"
-CANCEL = "a cancelled submission stays cancelled; before, the late result replaced it"
+CANCEL = "the answer says that it was cancelled; the first executor answers with the result it did not save"
 LIMITS = "limits of the language, or the new default of 1 s"
 ENDLESS_OUTPUT = "a program is stopped when it prints too much; before, it ran until the time limit"
 NOT_UTF8 = "a clear message instead of a Python exception"
@@ -219,7 +219,7 @@ case("other environment", "python", DOUBLES, PLAIN, None, env="qa")
 case("unknown environment", "python", DOUBLES, PLAIN, None, env="staging")
 SLOW = "import time\ntime.sleep(1)\nprint(int(input()) * 2)"
 case("cancelled during the tests", "python", SLOW, [test(str(n), str(n * 2), "HIDDEN") for n in range(11)], None,
-     {f: CANCEL for f in ("verdict", "tests.total", "tests.passed", "testResults", "executionTimeMs", "memoryUsedBytes", "reply", "activity")}, during="cancel")
+     {"reply": CANCEL}, during="cancel")
 
 # ---------------------------------------------------------------- both judges
 

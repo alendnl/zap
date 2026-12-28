@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Component to test and deploy (auto, all, backend, frontend)'
+        description: 'Component to test and deploy (auto, all, backend, frontend, judge)'
         required: true
         default: 'auto'
         type: choice
@@ -35,6 +35,7 @@ on:
           - all
           - backend
           - frontend
+          - judge
       scaling_profile:
         description: 'Scaling profile to deploy (default = read from ci.yml, normal = scale-to-zero, contest = pre-warmed)'
         required: false
@@ -55,6 +56,7 @@ jobs:
     outputs:
       backend: ${{ steps.set-outputs.outputs.backend }}
       frontend: ${{ steps.set-outputs.outputs.frontend }}
+      judge: ${{ steps.set-outputs.outputs.judge }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -74,6 +76,9 @@ jobs:
               - 'package-lock.json'
               - '.github/workflows/**'
               - '.env*'
+            judge:
+              - 'ZAP-JUDGE/**'
+              - '.github/workflows/**'
 
       - name: Resolve target components
         id: set-outputs
@@ -81,24 +86,33 @@ jobs:
           TARGET="${{ inputs.target || 'auto' }}"
           FILTER_BE="${{ steps.filter.outputs.backend }}"
           FILTER_FE="${{ steps.filter.outputs.frontend }}"
+          JD="${{ steps.filter.outputs.judge }}"
 
           if [ "$TARGET" = "all" ]; then
             BE="true"
             FE="true"
+            JD="true"
           elif [ "$TARGET" = "backend" ]; then
             BE="true"
             FE="false"
+            JD="false"
           elif [ "$TARGET" = "frontend" ]; then
             BE="false"
             FE="true"
+            JD="false"
+          elif [ "$TARGET" = "judge" ]; then
+            BE="false"
+            FE="false"
+            JD="true"
           else
             # 'auto' mode
-            if [ "$FILTER_BE" = "true" ] || [ "$FILTER_FE" = "true" ]; then
+            if [ "$FILTER_BE" = "true" ] || [ "$FILTER_FE" = "true" ] || [ "$JD" = "true" ]; then
               BE="$FILTER_BE"
               FE="$FILTER_FE"
             elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
               BE="true"
               FE="true"
+              JD="true"
             else
               BE="$FILTER_BE"
               FE="$FILTER_FE"
@@ -107,13 +121,21 @@ jobs:
 
           echo "backend=$BE" >> "$GITHUB_OUTPUT"
           echo "frontend=$FE" >> "$GITHUB_OUTPUT"
-          echo "Change Detection -> Backend: $BE | Frontend: $FE (Mode: $TARGET, Event: ${{ github.event_name }})"
+          echo "judge=$JD" >> "$GITHUB_OUTPUT"
+          echo "Change Detection -> Backend: $BE | Frontend: $FE | Judge: $JD (Mode: $TARGET, Event: ${{ github.event_name }})"
 
   backend-tests:
     name: Backend Tests
     runs-on: ubuntu-latest
     needs: [detect-changes]
     if: needs.detect-changes.outputs.backend == 'true'
+    services:
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -130,6 +152,9 @@ jobs:
       - name: Run backend tests
         working-directory: ZAP-BE
         run: python -m pytest -v
+        env:
+          # Only the race tests use it. The API would keep everything in memory for "localhost".
+          ZAP_TEST_MONGODB_URI: mongodb://0.0.0.0:27017
 
   frontend-tests:
     name: Frontend Build & Test
@@ -158,17 +183,129 @@ jobs:
       - name: Run frontend tests
         run: npm test --workspace=ZAP-FE
 
+  judge-go-tests:
+    name: Judge Go Tests
+    runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.judge == 'true'
+    timeout-minutes: 15
+    # The same image as in ZAP-JUDGE/Dockerfile. Privileged, because the judge needs its sandbox.
+    container:
+      image: golang:1.27.5-bookworm
+      options: --privileged
+    services:
+      mongo:
+        image: mongo:8
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1})'"
+          --health-interval 5s --health-retries 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: ZAP-JUDGE
+    env:
+      GOFLAGS: -buildvcs=false
+      ZAP_TEST_MONGODB_URI: mongodb://mongo:27017
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check format
+        run: files="$(gofmt -l .)"; echo "$files"; test -z "$files"
+      - name: Vet
+        run: go vet ./...
+      - name: Test with the race detector
+        run: go test -race ./cmd/... ./internal/play ./internal/server ./internal/store ./internal/teststore
+      - name: Test the steps of a submission with the race detector
+        run: go test -race -run '^Test[^P]' ./internal/judge
+
+  judge-sandbox-tests:
+    name: Judge Sandbox Tests
+    runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.judge == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image with the tests
+        run: |
+          docker buildx build --target suite --load -t zap-judge-suite \
+            --cache-from=type=gha,scope=zap-judge-suite \
+            --cache-to=type=gha,mode=max,scope=zap-judge-suite \
+            ZAP-JUDGE
+      - name: Run the tests in the sandbox
+        run: |
+          # Like the machines on Cloud Run: 1 CPU and 2 GB. Two at a time, each on its own CPU.
+          suite() { # <cpu> <tests> <arguments>
+            docker run --rm --privileged --cpuset-cpus="$1" --memory=2g --memory-swap=2g -e ZAP_SERVICE_TEST=1 \
+              --entrypoint "/suite/$2.test" zap-judge-suite -test.v -test.timeout 25m "${@:3}"
+          }
+          first() {
+            suite 0 sandbox && suite 0 language && suite 0 service && suite 0 judge &&
+              suite 0 harness -test.run '^TestRunsLikeReference$/^(python|c)$'
+          }
+          second() { suite 1 harness -test.skip '^TestRunsLikeReference$/^(python|c)$'; }
+          first > first.log 2>&1 & FIRST=$!
+          second > second.log 2>&1 & SECOND=$!
+          FAILED=0
+          wait "$FIRST" || FAILED=1
+          wait "$SECOND" || FAILED=1
+          cat first.log second.log
+          exit "$FAILED"
+
+  judge-comparison:
+    name: Compare Both Judges
+    runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.judge == 'true' || needs.detect-changes.outputs.backend == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the images
+        run: |
+          for target in suite compare; do
+            CACHE_TO=()
+            if [ "$target" = "compare" ]; then CACHE_TO=(--cache-to=type=gha,mode=max,scope=zap-judge-compare); fi
+            docker buildx build --target "$target" --load -t "zap-judge-$target" \
+              --cache-from=type=gha,scope=zap-judge-suite \
+              --cache-from=type=gha,scope=zap-judge-compare \
+              "${CACHE_TO[@]}" ZAP-JUDGE
+          done
+          docker network create judge
+          docker run -d --name judge-mongo --network judge --tmpfs /data/db mongo:8
+      - name: Compare the built programs and the matching of answers
+        run: |
+          mkdir reference
+          docker run --rm -e LANG=C.UTF-8 -e PYTHONDONTWRITEBYTECODE=1 -e ZAP_BE=/be \
+            -v "$PWD/ZAP-BE:/be:ro" -v "$PWD/ZAP-JUDGE/internal/harness/testdata:/td:ro" -v "$PWD/reference:/out" \
+            --entrypoint sh zap-judge-compare -c \
+            'python3 /td/reference.py wrap /out/wrap.jsonl 7 20000 && python3 /td/reference.py match /out/match.jsonl 7 100000'
+          docker run --rm --privileged -v "$PWD/reference:/out:ro" \
+            -e ZAP_WRAP_CASES=/out/wrap.jsonl -e ZAP_MATCH_CASES=/out/match.jsonl \
+            --entrypoint /suite/harness.test zap-judge-suite -test.v -test.run 'TestSameProgram|Wide'
+      - name: Compare whole submissions, big tests and the plain compiler
+        run: |
+          compare() { # <folder> <script>
+            docker run --rm --privileged --cpus=2 --memory=4g --network judge -w /tmp -e LANG=C.UTF-8 \
+              -e PYTHONDONTWRITEBYTECODE=1 -e MONGODB_URI=mongodb://judge-mongo:27017 \
+              -v "$PWD/ZAP-BE:/be:ro" -v "$PWD/ZAP-JUDGE/internal/$1/testdata:/td:ro" \
+              --entrypoint python3 zap-judge-compare "/td/$2"
+          }
+          compare judge side_by_side.py
+          compare judge stored_tests.py
+          compare play side_by_side.py
+
   deploy:
     name: Deploy Backend
     runs-on: ubuntu-latest
-    needs: [detect-changes, backend-tests, frontend-tests]
+    needs: [detect-changes, backend-tests, frontend-tests, judge-go-tests, judge-sandbox-tests, judge-comparison]
     if: |
       always() &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.detect-changes.outputs.backend == 'true' &&
-      needs.backend-tests.result == 'success' &&
-      (needs.frontend-tests.result == 'success' || needs.frontend-tests.result == 'skipped')
+      (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.judge == 'true') &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
     environment: production
     permissions:
       contents: read
@@ -201,6 +338,20 @@ jobs:
       # Option 3: For immediate live switching without full CI deploy, run:
       #           ./infra/scripts/switch-scaling.sh [normal|contest]
       # ========================================================================
+      # SWITCHES OF THE NEW JUDGE ("true" or "false")
+      # ========================================================================
+      # This is the place to change them. One changed by hand on zap-api stays as it is until
+      # it and this file say the same. In an emergency: docs/infrastructure/turn-judge-off.md
+      JUDGE_V2_ENABLED: "false"      # everyone
+      JUDGE_V2_QA_ENABLED: "false"   # the lower database
+      TEST_STORAGE_ENABLED: "false"  # save new big tests in file storage
+      # Settings that go with them. They stay set when the switches are off.
+      TEST_STORAGE_BUCKET: ""
+      JUDGE_QUEUE_NAME: zap-judge
+      JUDGE_URL: https://zap-judge-394729648143.asia-south1.run.app
+      JUDGE_PLAY_URL: https://zap-judge-play-394729648143.asia-south1.run.app
+      COMPILER_RATE_LIMIT_PER_MINUTE: "300"
+      # ========================================================================
     steps:
       - uses: actions/checkout@v4
       - uses: google-github-actions/auth@v2
@@ -211,7 +362,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Before the API, which may need the new version. If it fails, nothing else is deployed.
+      - name: Deploy the judge
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          ./infra/scripts/deploy-judge.sh
+        env:
+          JUDGE_TESTED: ${{ needs.judge-go-tests.result == 'success' && needs.judge-sandbox-tests.result == 'success' }}
+
       - name: Configure deployment permissions in parallel
+        if: needs.detect-changes.outputs.backend == 'true'
         run: |
           set -euo pipefail
           echo "Configuring service accounts and queues in parallel..."
@@ -255,6 +415,7 @@ jobs:
           wait
 
       - name: Build and push images in parallel
+        if: needs.detect-changes.outputs.backend == 'true'
         run: |
           set -euo pipefail
           gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
@@ -289,6 +450,7 @@ jobs:
           echo "Executor image built and pushed successfully."
 
       - name: Deploy services in parallel
+        if: needs.detect-changes.outputs.backend == 'true'
         run: |
           set -euo pipefail
           # Load scaling profile configuration (infra/profiles/normal.env or contest.env)
@@ -300,6 +462,10 @@ jobs:
           echo "Deploying Cloud Run services with profile: [${PROFILE_NAME^^}]"
           echo "  API: CPU=${API_CPU}, Memory=${API_MEMORY}, min=${API_MIN_INSTANCES}, max=${API_MAX_INSTANCES}, concurrency=${API_CONCURRENCY}"
           echo "  Executor: CPU=${EXECUTOR_CPU}, Memory=${EXECUTOR_MEMORY}, min=${EXECUTOR_MIN_INSTANCES}, max=${EXECUTOR_MAX_INSTANCES}, concurrency=${EXECUTOR_CONCURRENCY}"
+
+          API_SWITCHES="$(./infra/scripts/api-switches.sh)"
+          echo "  Switches: ${API_SWITCHES}"
+          API_SETTINGS="${API_SWITCHES}~JUDGE_QUEUE_NAME=${JUDGE_QUEUE_NAME}~JUDGE_URL=${JUDGE_URL}~JUDGE_PLAY_URL=${JUDGE_PLAY_URL}~COMPILER_RATE_LIMIT_PER_MINUTE=${COMPILER_RATE_LIMIT_PER_MINUTE}${TEST_STORAGE_BUCKET:+~TEST_STORAGE_BUCKET=${TEST_STORAGE_BUCKET}}"
 
           # --------------------------------------------------------------------
           # MANUAL COMMENT / UNCOMMENT ALTERNATIVE:
@@ -317,7 +483,7 @@ jobs:
               --cpu="$EXECUTOR_CPU" --memory="$EXECUTOR_MEMORY" --concurrency="$EXECUTOR_CONCURRENCY" \
               --scaling-concurrency-target="$EXECUTOR_CONCURRENCY_TARGET" --cpu-boost --timeout="$EXECUTOR_TIMEOUT" \
               --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
-              --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
+              --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions${TEST_STORAGE_BUCKET:+,TEST_STORAGE_BUCKET=${TEST_STORAGE_BUCKET}}" \
               --quiet 2>/tmp/deploy_exec.err || {
                 cat /tmp/deploy_exec.err
                 echo "Notice: Deployment with ${EXECUTOR_MAX_INSTANCES} instances at ${EXECUTOR_CPU} CPU exceeds regional quota (56 vCPUs). Deploying with maximum permitted 14 instances (14 * 4 CPU = 56 vCPUs)..."
@@ -329,7 +495,7 @@ jobs:
                   --cpu="$EXECUTOR_CPU" --memory="$EXECUTOR_MEMORY" --concurrency="$EXECUTOR_CONCURRENCY" \
                   --scaling-concurrency-target="$EXECUTOR_CONCURRENCY_TARGET" --cpu-boost --timeout="$EXECUTOR_TIMEOUT" \
                   --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
-                  --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions" \
+                  --update-env-vars="ENVIRONMENT=production,DEBUG=false,GCP_PROJECT_ID=${PROJECT_ID},GCP_LOCATION=${REGION},EXECUTOR_TASK_URL=${EXECUTOR_URL}/internal/tasks/execute,TASKS_OIDC_AUDIENCE=${EXECUTOR_URL},TASKS_SERVICE_ACCOUNT=${TASK_CALLER_SA},API_SERVICE_ACCOUNT=${API_RUNTIME_SA},DEFAULT_ENVIRONMENT=production,QA_DATABASE_NAME=zap_platform_lower,QA_QUEUE_NAME=zap-submissions,PRODUCTION_DATABASE_NAME=zap_platform_prod,PRODUCTION_QUEUE_NAME=zap-submissions${TEST_STORAGE_BUCKET:+,TEST_STORAGE_BUCKET=${TEST_STORAGE_BUCKET}}" \
                   --quiet
               }
           ) &
@@ -344,7 +510,7 @@ jobs:
             --cpu="$API_CPU" --memory="$API_MEMORY" --concurrency="$API_CONCURRENCY" \
             --scaling-concurrency-target="$API_CONCURRENCY_TARGET" --cpu-boost \
             --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
-            --update-env-vars='^~^ENVIRONMENT=production~DEBUG=false~GCP_PROJECT_ID=zap-platform-prod~GCP_LOCATION=asia-south1~EXECUTOR_TASK_URL=https://zap-executor-394729648143.asia-south1.run.app/internal/tasks/execute~TASKS_OIDC_AUDIENCE=https://zap-executor-394729648143.asia-south1.run.app~TASKS_SERVICE_ACCOUNT=zap-tasks-invoker@zap-platform-prod.iam.gserviceaccount.com~DEFAULT_ENVIRONMENT=production~QA_DATABASE_NAME=zap_platform_lower~QA_QUEUE_NAME=zap-submissions~PRODUCTION_DATABASE_NAME=zap_platform_prod~PRODUCTION_QUEUE_NAME=zap-submissions~CORS_ORIGINS=["http://localhost:3000","https://codezap-arena.vercel.app","https://www.codezap-arena.vercel.app","https://run.codezap.in","https://codezap.in","https://www.codezap.in"]~CORS_ORIGIN_REGEX=https://([a-z0-9-]+[.])?codezap[.]in|https://codezap-arena-[a-z0-9-]+-alendnl[.]vercel[.]app' \
+            --update-env-vars='^~^ENVIRONMENT=production~DEBUG=false~GCP_PROJECT_ID=zap-platform-prod~GCP_LOCATION=asia-south1~EXECUTOR_TASK_URL=https://zap-executor-394729648143.asia-south1.run.app/internal/tasks/execute~TASKS_OIDC_AUDIENCE=https://zap-executor-394729648143.asia-south1.run.app~TASKS_SERVICE_ACCOUNT=zap-tasks-invoker@zap-platform-prod.iam.gserviceaccount.com~DEFAULT_ENVIRONMENT=production~QA_DATABASE_NAME=zap_platform_lower~QA_QUEUE_NAME=zap-submissions~PRODUCTION_DATABASE_NAME=zap_platform_prod~PRODUCTION_QUEUE_NAME=zap-submissions~CORS_ORIGINS=["http://localhost:3000","https://codezap-arena.vercel.app","https://www.codezap-arena.vercel.app","https://run.codezap.in","https://codezap.in","https://www.codezap.in"]~CORS_ORIGIN_REGEX=https://([a-z0-9-]+[.])?codezap[.]in|https://codezap-arena-[a-z0-9-]+-alendnl[.]vercel[.]app'"~${API_SETTINGS}" \
             --quiet &
           PID_API=$!
 
@@ -362,6 +528,7 @@ jobs:
           echo "Task caller invoker binding confirmed."
 
       - name: Verify deployment
+        if: needs.detect-changes.outputs.backend == 'true'
         run: |
           set -euo pipefail
           API_URL="$(gcloud run services describe "$API_SERVICE" --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')"

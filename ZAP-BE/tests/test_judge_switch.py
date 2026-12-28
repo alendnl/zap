@@ -5,6 +5,8 @@ ZAP_TEST_MONGODB_URI=mongodb://127.0.0.1:27117 pytest tests/test_judge_switch.py
 """
 import json
 import os
+import random
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -308,12 +310,13 @@ def test_race_finish_cancel_and_too_old_end_once(real_db):
         id, user = f"s{n}", f"u{n}"
         save(real_db, id, userId=user, status="RUNNING", createdAt=ago(hours=5), startedAt=ago(minutes=5))
         copy = service.get_submission(id)
-        seen = at_once(
+        # Without the random delays the same call always wins on some machines.
+        seen = at_once(*[lambda call=call: time.sleep(random.uniform(0, 0.005)) or call() for call in (
             lambda: service.update_submission_status(id, SubmissionStatus.COMPLETED, SubmissionVerdict.CANCELLED),
             lambda: service.update_submission_status(id, SubmissionStatus.COMPLETED, SubmissionVerdict.ACCEPTED),
             lambda: service.fail_if_too_old(copy),
             lambda: service.fail_if_too_old(copy),
-        )
+        )])
         saved = service.get_submission(id)
         assert all(s == saved for s in seen), id  # everybody saw the one end
         assert attempts(real_db, user) == 1, id

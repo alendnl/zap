@@ -7,6 +7,8 @@
 # Usage:
 #   ./infra/scripts/create-judge.sh <image of ZAP-JUDGE in Artifact Registry>
 #   TEST_STORAGE_BUCKET=<bucket> ./infra/scripts/create-judge.sh <image>
+# The pipeline builds the image and prints this command with it. Later versions of the judge
+# are deployed by the pipeline (deploy-judge.sh).
 # ==============================================================================
 
 set -euo pipefail
@@ -16,6 +18,9 @@ if [[ -z "$IMAGE" ]]; then
   echo "Usage: [TEST_STORAGE_BUCKET=<bucket>] $0 <image>"
   exit 1
 fi
+
+# The numbers of machines and jobs, the same in both profiles
+source "$(dirname "${BASH_SOURCE[0]}")/../profiles/normal.env"
 
 PROJECT_ID="${GCP_PROJECT_ID:-zap-platform-prod}"
 PROJECT_NUMBER="${GCP_PROJECT_NUMBER:-394729648143}"
@@ -32,6 +37,7 @@ API_RUNTIME_SA="zap-api-runtime@${ACCOUNTS}"
 JUDGE_RUNTIME_SA="zap-judge-runtime@${ACCOUNTS}"
 # Its own account without any permission: the plain compiler needs no database.
 PLAY_RUNTIME_SA="zap-judge-play-runtime@${ACCOUNTS}"
+DEPLOYER_SA="zap-github-deployer@${ACCOUNTS}"
 
 # The address is also the audience of the token, so the API must use exactly this text.
 JUDGE_URL="https://${JUDGE_SERVICE}-${PROJECT_NUMBER}.${REGION}.run.app"
@@ -48,6 +54,13 @@ for name in zap-judge-runtime zap-judge-play-runtime; do
     echo "Creating service account: $name..."
     gcloud iam service-accounts create "$name" --project="$PROJECT_ID" --quiet
   fi
+done
+echo "Allowing the pipeline to deploy services that run as these accounts..."
+for runtime in "$JUDGE_RUNTIME_SA" "$PLAY_RUNTIME_SA"; do
+  gcloud iam service-accounts add-iam-policy-binding "$runtime" \
+    --project="$PROJECT_ID" \
+    --member="serviceAccount:${DEPLOYER_SA}" \
+    --role=roles/iam.serviceAccountUser --quiet
 done
 echo "Allowing the judge to read the database address..."
 gcloud secrets add-iam-policy-binding "$MONGODB_SECRET" \
@@ -72,7 +85,8 @@ gcloud run deploy "$JUDGE_SERVICE" \
   --project="$PROJECT_ID" --region="$REGION" --image="$IMAGE" \
   --no-allow-unauthenticated --service-account="$JUDGE_RUNTIME_SA" \
   --execution-environment=gen2 --cpu=1 --memory=2Gi --concurrency=1 \
-  --min=0 --max=60 --min-instances=0 --max-instances=60 --timeout=1800 \
+  --min="$JUDGE_MIN_INSTANCES" --max="$JUDGE_MAX_INSTANCES" \
+  --min-instances="$JUDGE_MIN_INSTANCES" --max-instances="$JUDGE_MAX_INSTANCES" --timeout=1800 \
   --update-secrets="MONGODB_URI=${MONGODB_SECRET}:latest" \
   --update-env-vars="$JUDGE_ENV" \
   --quiet
@@ -82,7 +96,7 @@ gcloud run deploy "$PLAY_SERVICE" \
   --project="$PROJECT_ID" --region="$REGION" --image="$IMAGE" \
   --no-allow-unauthenticated --service-account="$PLAY_RUNTIME_SA" \
   --execution-environment=gen2 --cpu=1 --memory=2Gi --concurrency=1 \
-  --min=0 --max=10 --min-instances=0 --max-instances=10 --timeout=60 \
+  --min=0 --max="$JUDGE_PLAY_MAX_INSTANCES" --min-instances=0 --max-instances="$JUDGE_PLAY_MAX_INSTANCES" --timeout=60 \
   --update-env-vars="JUDGE_MODE=play,GCP_PROJECT_ID=${PROJECT_ID},TASKS_OIDC_AUDIENCE=${PLAY_URL},API_SERVICE_ACCOUNT=${API_RUNTIME_SA}" \
   --quiet
 
@@ -105,7 +119,7 @@ fi
 echo "Cloud Tasks queue: $ACTION $QUEUE..."
 gcloud tasks queues "$ACTION" "$QUEUE" \
   --project="$PROJECT_ID" --location="$REGION" \
-  --max-concurrent-dispatches=50 \
+  --max-concurrent-dispatches="$JUDGE_TASKS_MAX_CONCURRENT" \
   --max-attempts=10 \
   --max-retry-duration=7200s \
   --min-backoff=5s \
@@ -119,7 +133,7 @@ gcloud tasks queues add-iam-policy-binding "$QUEUE" \
   --role=roles/cloudtasks.enqueuer --quiet
 
 echo "================================================================================"
-echo "Done. Nothing uses the new judge yet. Settings for zap-api:"
+echo "Done. Nothing uses the new judge yet. ci.yml has the settings for zap-api:"
 echo "  JUDGE_QUEUE_NAME=${QUEUE}"
 echo "  JUDGE_URL=${JUDGE_URL}"
 echo "  JUDGE_PLAY_URL=${PLAY_URL}"

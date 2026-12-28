@@ -44,16 +44,21 @@ flowchart TD
    ```bash
    .agents/skills/project-operations/scripts/zap-ops gcp tasks
    ```
-   Ensure `zap-submissions` queue state is `RUNNING` and concurrency is not saturated.
+   Ensure the `zap-submissions` (old executor) or `zap-judge` (new judge) queue state is `RUNNING` and concurrency is not saturated.
 
 4. **Query Container Logs in GCP Cloud Logging**:
    ```bash
    # Check zap-executor logs for the submission ID:
    .agents/skills/project-operations/scripts/zap-ops gcp logs --service executor --search "<SUBMISSION_ID>" --limit 15
 
+   # The same on the new judge (if its switch is on):
+   .agents/skills/project-operations/scripts/zap-ops gcp logs --service judge --search "<SUBMISSION_ID>" --limit 15
+
    # Check zap-api error logs:
    .agents/skills/project-operations/scripts/zap-ops gcp logs --service api --severity ERROR --limit 15
    ```
+
+   If the new judge is at fault, turn it off: `docs/infrastructure/turn-judge-off.md`.
 
 5. **Correlate with Source Code & Commits**:
    - Inspect the language runner in `ZAP-BE/executor/runners/<language>.py` or the execution harness in `ZAP-BE/executor/harness.py`.

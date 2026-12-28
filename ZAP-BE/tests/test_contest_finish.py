@@ -4,6 +4,7 @@ The race tests need a real MongoDB, see test_judge_switch.py. Run them with
 ZAP_TEST_MONGODB_URI=mongodb://0.0.0.0:<port>."""
 import os
 import random
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -619,12 +620,13 @@ def test_race_of_a_submit_an_answer_and_two_finishes(real_db):
         sync = ContestSessionSyncRequest(
             studentId=student[0], isDelta=True, mcqDelta={"questionId": "m0", "selectedOptionId": "a"},
         )
-        code, synced, one, two = at_once(
+        # Without the random delays the Submit is always first on some machines.
+        code, synced, one, two = at_once(*[lambda call=call: time.sleep(random.uniform(0, 0.01)) or call() for call in (
             lambda: submit(db, c, user=student[0]),
             lambda: ContestService(db).sync_contest_session(c, sync),
             lambda: finish(db, c, *student),
             lambda: finish(db, c, *student),
-        )
+        )])
         assert one == two == finish(db, c, *student)
         accepted, answer_saved = isinstance(code, str), synced["status"] == "SYNCED"
         # Accepted means it counts, refused means it was not saved. Nothing in between.

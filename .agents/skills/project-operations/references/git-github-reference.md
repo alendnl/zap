@@ -33,6 +33,8 @@ flowchart TD
     DEPLOY_GATE -- No --> HALT[Halt / Skip Deploy]
 ```
 
+A change of `ZAP-JUDGE/**` runs `judge-go-tests`, `judge-sandbox-tests` and `judge-comparison`, and a change of the backend runs `judge-comparison` too. `deploy` waits for them and deploys the judge first. Details: `docs/infrastructure/cloud-and-pipeline.md` §3.4.
+
 ### Path Filtering Logic
 - **Docs & Skills ignored**: Pushes modifying only `docs/**`, `.agents/**`, `.issues/**`, or `*.md` skip test and deployment pipelines automatically.
 - **Backend changes**: Files in `ZAP-BE/**`, `pytest.ini`, `.github/workflows/**` trigger `backend-tests`.
@@ -64,6 +66,9 @@ flowchart TD
 ```bash
 # Trigger CI for all components on main:
 .agents/skills/project-operations/scripts/zap-ops github trigger --workflow ci.yml --ref main --target all
+
+# Trigger only the judge:
+.agents/skills/project-operations/scripts/zap-ops github trigger --workflow ci.yml --ref main --target judge
 
 # Trigger backend-only build and deploy:
 .agents/skills/project-operations/scripts/zap-ops github trigger --workflow ci.yml --ref main --target backend

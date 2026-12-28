@@ -43,6 +43,7 @@ To keep context token-efficient and informative for both AI agents and engineers
 | **Compiler & Execution Engine** | [`docs/backend/compiler-engine.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/backend/compiler-engine.md) | LeetCode-style auto-harness, sandbox isolation, judge engine, test case masking, and supported languages. |
 | **Frontend Application** | [`docs/frontend/architecture.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/frontend/architecture.md) | Next.js 15, React 19, Monaco Editor integration, student problem workspace, faculty manager, and env switcher. |
 | **Cloud Infrastructure & CI/CD** | [`docs/infrastructure/cloud-and-pipeline.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/infrastructure/cloud-and-pipeline.md) | GCP Cloud Run, Cloud Tasks, Secret Manager, Workload Identity, and GitHub Actions CD deployment pipeline. |
+| **Emergency** | [`docs/infrastructure/turn-judge-off.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/infrastructure/turn-judge-off.md) | How to turn the new judge off, with the exact commands. |
 | **Local Development** | [`docs/development/local-setup.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/development/local-setup.md) | Local environment bootstrap, mock MongoDB / queue fallbacks, pytest, and frontend build commands. |
 
 ---

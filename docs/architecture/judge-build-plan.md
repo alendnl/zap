@@ -156,7 +156,14 @@ Details to get right:
 - Notes from task 7, for the bucket: Mumbai, Standard, uniform access, public access prevention on, no automatic deletion. `zap-api` may read and create files; `zap-executor`, the judge and nobody else may read. `TEST_STORAGE_BUCKET` stays set even when the switch is off.
 - Turn `TEST_STORAGE_ENABLED` on only after the new API and executor are live. After that, never go back to a version from before task 7: it would see stored tests as empty.
 - Notes from task 8, for step 3: the new API keeps both fields in line, so only questions last changed before it went live need the copy. Copy only where `updatedAt` is before that moment. Copying all of them would replace the limits that admins set per language since then, and the 1 second default of new questions.
-1. Deploy with all switches off. Check that the live site works as before, apart from the new contest finish.
+1. Deploy with all switches off. Check that the live site works as before, apart from the new contest finish. In detail (notes from task 12):
+   1. Before: look up the CPU limit of the project in Mumbai. 60 machines of 1 CPU need 60, and a limit of 56 is on record. If it is lower, set `JUDGE_MAX_INSTANCES` in both profiles to at most that. 50 is enough for the queue. Look up whether the pipeline's account is Cloud Run Admin for the whole project, because it must list and update the new services.
+   2. The user approves what `create-judge.sh` does beyond the approval table: the second account, and that the pipeline's account may act as both new accounts.
+   3. Merge to `main`. The pipeline deploys the API and the executor, builds the image of the judge, and warns that the services do not exist. The warning has the command for step 5. The website deploys at the same time.
+   4. Check the live site. Create the bucket and its permissions for `zap-api` and `zap-executor`.
+   5. Run `TEST_STORAGE_BUCKET=<bucket> ./infra/scripts/create-judge.sh <image from the warning>`.
+   6. Set `TEST_STORAGE_BUCKET` in `ci.yml` and push. The run must say "This version of the judge is live already". This shows that the pipeline can see the services, but not yet that it can update them.
+   - Every later switch is a change in `ci.yml` and a push. In an emergency: [Turn the new judge off](../infrastructure/turn-judge-off.md).
 2. Turn on the lower database only. Check every row of the "Every place that runs code" table by hand, in all five languages, then run a contest-sized load.
 3. Copy the old limits into `languageLimits` again, in case any were edited.
 4. **Turn the switch on for everyone.** Watch the first submissions closely.

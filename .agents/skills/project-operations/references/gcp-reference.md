@@ -49,6 +49,13 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 - **Runtime Identity**: `zap-executor-runtime@zap-platform-prod.iam.gserviceaccount.com`
 - **Security Context**: Runs as non-root Linux user `runner` (uid 2000).
 
+### 2.3 `zap-judge` and `zap-judge-play` (New Judge)
+- **Role**: `zap-judge` judges submissions from the queue `zap-judge`. `zap-judge-play` is the plain compiler, which `zap-api` calls directly. Same image, private.
+- They exist only after `infra/scripts/create-judge.sh` was run, and are used only when a switch is on: `JUDGE_V2_ENABLED` (everyone) or `JUDGE_V2_QA_ENABLED` (lower database), set in `ci.yml`.
+- **Sizing**: 1 CPU, 2 GiB, concurrency 1, second generation, min 0. Max 60 (timeout 1800 s) and max 10 (timeout 60 s), in both profiles. The CPU, memory and concurrency are part of the design: do not change them.
+- **Runtime identities**: `zap-judge-runtime@...` and `zap-judge-play-runtime@...`
+- **Emergency**: `docs/infrastructure/turn-judge-off.md`
+
 ---
 
 ## 3. Google Cloud Tasks Queue Topology
@@ -56,6 +63,7 @@ This reference provides the technical specifications, IAM topologies, Cloud Run 
 | Queue Name | Max Dispatches/s | Max Concurrent | Retry Backoff | Target Service |
 |---|---|---|---|---|
 | `zap-submissions` | 10.0 / sec | 40 | 3s – 60s (max 3 attempts) | `zap-executor /internal/tasks/execute` |
+| `zap-judge` | default | 50 | 5s – 60s (10 attempts and 7200 s) | `zap-judge /internal/tasks/execute` |
 
 ### Queue State Management
 ```bash
@@ -94,6 +102,10 @@ Logs are produced by Cloud Run revisions and can be queried with native `gcloud`
 
 # 3. Search logs for a specific submission ID:
 .agents/skills/project-operations/scripts/zap-ops gcp logs --service executor --search "550e8400-e29b-41d4" --limit 10
+
+#    The same on the new judge. One JSON line for each call, with the try, the verdict and the times:
+.agents/skills/project-operations/scripts/zap-ops gcp logs --service judge --search "550e8400-e29b-41d4" --limit 10
+.agents/skills/project-operations/scripts/zap-ops gcp logs --service judge-play --severity WARNING
 
 # 4. Search for HTTP 500 status codes:
 .agents/skills/project-operations/scripts/zap-ops gcp logs --service api --search "500 Internal" --limit 15
@@ -142,4 +154,4 @@ Verify whether the deployed revisions match local Git repository HEAD:
 .agents/skills/project-operations/scripts/zap-ops gcp deploy-status
 ```
 
-Output highlights the current revision name, container image URI, and Git commit tag match.
+Output highlights the current revision name, container image URI, and Git commit tag match. The tag of the judge is the version of `ZAP-JUDGE` (`infra/scripts/judge-version.sh`), not the commit.

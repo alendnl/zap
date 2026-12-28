@@ -43,6 +43,8 @@ flowchart TD
     subgraph GCP["Google Cloud Platform (zap-platform-prod / asia-south1)"]
         API["zap-api (Cloud Run)<br/>Public REST Gateway"]
         EXEC["zap-executor (Cloud Run)<br/>Private Sandboxed Runner"]
+        JUDGE["zap-judge, zap-judge-play (Cloud Run)<br/>New judge, used when its switch is on"]
+        QJ["zap-judge (Cloud Tasks)"]
         QP["zap-submissions (Cloud Tasks)"]
         SM["Secret Manager (zap-mongodb-uri)"]
         LOGS["Cloud Logging"]
@@ -59,6 +61,7 @@ flowchart TD
     CLI --> GH
     API --> QP
     QP --> EXEC
+    API --> QJ --> JUDGE
     SM --> API & EXEC
     AR --> API & EXEC
 ```
@@ -163,7 +166,9 @@ zap-ops gcp deploy-status              # Compare deployed image tags to local Gi
 zap-ops gcp logs --service api --severity ERROR --limit 20
 zap-ops gcp logs --service executor --search "<SUBMISSION_ID>" --limit 15
 
-# Queue control
+zap-ops gcp logs --service judge --search "<SUBMISSION_ID>" --limit 15   # new judge; also judge-play
+
+# Queue control (zap-submissions, or zap-judge for the new judge)
 zap-ops gcp queue-state zap-submissions pause --confirm-prod
 zap-ops gcp queue-state zap-submissions resume --confirm-prod
 
@@ -175,6 +180,8 @@ zap-ops gcp scale --service api --min-instances 2 --max-instances 15
 ./infra/scripts/switch-scaling.sh contest   # pre-warms high-capacity contest mode
 ./infra/scripts/switch-scaling.sh normal    # returns to scale-to-zero day-to-day mode
 ```
+
+> **New judge broken?** Turn it off in a minute: `docs/infrastructure/turn-judge-off.md`. The switches are set in `ci.yml`.
 
 > **Contest Scaling Checklist**: Before a large contest, run `zap-ops doctor`, then `switch-scaling.sh contest`, then `zap-ops gcp services` to verify the new min/max values took effect. See `gcp-reference.md §6` for exact resource targets.
 
