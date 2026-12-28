@@ -71,7 +71,7 @@ interface DeleteConfirmState {
 const AVAILABLE_LANGUAGES: { id: SupportedLanguage; label: string; badge: string }[] = [
   { id: "cpp", label: "C++ (g++)", badge: "Compilation Heavy" },
   { id: "java", label: "Java (javac/JVM)", badge: "Memory & Compilation Heavy" },
-  { id: "python", label: "Python (3.14)", badge: "Interpreted Sandbox" },
+  { id: "python", label: "Python (3.12)", badge: "Interpreted Sandbox" },
   { id: "c", label: "C (gcc)", badge: "Fast Compilation" },
   { id: "javascript", label: "JavaScript (Node)", badge: "V8 Engine" },
 ];

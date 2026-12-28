@@ -149,10 +149,14 @@ Details to get right:
 - Run about 300 other past submissions too: wrong, slow, crashing and not compiling. Use copies and save nothing back. Explain every difference.
 - For questions and languages with no past submission, list them, and test each input and output type with our own programs.
 - **Check:** no unexplained differences. Java is checked on questions that have only 256 MB.
+- **Result, 28 December 2026:** 1,358 past Submits of 211 questions, 421 of them accepted ones. 1,350 gave the same verdict, count and status of every test. 7 now say "memory limit" or "too much output" instead of "time limit" or "crash", with the same marks. 1 Java program sits on its time limit and passes 13 or 14 of 15 tests by chance. No accepted program is rejected. **Unexplained: 0.**
+- **For the user to decide:** `LINES` (6 questions): following it changes no result. `PROGRAM` (61 questions, 60 of them drafts): following it changes no past result, and lets correct programs pass that fail today. The Java starter code of those 60 drafts uses `public class Main` and cannot compile in either judge.
+- **Open until task 14:** times on the real Cloud Run machines. Watch "Power Grid Ripple Report" (Java, 1.7 s of its 2 s today).
 
 **Task 14. Go live**
+- Choose a time without contests. Students took contests all day on 28 December 2026, and a deploy changes how a contest ends. Look for attempts with the status `IN_PROGRESS` that started in the last hours.
 - Notes from task 10: `infra/scripts/create-judge.sh` creates the queue, services, accounts and permissions. It gives `zap-judge-play` its own account without any permission, which is one new account more than the approval table names: ask the user before running it. Real Cloud Tasks and its tokens are untested until the lower database is switched on.
-- Correct the language versions that the website shows (`ZAP-FE/src/config/languages.ts`, load test page, sign-in page) to those of the judge.
+- The language versions that the website shows are corrected.
 - Notes from task 7, for the bucket: Mumbai, Standard, uniform access, public access prevention on, no automatic deletion. `zap-api` may read and create files; `zap-executor`, the judge and nobody else may read. `TEST_STORAGE_BUCKET` stays set even when the switch is off.
 - Turn `TEST_STORAGE_ENABLED` on only after the new API and executor are live. After that, never go back to a version from before task 7: it would see stored tests as empty.
 - Notes from task 8, for step 3: the new API keeps both fields in line, so only questions last changed before it went live need the copy. Copy only where `updatedAt` is before that moment. Copying all of them would replace the limits that admins set per language since then, and the 1 second default of new questions.

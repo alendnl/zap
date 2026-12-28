@@ -14,7 +14,7 @@ export interface LanguageConfig {
 export const LANGUAGE_CONFIGS: Record<SupportedLanguageId, LanguageConfig> = {
   python: {
     id: "python",
-    label: "Python (3.14)",
+    label: "Python (3.12)",
     shortLabel: "Python",
     monacoLanguage: "python",
     filename: "solution.py",
@@ -30,7 +30,7 @@ print("Hello, World!")
   },
   node: {
     id: "node",
-    label: "Node.js (22.8)",
+    label: "Node.js (18)",
     shortLabel: "Node.js",
     monacoLanguage: "javascript",
     filename: "solution.js",

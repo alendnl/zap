@@ -77,7 +77,7 @@ export const StudentAuthView: React.FC<StudentAuthViewProps> = ({
                 <span>solution.py</span>
               </div>
               <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--subtle)]">
-                Python 3.14
+                Python 3.12
               </span>
             </div>
 
