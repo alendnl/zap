@@ -85,6 +85,15 @@ class Settings(BaseSettings):
     # Reading always supports both forms; turn on only after verifying the release.
     CONTEST_PAPERS_ENABLED: bool = False
 
+    # Outgoing email for password reset. Modes: "off" (default), "file" (local/tests only), "smtp".
+    MAIL_MODE: str = "off"
+    MAIL_DIR: str = "tmp_mail"
+    MAIL_HOST: str = "smtp.gmail.com"
+    MAIL_PORT: int = 587
+    MAIL_ADDRESS: str = ""
+    MAIL_FROM_NAME: str = "ZAP"
+    MAIL_PASSWORD: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
     def get_environment_config(self, env: str) -> EnvironmentConfig:

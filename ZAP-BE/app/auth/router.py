@@ -1,8 +1,17 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status, Query
+from fastapi.responses import JSONResponse
 from app.admin.router import is_authorized_admin
 from app.admin.service import AdminService
 from app.auth.access import current_user, evict_session, extract_bearer_token
+from app.auth.password_reset import (
+    MailDisabledError,
+    ResendWaitError,
+    ResetCodeError,
+    ResetValidationError,
+    request_reset_code,
+    reset_password_with_code,
+)
 from app.auth.rate_limiter import login_rate_limiter
 from app.compiler.rate_limiter import client_address
 from app.config import get_settings
@@ -16,6 +25,9 @@ from app.auth.models import (
     CollegesCatalogResponse,
     FaceEnrollRequest,
     FaceStatusResponse,
+    PasswordCodeRequest,
+    PasswordCodeResponse,
+    PasswordResetRequest,
 )
 from app.auth.service import AmbiguousStudentIdError, AuthService
 
@@ -73,6 +85,46 @@ def logout(
     if token:
         service.delete_session(token)
         evict_session(token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password/code", response_model=PasswordCodeResponse)
+def send_password_reset_code(
+    payload: PasswordCodeRequest,
+    db=Depends(get_database),
+):
+    try:
+        return request_reset_code(db, payload.email)
+    except MailDisabledError as err:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(err))
+    except ResetValidationError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err))
+    except ResendWaitError as err:
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": str(err)},
+            headers={"Retry-After": str(err.wait_seconds)},
+        )
+    except RuntimeError as err:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err))
+
+
+@router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+def confirm_password_reset(
+    payload: PasswordResetRequest,
+    db=Depends(get_database),
+):
+    try:
+        reset_password_with_code(db, payload.email, payload.code, payload.newPassword)
+    except ResetValidationError as err:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(err))
+    except ResetCodeError as err:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": str(err), "triesLeft": err.tries_left},
+        )
+    except RuntimeError as err:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

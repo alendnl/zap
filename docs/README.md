@@ -13,6 +13,7 @@ How single parts of ZAP work. The rules and the product are in [`context/`](../c
 | [Website](frontend/architecture.md) | You touch `ZAP-FE` |
 | [Cloud and pipeline](infrastructure/cloud-and-pipeline.md) | You touch `infra` or `ci.yml`, or change scaling |
 | [Turn the new judge off](infrastructure/turn-judge-off.md) | **Emergency** |
+| [Password reset mail](infrastructure/password-reset-mail.md) | Setting up Gmail/SMTP and Secret Manager for password reset emails |
 | [Local setup](development/local-setup.md) | You start or test something on your own machine |
 
 Records of the new judge, kept as they were written:

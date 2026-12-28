@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useMemo } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
@@ -285,9 +286,19 @@ export const AuthFormFields: React.FC<AuthFormFieldsProps> = ({
         </div>
 
         <div>
-          <label htmlFor={passwordId} className={LABEL_CLASS}>
-            Password <span className="text-[var(--hard)]">*</span>
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label htmlFor={passwordId} className="text-xs font-medium text-[var(--ink)]">
+              Password <span className="text-[var(--hard)]">*</span>
+            </label>
+            {!isSignup && (
+              <Link
+                href="/forgot-password"
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <div className="relative">
             <Lock
               aria-hidden="true"

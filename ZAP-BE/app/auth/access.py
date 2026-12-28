@@ -59,6 +59,16 @@ def evict_session(token: str) -> None:
             _session_cache.pop(key, None)
 
 
+def evict_user_sessions(user_id: str) -> None:
+    target = str(user_id or "")
+    if not target:
+        return
+    with _cache_lock:
+        keys = [k for k, entry in _session_cache.items() if str(entry[2].get("id") or "") == target]
+        for key in keys:
+            _session_cache.pop(key, None)
+
+
 def clear_session_cache() -> None:
     with _cache_lock:
         _session_cache.clear()

@@ -17,6 +17,7 @@ from app.auth.rate_limiter import login_rate_limiter
 from app.auth.service import AuthService, hash_password
 from app.compiler.rate_limiter import compiler_rate_limiter
 from app.contests.papers import clear_contest_paper_cache
+from app.mail import reset_daily_mail_counter
 from app.mcq.service import clear_mcq_counts_cache
 from app.questions.service import clear_question_cache
 from app.submissions.rate_limiter import get_submission_rate_limiter
@@ -32,6 +33,7 @@ def reset_rate_limiter():
     clear_contest_paper_cache()
     clear_admin_caches()
     clear_mcq_counts_cache()
+    reset_daily_mail_counter()
     yield
     get_submission_rate_limiter().reset()
     compiler_rate_limiter.reset()
@@ -41,6 +43,7 @@ def reset_rate_limiter():
     clear_contest_paper_cache()
     clear_admin_caches()
     clear_mcq_counts_cache()
+    reset_daily_mail_counter()
 
 
 def create_user_and_token(

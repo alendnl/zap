@@ -637,6 +637,9 @@ jobs:
           ) &
           PID_EXEC=$!
 
+          # Uses --update-secrets / --update-env-vars so optional mail settings (MAIL_MODE, MAIL_HOST,
+          # MAIL_PORT, MAIL_ADDRESS, MAIL_FROM_NAME, MAIL_PASSWORD=zap-mail-password:latest) stay
+          # preserved once configured and deploys do not fail before the secret exists.
           gcloud run deploy "$API_SERVICE" \
             --project="$PROJECT_ID" --region="$REGION" \
             --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPOSITORY}/zap-be-api:${IMAGE_TAG}" \

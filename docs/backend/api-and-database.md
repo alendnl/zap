@@ -8,7 +8,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 
 | Folder | Paths | Notes |
 |---|---|---|
-| `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (60 s / 5,000-entry cache) and `require_admin`; login rate limit 10/5 min per name and 60/5 min per IP |
+| `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll`, `password/code`, `password/reset` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (60 s / 5,000-entry cache), `evict_session`, `evict_user_sessions` and `require_admin`; login rate limit 10/5 min per name and 60/5 min per IP; password reset codes in `password_resets` via `app/mail.py` |
 | `questions` | `/api/v1/questions`, `/api/v1/questions/starter-code` | Question bank, limits, big tests |
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
 | `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
@@ -33,6 +33,13 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 - A used `slug` is a 409, wrong content a 422. Deleting a coding question or MCQ referenced by any contest (`codingConfig.questionIds`, `codingConfig.randomRules[].questionIds`, or `mcqConfig.questionIds`) returns 409 with the titles of those contests.
 - **MCQs**: `GET /api/v1/mcq/questions?summary=true` projects card fields only without `explanation` or `options.isCorrect` (`correctOptionsCount: 0`, max `limit=100`). Global counts (`GET /api/v1/mcq/counts`) are cached 30 s per database and cleared on create, update or delete. Creating or updating an MCQ requires 2–6 options and exactly 1 `isCorrect: true` (old documents breaking this rule can still be read). Editing preserves existing option `id`s because saved contest attempts store them.
 - **Admin overview & users**: `overview.py` calculates all platform counts, colleges, `collegeCounts` and `topColleges` once behind a 60 s single-flight cache (returning `calculatedAt`), and caches the question difficulty map for 60 s (cleared on question create/update/delete). `users.py` joins `user_activities` on both `id` and lowercase `email`, escapes regex characters in `search`, sorts/skips/limits before `$lookup` for `name_asc` and `recent_joined`, appends `_id: 1` as the final sort tie-breaker on every sort, and reuses cached overview/difficulty maps (≤ 2 DB reads on a cached page change). `user_detail.py` loads question titles with one `$in` query for that user's IDs and returns at most 15 recent submissions without source code or test results.
+
+### Password reset
+
+- Both `POST /api/v1/auth/password/code` and `POST /api/v1/auth/password/reset` are public. `MAIL_MODE` defaults to `off` (returns 503 `"Password reset is not available right now. Please ask your teacher."`).
+- `password/code` generates a 6-digit code, hashes it with `hash_password`, and saves it conditionally (only if missing or older than 60 s; otherwise 429 `"Please wait N seconds."` with `Retry-After`) for both known and unknown emails. For known emails it sends synchronously before responding (and deletes the record on send failure while still returning 200); for unknown emails it waits briefly to match timing.
+- `password/reset` validates code format and password length (8–100 chars) first (422, costs no try), increments `tries` atomically *before* comparing (`tries < 3` and `expiresAt > now`), returns 400 with top-level `triesLeft` on wrong/dead codes, consumes the record with `codeHash` as the delete condition, updates `passwordHash`, deletes all `sessions` for the user, calls `evict_user_sessions`, and sends a best-effort confirmation email.
+- All outgoing mail goes through `app/mail.py` (`MAIL_MODE`: `off`, `file` refused on Cloud Run, `smtp` with STARTTLS, 10 s timeout, 2 tries, 400/day/instance limit). Templates live in `app/mail_templates/`. Setup: [Password reset mail](../infrastructure/password-reset-mail.md).
 - `ioSchema` describes the function: `methodName`, `params`, `returnType`, `mutateParamIndex` and `compareMode` (`EXACT`, `UNORDERED`, `FLOAT_1E6`). The input of a test is a JSON list with one entry for each parameter. `app/questions/schema_utils.py` checks this when a question is saved.
 
 ### Limits
@@ -88,6 +95,7 @@ The live quiz is not in the API. It has [its own service](../architecture/live-q
 |---|---|
 | `users` | An account, with the face signature if enrolled |
 | `sessions` | An active login session (`_id` is SHA-256 of the token, `userId`, `createdAt`, `expiresAt` with TTL index) |
+| `password_resets` | One active 6-digit password reset code per email (`_id` is trimmed lowercase email, `codeHash`, `tries`, `createdAt`, `expiresAt` with TTL index; code always checks `expiresAt` itself) |
 | `admin`, `admins` | An admin's email |
 | `catalog` | A shared list, such as the colleges |
 | `questions` | A question with its tests |

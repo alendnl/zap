@@ -52,6 +52,9 @@ def ensure_indexes(db) -> None:
         if hasattr(db, "sessions"):
             db.sessions.create_index([("expiresAt", 1)], expireAfterSeconds=0)
             db.sessions.create_index([("userId", 1)])
+        # password_resets indexes (TTL removes expired codes eventually; code also checks expiresAt):
+        if hasattr(db, "password_resets"):
+            db.password_resets.create_index([("expiresAt", 1)], expireAfterSeconds=0)
         # catalog indexes:
         if hasattr(db, "catalog"):
             db.catalog.create_index([("key", 1)], unique=True)

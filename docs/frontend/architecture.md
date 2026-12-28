@@ -7,7 +7,7 @@
 | Path | What it is |
 |---|---|
 | `/` | Home with the tabs from `src/config/tabs.ts`: basic concepts, compiler, contests, quiz. The DSA tab is off |
-| `/login` | Login and signup |
+| `/login`, `/forgot-password` | Login and signup, and 6-digit email password reset (works logged in or out; state kept in memory only) |
 | `/contests`, `/contest/[slug]` | List of contests, and one attempt |
 | `/admin` | Overview, with `/users`, `/questions`, `/mcq`, `/contests`, `/contests/analytics`, `/quiz`, `/attendance` |
 | `/faculty/questions*`, `/admin/studio/*`, `/admin/dashboard/*` | Old addresses. Redirected via `redirects()` in `next.config.js` |
@@ -31,7 +31,7 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 - All services call the API through the single client `src/lib/apiClient.ts` (`api.get/post/put/delete`), which sets `X-ZAP-ENV` from `services/environment.ts` (always `production`), sends `Authorization: Bearer <token>`, enforces a 30 s default timeout (50 s for compiler, 20 s for contest finish/result), normalizes errors to `ApiError`, and coalesces concurrent `401` responses into a single sign-out. `src/lib/__tests__/noRawFetch.test.ts` guards against any raw `fetch()` call outside `apiClient.ts`.
 - Server data caching uses `@tanstack/react-query` via `src/context/QueryProvider.tsx` (30 s stale time, no refetch on focus, up to 2 retries on `isTemporary` errors only, cleared on sign-out) with shared keys in `src/lib/queryKeys.ts`. Submission polling, and contest saving/finishing intentionally manage their own timing outside React Query. A running live quiz is pushed.
 - `services/quizApi.ts` uses the same client with another address, `NEXT_PUBLIC_QUIZ_URL` (`config/quizService.ts`), and without `X-ZAP-ENV`.
-- The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `AuthProvider` (`src/context/AuthProvider.tsx`) verifies it once on load via `GET /api/v1/auth/me` and redirects unauthenticated visitors on every route except `/login` to `/login?next=...` (validated by `lib/authRedirect.ts`). Connection errors show a retry state instead of signing out. `useAuthSession` reads the verified session and `isAdmin` from context.
+- The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `AuthProvider` (`src/context/AuthProvider.tsx`) verifies it once on load via `GET /api/v1/auth/me` and redirects unauthenticated visitors on every route except `/login` and `/forgot-password` to `/login?next=...` (validated by `lib/authRedirect.ts`). Connection errors show a retry state instead of signing out. `useAuthSession` reads the verified session and `isAdmin` from context.
 - `AdminAuthGuard` hides admin pages from others. Protection belongs on the server.
 
 ## Parts that need care

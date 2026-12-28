@@ -9,6 +9,8 @@ PUBLIC_ROUTES = {
     ("GET", "/health"),
     ("POST", "/api/v1/auth/signup"),
     ("POST", "/api/v1/auth/login"),
+    ("POST", "/api/v1/auth/password/code"),
+    ("POST", "/api/v1/auth/password/reset"),
     ("GET", "/api/v1/auth/colleges"),
     # FastAPI docs/schema routes
     ("GET", "/openapi.json"),

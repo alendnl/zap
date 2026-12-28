@@ -13,6 +13,8 @@ export interface StudentAuthViewProps {
   intendedProblemSlug?: string | null;
   intendedProblemTitle?: string | null;
   initialMode?: AuthMode;
+  initialEmail?: string;
+  passwordChanged?: boolean;
 }
 
 const SAMPLE_PYTHON_LINES = [
@@ -35,8 +37,10 @@ export const StudentAuthView: React.FC<StudentAuthViewProps> = ({
   intendedProblemSlug,
   intendedProblemTitle,
   initialMode = "login",
+  initialEmail = "",
+  passwordChanged = false,
 }) => {
-  const form = useAuthForm({ initialMode, onSuccess });
+  const form = useAuthForm({ initialMode, initialEmail, onSuccess });
   const isSignup = form.mode === "signup";
 
   return (
@@ -156,6 +160,16 @@ export const StudentAuthView: React.FC<StudentAuthViewProps> = ({
                 : "Sign in with your student email or roll number to resume your workspace."}
             </p>
           </div>
+
+          {passwordChanged && !isSignup && (
+            <div
+              role="status"
+              className="mb-5 flex items-center gap-2.5 rounded-xl border border-[var(--easy)]/30 bg-[var(--easy-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--easy)]"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Your password was changed. Please sign in.</span>
+            </div>
+          )}
 
           {intendedProblemSlug && (
             <div className="mb-5 flex items-start gap-3 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3.5">

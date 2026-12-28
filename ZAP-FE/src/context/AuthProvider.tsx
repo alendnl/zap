@@ -42,7 +42,12 @@ export interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function isPublicPath(pathname: string | null): boolean {
-  return pathname === "/login" || pathname === "/login/";
+  return (
+    pathname === "/login" ||
+    pathname === "/login/" ||
+    pathname === "/forgot-password" ||
+    pathname === "/forgot-password/"
+  );
 }
 
 function getCurrentPathWithSearch(): string {

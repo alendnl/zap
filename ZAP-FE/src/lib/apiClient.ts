@@ -87,7 +87,9 @@ function isAuthBypassPath(path: string): boolean {
   return (
     clean === "/api/v1/auth/login" ||
     clean === "/api/v1/auth/signup" ||
-    clean === "/api/v1/auth/logout"
+    clean === "/api/v1/auth/logout" ||
+    clean === "/api/v1/auth/password/code" ||
+    clean === "/api/v1/auth/password/reset"
   );
 }
 

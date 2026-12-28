@@ -141,4 +141,24 @@ export const authApi = {
     setStoredStudent(updated);
     return updated;
   },
+
+  requestPasswordCode: async (
+    email: string
+  ): Promise<{ validSeconds: number; resendSeconds: number }> =>
+    api.post<{ validSeconds: number; resendSeconds: number }>("/api/v1/auth/password/code", {
+      body: { email },
+      skipAuthRedirect: true,
+      skipAuthHeader: true,
+    }),
+
+  resetPassword: async (payload: {
+    email: string;
+    code: string;
+    newPassword: string;
+  }): Promise<void> =>
+    api.post<void>("/api/v1/auth/password/reset", {
+      body: payload,
+      skipAuthRedirect: true,
+      skipAuthHeader: true,
+    }),
 };

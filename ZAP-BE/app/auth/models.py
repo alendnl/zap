@@ -55,3 +55,18 @@ class AuthMeResponse(BaseModel):
 
 class CollegesCatalogResponse(BaseModel):
     colleges: list[str]
+
+
+class PasswordCodeRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=150)
+
+
+class PasswordCodeResponse(BaseModel):
+    validSeconds: int = 300
+    resendSeconds: int = 60
+
+
+class PasswordResetRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=150)
+    code: str = Field(..., min_length=1, max_length=32)
+    newPassword: str = Field(..., min_length=1, max_length=200)

@@ -1,0 +1,9 @@
+Hi {first_name},
+
+Use this code to reset your ZAP password:
+
+{code}
+
+It works for 5 minutes.
+
+If you did not ask for this, you can ignore this mail. Your password stays the same.

@@ -44,6 +44,8 @@ function LoginContent() {
   const problemParam = searchParams.get("problem") || searchParams.get("id");
   const initialMode =
     searchParams.get("mode") === "signup" ? "signup" : "login";
+  const initialEmail = searchParams.get("email") || "";
+  const passwordChanged = searchParams.get("reset") === "1";
 
   const destination = useMemo(
     () => buildPostLoginUrl(searchParams),
@@ -62,6 +64,8 @@ function LoginContent() {
     <StudentAuthView
       intendedProblemSlug={problemParam}
       initialMode={initialMode}
+      initialEmail={initialEmail}
+      passwordChanged={passwordChanged}
       onSuccess={() => {
         router.replace(destination);
       }}

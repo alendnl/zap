@@ -22,6 +22,7 @@ export function getPassingYearOptions(): number[] {
 
 export interface UseAuthFormOptions {
   initialMode?: AuthMode;
+  initialEmail?: string;
   onSuccess: (student: Student) => void;
 }
 
@@ -57,6 +58,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function useAuthForm({
   initialMode = "login",
+  initialEmail = "",
   onSuccess,
 }: UseAuthFormOptions): UseAuthFormResult {
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -73,7 +75,7 @@ export function useAuthForm({
     queryFn: ({ signal }) => authApi.getColleges(signal),
     staleTime: 5 * 60_000,
   });
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
