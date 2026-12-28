@@ -42,6 +42,15 @@ Handles student code submissions and run requests:
 - `GET /api/v1/submissions?userId=&questionId=&mode=&limit=50` — Query submission history with filtering. Returns lightweight `SubmissionSummary[]` (omits large `sourceCode` and detailed `testResults` for fast responses).
 - `POST /api/v1/submissions/{submission_id}/cancel` — Abort a queued or running submission. One that is already finished is returned unchanged.
 
+**Contests.** With a `contestId`, `POST /api/v1/submissions` answers 403 after the student's end or finish. These parts of the contest API belong to it:
+
+- `POST /api/v1/contests/{id}/start` and `/sync` also return `endsAt` and `serverNow`, the student's end and the time now by the server's clock.
+- `POST /api/v1/contests/{id}/submit` finishes the contest. With `onlyIfEnded: true` it answers 409 with `endsAt` and `serverNow` if there is time left. The result has `pendingSubmits` (ids still running; empty means final), and each question `pending` and `systemError`. New question states: `CHECKING` (nothing finished yet) and `ATTEMPTED` (code typed, no Submit).
+- `GET /api/v1/contests/{contest_id}/results/{session_id}?waiting_for=<ids>` returns `{ changed, submission }`. It costs one small read while nothing has changed.
+- `GET /api/v1/contests/{id}/submissions` and `/analytics` (admin) return `checkingCount`, and each student `checking` and `systemErrors`. The filter `status=SYSTEM_ERROR` lists the students a system error may have cost marks.
+
+The rules are in [Finishing a contest while code is still running](../architecture/compiler-request-lifecycle.md#finishing-a-contest-while-code-is-still-running).
+
 ### 1.3 Direct Playground Compiler (`/api/v1/compiler/run`)
 - `POST /api/v1/compiler/run` — Synchronous playground execution endpoint.
   - Body: `{ language, sourceCode, stdin, timeoutMs, memoryMb }`.

@@ -223,6 +223,24 @@ class MCQService:
 
         return None
 
+    def get_questions(self, question_ids: List[str]) -> Dict[str, MCQQuestion]:
+        """Like get_question for each id, in one read."""
+        coll = self._get_collection()
+        if coll is None:
+            found = {i: self.get_question(i) for i in question_ids}
+            return {i: q for i, q in found.items() if q}
+        from bson import ObjectId
+        object_ids = [ObjectId(i) for i in question_ids if ObjectId.is_valid(i)]
+        by_name: Dict[str, MCQQuestion] = {}
+        for doc in coll.find({"$or": [
+            {"_id": {"$in": question_ids + object_ids}}, {"id": {"$in": question_ids}}, {"slug": {"$in": question_ids}},
+        ]}):
+            names = [str(doc.pop("_id")), doc.get("id"), doc.get("slug")]
+            doc["id"] = doc.get("id") or names[0]
+            question = MCQQuestion(**doc)
+            by_name.update({name: question for name in names if name})
+        return {i: by_name[i] for i in question_ids if i in by_name}
+
     def list_questions(
         self,
         category: Optional[str] = None,

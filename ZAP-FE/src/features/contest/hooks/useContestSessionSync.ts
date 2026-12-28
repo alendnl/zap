@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTemporary } from "@/lib/submissionPolling";
 import { contestApi } from "@/services/contestApi";
 import type {
-  CodingDelta, CodingProblemState, ContestCodingQuestion, ContestSessionSyncRequest,
+  ContestClock, CodingDelta, CodingProblemState, ContestCodingQuestion, ContestSessionSyncRequest,
   ContestStartResponse, ContestSubmitResponse, MCQDelta, ProctoringDelta, ProctoringTelemetry, ReviewDelta,
 } from "@/types/contest";
 
@@ -19,6 +20,8 @@ interface LocalContestCache {
   proctoring?: ProctoringTelemetry;
   timeSpentSeconds?: number;
 }
+
+const RESEND_AFTER_MS = 10_000;
 
 const STATUS_RANK: Record<string, number> = { UNATTEMPTED: 0, ATTEMPTED: 1, SUBMITTED: 2, ACCEPTED: 3 };
 
@@ -81,11 +84,12 @@ export interface UseContestSessionSyncOptions {
   isSubmitted: boolean;
   getTimeSpent: () => number;
   onSessionFinalized: (submission?: ContestSubmitResponse | null) => void;
+  onClock: (clock: ContestClock) => void;
 }
 
 export function useContestSessionSync({
   contestIdOrSlug, contestId, studentId, studentEmail, studentName, codingQuestions,
-  initialSession, isSubmitted, getTimeSpent, onSessionFinalized,
+  initialSession, isSubmitted, getTimeSpent, onSessionFinalized, onClock,
 }: UseContestSessionSyncOptions) {
   const storageKey = `zap.contest.${contestId}.${studentId}`;
 
@@ -143,6 +147,8 @@ export function useContestSessionSync({
   getTimeSpentRef.current = getTimeSpent;
   const onFinalizedRef = useRef(onSessionFinalized);
   onFinalizedRef.current = onSessionFinalized;
+  const onClockRef = useRef(onClock);
+  onClockRef.current = onClock;
 
   const snapshotRef = useRef({ mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, proctoring });
   snapshotRef.current = { mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, proctoring };
@@ -173,6 +179,10 @@ export function useContestSessionSync({
     try { if (typeof window !== "undefined") localStorage.removeItem(storageKey); } catch {}
   }, [storageKey]);
 
+  const resendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveAllRef = useRef<() => void>(() => {});
+  useEffect(() => () => { if (resendTimerRef.current) clearTimeout(resendTimerRef.current); }, []);
+
   const sendSync = useCallback((
     payload: Omit<ContestSessionSyncRequest, "studentId" | "studentEmail" | "studentName" | "timeSpentSeconds">,
     onSuccess?: () => void
@@ -182,17 +192,29 @@ export function useContestSessionSync({
       .then((res) => {
         if (!activeRef.current) return;
         onSuccess?.();
+        if (res?.endsAt && res.serverNow) onClockRef.current({ endsAt: res.endsAt, serverNow: res.serverNow, receivedAt: Date.now() });
         if (res?.alreadySubmitted || res?.timeExpired || res?.status === "SUBMITTED") onFinalizedRef.current(res.submission ?? null);
       })
-      .catch((err) => { if (activeRef.current) console.warn("Contest session sync warning:", err); });
+      .catch((err) => {
+        if (!activeRef.current) return;
+        console.warn("Contest session sync warning:", err);
+        // The server takes nothing after the end, so what got lost must arrive before.
+        if (!isTemporary(err) || resendTimerRef.current) return;
+        resendTimerRef.current = setTimeout(() => { resendTimerRef.current = null; saveAllRef.current(); }, RESEND_AFTER_MS);
+      });
   }, [contestIdOrSlug, studentEmail, studentId, studentName]);
+
+  const saveAll = useCallback(() => {
+    const snap = snapshotRef.current;
+    sendSync({ isDelta: false, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt, reviewedQuestionIds: Array.from(snap.reviewedQuestionIds), codingState: snap.codingState, proctoring: snap.proctoring }, () => persistCache({ pendingMcqSync: false }));
+  }, [persistCache, sendSync]);
+  saveAllRef.current = saveAll;
 
   const runInitialSync = useCallback(() => {
     if (isSubmitted || initialSyncDoneRef.current) return;
     initialSyncDoneRef.current = true;
-    const snap = snapshotRef.current;
-    sendSync({ isDelta: false, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt, reviewedQuestionIds: Array.from(snap.reviewedQuestionIds), codingState: snap.codingState, proctoring: snap.proctoring }, () => persistCache({ pendingMcqSync: false }));
-  }, [isSubmitted, persistCache, sendSync]);
+    saveAll();
+  }, [isSubmitted, saveAll]);
 
   const syncMcqDelta = useCallback((next: Record<string, string>, mcqDelta: MCQDelta) => {
     const nextTimes = { ...snapshotRef.current.mcqSubmittedAt };

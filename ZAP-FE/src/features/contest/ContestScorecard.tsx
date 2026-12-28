@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Code2, ExternalLink, Eye, EyeOff, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, Code2, ExternalLink, Eye, EyeOff, Loader2, Lock, ShieldCheck, Timer, X, Zap } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { getDifficultyStyle } from "@/config/statusStyles";
+import { formatVerdictLabel, getDifficultyStyle } from "@/config/statusStyles";
 import { cn } from "@/lib/cn";
+import { contestItemLabel } from "@/lib/contestFinish";
 import type { CodingProblemState, Contest, ContestCodingQuestion, ContestSubmitResponse, MCQReviewItem, ProctoringTelemetry } from "@/types/contest";
 import { ContestQuestionReviewModal } from "./ContestQuestionReviewModal";
 import { formatContestTimer } from "./hooks/useContestTimer";
@@ -128,6 +129,7 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
   const totalInfractions = proctoring.tabSwitchCount + proctoring.copyPasteAttempts + proctoring.fullscreenExitCount;
   const hasMcq = result.mcqTotalCount > 0;
   const hasCoding = result.codingTotalCount > 0;
+  const isPending = Boolean(result.pendingSubmits?.length);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col">
@@ -159,15 +161,25 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-stretch gap-3">
-              <ScoreBadge label="Overall Score" value={`${Math.round(result.percentage)}%`} sub={`${result.totalScore} / ${result.maxTotalScore} pts`} tone="text-[var(--accent)]" />
+              <ScoreBadge label="Overall Score" value={`${Math.round(result.percentage)}%`} sub={`${result.totalScore} / ${result.maxTotalScore} pts${isPending ? " so far" : ""}`} tone="text-[var(--accent)]" />
               {hasMcq && <ScoreBadge label="MCQ Score" value={`${Math.round(result.mcqPercentage ?? result.mcqScore)}%`} sub={`${result.mcqCorrectCount} / ${result.mcqTotalCount} correct`} tone="text-[var(--info)]" />}
-              {hasCoding && <ScoreBadge label="Coding Avg" value={`${Math.round(result.codingScore)}%`} sub={`${result.codingProblemsAttempted} / ${result.codingTotalCount} attempted`} tone="text-[var(--easy)]" />}
+              {hasCoding && <ScoreBadge label="Coding Avg" value={`${Math.round(result.codingScore)}%`} sub={isPending ? "so far" : `${result.codingProblemsAttempted} / ${result.codingTotalCount} attempted`} tone="text-[var(--easy)]" />}
             </div>
           </div>
 
+          {isPending && (
+            <div role="status" className="p-4 rounded-xl bg-[var(--info-bg)] border border-[var(--info)]/30 text-xs flex items-start gap-2.5">
+              <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[var(--info)]" aria-hidden />
+              <div>
+                <p className="font-semibold text-[var(--info)]">Still checking. Your marks will update on their own.</p>
+                <p className="mt-0.5 text-[var(--ink)]/80">Some of your code is still running, so the overall score, the total points and the coding average can still go up. You can close this page and come back later.</p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-[var(--inset)] border border-[var(--border)] p-3.5 rounded-xl">
-              <span className="text-[11px] text-[var(--muted)]">Total Points</span>
+              <span className="text-[11px] text-[var(--muted)]">Total Points{isPending && " so far"}</span>
               <div className="text-lg font-bold font-mono text-[var(--ink)] mt-1 tabular-nums">{result.totalScore} <span className="text-xs text-[var(--muted)]">/ {result.maxTotalScore}</span></div>
             </div>
             {hasMcq && (
@@ -243,6 +255,8 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
                 const isAccepted = item.status === "ACCEPTED" || item.score === 100;
                 const isPartial = item.status === "PARTIAL" || (item.score > 0 && item.score < 100);
                 const isUnattempted = item.status === "UNATTEMPTED";
+                const isChecking = item.status === "CHECKING";
+                const label = isAccepted ? "Accepted" : isPartial ? "Partial" : contestItemLabel(item.status) ?? formatVerdictLabel(item.status || "FAILED");
                 const questionDetail = codingQuestionById.get(item.questionId);
                 const canInspect = isCompletedContest && Boolean(questionDetail);
                 return (
@@ -263,7 +277,7 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
                     }
                     className={cn(
                       "bg-[var(--surface)] border rounded-2xl p-5 space-y-3 transition-colors",
-                      isAccepted ? "border-[var(--easy)]/30" : isPartial ? "border-[var(--med)]/30" : isUnattempted ? "border-[var(--border)]" : "border-[var(--hard)]/30",
+                      isAccepted ? "border-[var(--easy)]/30" : isPartial ? "border-[var(--med)]/30" : isUnattempted || isChecking ? "border-[var(--border)]" : "border-[var(--hard)]/30",
                       canInspect && "cursor-pointer hover:border-[var(--accent)]"
                     )}
                   >
@@ -273,14 +287,22 @@ export const ContestScorecard: React.FC<ContestScorecardProps> = ({
                     </div>
                     <div className="py-3 border-y border-[var(--border-muted)] flex items-baseline justify-between">
                       <span className="text-xs text-[var(--muted)]">Score</span>
-                      <span className={cn("text-2xl font-mono font-bold tabular-nums", isAccepted ? "text-[var(--easy)]" : isPartial ? "text-[var(--med)]" : isUnattempted ? "text-[var(--muted)]" : "text-[var(--hard)]")}>{item.score}%</span>
+                      <span className={cn("text-2xl font-mono font-bold tabular-nums", isAccepted ? "text-[var(--easy)]" : isPartial ? "text-[var(--med)]" : isUnattempted || isChecking ? "text-[var(--muted)]" : "text-[var(--hard)]")}>{isChecking ? "…" : `${item.score}%`}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
-                      <Badge variant={isAccepted ? "easy" : isPartial ? "warning" : isUnattempted ? "neutral" : "hard"}>
-                        {isUnattempted ? "UNATTEMPTED" : isAccepted ? "ACCEPTED" : isPartial ? "PARTIAL" : item.status || "FAILED"}
+                      <Badge variant={isAccepted ? "easy" : isPartial ? "warning" : isUnattempted ? "neutral" : isChecking || item.status === "SYSTEM_ERROR" ? "info" : "hard"}>
+                        {label}
                       </Badge>
                       <span className="font-mono text-[11px] text-[var(--muted)] tabular-nums">{item.passedTestCases ?? 0} / {item.totalTestCases ?? 0} tests</span>
                     </div>
+                    {item.pending && (
+                      <p className="text-[11px] text-[var(--info)] leading-relaxed">Still checking. Your marks will update on their own.</p>
+                    )}
+                    {item.systemError && !item.pending && (
+                      <p className="text-[11px] text-[var(--muted)] leading-relaxed">
+                        A system error on our side stopped a submission of yours, so it got no marks. {item.score > 0 ? "Your best other submission counts." : "Please tell your teacher."}
+                      </p>
+                    )}
                     {canInspect && (
                       <div className="pt-1 flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent)]">
                         <Eye className="w-3.5 h-3.5" />

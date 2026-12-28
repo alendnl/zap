@@ -10,6 +10,12 @@ import type { WarningToastState } from "./hooks/useContestProctoring";
 export interface ContestOverlaysProps {
   isTimeUp: boolean;
   isSubmitted: boolean;
+  /** Tries to finish after the end that did not reach the server. */
+  finishRetries: number;
+  /** The server refused to finish, so trying again by itself does not help. */
+  finishError: string | null;
+  onRetryFinish: () => void;
+  onExit: () => void;
   fullscreenExitEnabled: boolean;
   isFullscreen: boolean;
   fullscreenExitCount: number;
@@ -21,6 +27,10 @@ export interface ContestOverlaysProps {
 export const ContestOverlays: React.FC<ContestOverlaysProps> = ({
   isTimeUp,
   isSubmitted,
+  finishRetries,
+  finishError,
+  onRetryFinish,
+  onExit,
   fullscreenExitEnabled,
   isFullscreen,
   fullscreenExitCount,
@@ -43,13 +53,27 @@ export const ContestOverlays: React.FC<ContestOverlaysProps> = ({
             <div className="space-y-1.5">
               <h3 className="text-lg font-bold text-[var(--ink)]">Contest Time Expired</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Your allocated assessment duration has elapsed. Controls are now locked while the system evaluates and submits your synced work.
+                {finishError
+                  ? "Your contest could not be finished from this page. All code you submitted and all answers that were saved before the end count."
+                  : finishRetries > 0
+                    ? "We cannot reach the server at the moment. All code you submitted and all answers that were saved before the end count. This page keeps trying. You can also close it and open the contest again later."
+                    : "Your allocated assessment duration has elapsed. Controls are now locked while the system evaluates and submits your synced work."}
               </p>
             </div>
-            <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[var(--accent)] py-1">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Finalizing submission &amp; generating scorecard...</span>
-            </div>
+            {finishError ? (
+              <div className="space-y-3">
+                <p role="alert" className="p-3 rounded-xl bg-[var(--inset)] border border-[var(--hard)]/25 text-xs text-[var(--hard)]">{finishError}</p>
+                <div className="flex justify-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={onExit}>Return to Contests</Button>
+                  <Button variant="primary" size="sm" onClick={onRetryFinish}>Try again</Button>
+                </div>
+              </div>
+            ) : (
+              <div role="status" className="flex items-center justify-center gap-2 text-xs font-semibold text-[var(--accent)] py-1">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{finishRetries > 0 ? "Trying again..." : <>Finalizing submission &amp; generating scorecard...</>}</span>
+              </div>
+            )}
           </div>
         </div>
       )}

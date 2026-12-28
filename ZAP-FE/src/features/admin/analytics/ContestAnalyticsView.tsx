@@ -41,6 +41,7 @@ const ContestAnalyticsContent: React.FC<{ student: Student; onLogout: () => void
   const [candidateSubmissions, setCandidateSubmissions] = useState<CandidateSubmissionItem[]>([]);
   const [totalCandidateSubmissions, setTotalCandidateSubmissions] = useState(0);
   const [totalCandidatePages, setTotalCandidatePages] = useState(1);
+  const [checkingCount, setCheckingCount] = useState(0);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
   const [questionBreakdownTab, setQuestionBreakdownTab] = useState<"mcq" | "coding">("mcq");
@@ -95,7 +96,7 @@ const ContestAnalyticsContent: React.FC<{ student: Student; onLogout: () => void
     try {
       const data = await contestApi.getSubmissions(selectedContestSlug, candidatePage, CANDIDATES_PER_PAGE, debouncedSearch.trim() || undefined, statusFilter !== "ALL" ? statusFilter : undefined, sortBy, integrityFilter !== "ALL" ? integrityFilter : undefined);
       if (seq !== submissionsSeqRef.current) return;
-      setCandidateSubmissions(data.submissions || []); setTotalCandidateSubmissions(data.totalSubmissions || 0); setTotalCandidatePages(data.totalPages || 1);
+      setCandidateSubmissions(data.submissions || []); setTotalCandidateSubmissions(data.totalSubmissions || 0); setTotalCandidatePages(data.totalPages || 1); setCheckingCount(data.checkingCount ?? 0);
     } catch (err: unknown) {
       if (seq === submissionsSeqRef.current) setSubmissionsError(err instanceof Error ? err.message : "Failed to load candidate submissions.");
     } finally { if (seq === submissionsSeqRef.current) setLoadingSubmissions(false); }
@@ -210,7 +211,7 @@ const ContestAnalyticsContent: React.FC<{ student: Student; onLogout: () => void
             </div>
             <QuestionBreakdownTabs activeTab={questionBreakdownTab} onTabChange={setQuestionBreakdownTab} mcqQuestions={analytics.mcqStats?.questions || []} codingProblems={analytics.codingStats?.problems || []} mcqPage={mcqStatsPage} onMcqPageChange={setMcqStatsPage} codingPage={codingStatsPage} onCodingPageChange={setCodingStatsPage} />
             <CandidateSubmissionsTable
-              submissions={candidateSubmissions} totalCount={totalCandidateSubmissions} maxContestPoints={analytics.contest.totalPoints}
+              submissions={candidateSubmissions} totalCount={totalCandidateSubmissions} checkingCount={checkingCount} maxContestPoints={analytics.contest.totalPoints}
               page={candidatePage} totalPages={totalCandidatePages} pageSize={CANDIDATES_PER_PAGE} loading={loadingSubmissions} error={submissionsError}
               search={candidateSearch} statusFilter={statusFilter} integrityFilter={integrityFilter} sortBy={sortBy} resettingCandidateId={resettingCandidateId}
               formatDuration={formatDuration}

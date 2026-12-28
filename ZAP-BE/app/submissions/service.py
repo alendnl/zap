@@ -24,10 +24,10 @@ _UNFINISHED = [SubmissionStatus.QUEUED.value, SubmissionStatus.RUNNING.value]
 
 # "Far too old", see fail_if_too_old. Cloud Tasks tries for 2 hours, and both judges take over
 # a submission without a sign of life after 120 seconds at most.
-_TOO_OLD_AGE = timedelta(hours=4)
+TOO_OLD_AGE = timedelta(hours=4)
 _TOO_OLD_SILENCE = timedelta(seconds=120)
 # Older ones are left alone. The user decided that for the 64 of 10 December 2026.
-_TOO_OLD_RULE_START = "2026-12-11T00:00:00+00:00"
+TOO_OLD_RULE_START = "2026-12-11T00:00:00+00:00"
 
 
 class SubmissionService:
@@ -44,11 +44,13 @@ class SubmissionService:
 
     def create_submission(self, req: SubmissionCreateRequest) -> Submission:
         """Saves a submission and sends it to the judge. Raises QueueError if it was not sent;
-        then it is not left QUEUED, and the student can submit again."""
+        then it is not left QUEUED, and the student can submit again. Raises ContestClosed, before
+        anything is saved, if its contest is over for this student."""
         self.queue.check()
         raw_user_id = (req.userId or "").strip()
         user_id = raw_user_id or str(uuid.uuid4())
         user_email = None
+        student_ids = [raw_user_id] if raw_user_id else []
 
         users_coll = getattr(self.db, "users", None) if self.db is not None else None
         if users_coll is not None and raw_user_id:
@@ -63,6 +65,7 @@ class SubmissionService:
             if user_doc:
                 user_id = user_doc.get("id") or user_doc.get("_id")
                 user_email = user_doc.get("email")
+                student_ids += [i for i in (user_id, user_doc.get("studentId")) if i]
 
         now_iso = datetime.now(timezone.utc).isoformat()
         submitted_at = req.submittedAt or now_iso
@@ -88,7 +91,15 @@ class SubmissionService:
         doc["_id"] = submission.id
         coll = self._get_collection()
         if coll is not None:
-            coll.insert_one(doc)
+            if submission.contestId:
+                from app.contests import submits
+                submits.accept(self.db, submission, student_ids)
+            try:
+                coll.insert_one(doc)
+            except Exception:
+                if submission.contestId and submission.mode == SubmissionMode.SUBMIT:
+                    submits.take_back(self.db, submission)
+                raise
         else:
             self._memory_store[submission.id] = doc
 
@@ -505,10 +516,10 @@ class SubmissionService:
         sort like the times themselves.
         """
         now = datetime.now(timezone.utc)
-        created_before = (now - _TOO_OLD_AGE).isoformat()
+        created_before = (now - TOO_OLD_AGE).isoformat()
         if (
             submission.status.value not in _UNFINISHED
-            or not _TOO_OLD_RULE_START <= submission.createdAt < created_before
+            or not TOO_OLD_RULE_START <= submission.createdAt < created_before
         ):
             return submission
         current = self.update_submission_status(
@@ -517,7 +528,7 @@ class SubmissionService:
             verdict=SubmissionVerdict.SYSTEM_ERROR,
             error_message="System error, please submit again.",
             only_if={
-                "createdAt": {"$gte": _TOO_OLD_RULE_START, "$lt": created_before},
+                "createdAt": {"$gte": TOO_OLD_RULE_START, "$lt": created_before},
                 # Also true if it is missing or null.
                 "startedAt": {"$not": {"$gte": (now - _TOO_OLD_SILENCE).isoformat()}},
             },

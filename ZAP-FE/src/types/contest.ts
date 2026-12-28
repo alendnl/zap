@@ -174,12 +174,23 @@ export interface CodingProblemState {
   timeSpentSeconds?: number;
 }
 
+/** The student's end and the time now by the server's clock, and when this arrived by the computer's. */
+export interface ContestClock {
+  endsAt: string;
+  serverNow: string;
+  receivedAt: number;
+}
+
 export interface ContestStartResponse {
   contest: Contest;
   mcqQuestions: ContestMCQQuestion[];
   codingQuestions: ContestCodingQuestion[];
   startedAt: string;
   serverNow?: string;
+  /** Missing from an API of before December 2026. */
+  endsAt?: string | null;
+  /** Set by contestApi, see ContestClock. */
+  receivedAt?: number;
   sessionId: string;
   alreadySubmitted?: boolean;
   submission?: ContestSubmitResponse | null;
@@ -256,6 +267,8 @@ export interface ContestSubmitRequest {
   proctoring?: ProctoringTelemetry;
   timeSpentSeconds: number;
   isAutoSubmitted?: boolean;
+  /** Answered with 409 and the real end if the server's clock says that there is time left. */
+  onlyIfEnded?: boolean;
 }
 
 export interface MCQReviewOption {
@@ -305,6 +318,15 @@ export interface CodingReviewItem {
   percentage?: number;
   submittedAt?: string;
   timeSpentSeconds?: number;
+  /** Code is still running and can raise the score. */
+  pending?: boolean;
+  /** A system error may have cost marks. */
+  systemError?: boolean;
+}
+
+export interface ContestResultUpdate {
+  changed: boolean;
+  submission?: ContestSubmitResponse | null;
 }
 
 export interface ContestSubmitResponse {
@@ -332,6 +354,8 @@ export interface ContestSubmitResponse {
   proctoring?: ProctoringTelemetry;
   codingState?: Record<string, CodingProblemState>;
   isAutoSubmitted?: boolean;
+  /** Submits that are still running. Empty or missing: the marks are final. */
+  pendingSubmits?: string[];
 }
 
 export interface ScoreBucket {
@@ -379,6 +403,10 @@ export interface CandidateSubmissionItem {
   studentEmail: string;
   studentName?: string;
   rank?: number;
+  /** The score, and so the rank, can still rise. */
+  checking?: boolean;
+  /** Ids of questions where a system error may have cost marks. */
+  systemErrors?: string[];
   status: "SUBMITTED" | "IN_PROGRESS" | string;
   isAutoSubmitted?: boolean;
   startedAt?: string;
@@ -430,6 +458,7 @@ export interface ContestAnalyticsResponse {
   page?: number;
   limit?: number;
   totalPages?: number;
+  checkingCount?: number;
 }
 
 export interface ContestSubmissionsResponse {
@@ -438,4 +467,6 @@ export interface ContestSubmissionsResponse {
   page: number;
   limit: number;
   totalPages: number;
+  /** Finished students of the whole contest whose code is still running. */
+  checkingCount?: number;
 }

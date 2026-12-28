@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pollSubmission } from "@/lib/submissionPolling";
 import { submissionsApi } from "@/services/submissionsApi";
-import type { Submission, SubmissionCreateRequest, SubmissionMode } from "@/types/compiler";
+import type { Submission, SubmissionCreateRequest, SubmissionCreateResponse, SubmissionMode } from "@/types/compiler";
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 4;
@@ -16,6 +16,8 @@ export interface ActiveSubmissionState extends Partial<Submission> {
 }
 
 export interface UseSubmissionPollingOptions {
+  /** Called at once, so that the id is known even if the student moves on before the answer. */
+  onSend?: (req: SubmissionCreateRequest, created: Promise<SubmissionCreateResponse>) => void;
   onStatusUpdate?: (submission: Submission) => void;
   onComplete?: (submission: Submission) => void;
   onError?: (message: string) => void;
@@ -114,7 +116,9 @@ export function useSubmissionPolling(
       const currentPollId = ++activePollIdRef.current;
 
       try {
-        const createRes = await submissionsApi.create(req);
+        const created = submissionsApi.create(req);
+        callbacksRef.current.onSend?.(req, created);
+        const createRes = await created;
         if (activePollIdRef.current !== currentPollId) return null;
 
         executionTimestampsRef.current.push(Date.now());

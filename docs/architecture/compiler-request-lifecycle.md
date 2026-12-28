@@ -225,7 +225,18 @@ sequenceDiagram
 - **Source File**: `SubmissionService.fail_if_too_old` in `ZAP-BE/app/submissions/service.py`
 - When a page asks for one submission or for the list, the API marks a submission `FAILED` / `SYSTEM_ERROR` with "System error, please submit again." if all of this is true, checked in one update: still `QUEUED` or `RUNNING`, created more than 4 hours ago, and `startedAt` missing or more than 120 seconds old. There is no clean-up job.
 - A job that arrives later finds the submission finished and does nothing.
-- **Submissions created before 11 December 2026 are left alone** (`_TOO_OLD_RULE_START`), because the user decided so for the 64 that got stuck on 10 December. They stay `QUEUED` or `RUNNING`: the list shows that status.
+- **Submissions created before 11 December 2026 are left alone** (`TOO_OLD_RULE_START`), because the user decided so for the 64 that got stuck on 10 December. They stay `QUEUED` or `RUNNING`: the list shows that status.
+
+### Finishing a contest while code is still running
+- **Source Files**: `ZAP-BE/app/contests/submits.py` (the rules), `ContestService._finish` and `_update_late_marks` in `ZAP-BE/app/contests/service.py`, `ZAP-FE/src/lib/contestFinish.ts`, `ZAP-FE/src/features/contest/ContestArena.tsx`. The same for both judges.
+- **Rule**: a Submit that the API accepted before the student's end always counts, however long it runs. For each question the best one counts: accepted first, then most hidden tests passed. A system error or a cancel gives no marks. Marks come only from submissions in the database, never from numbers or ids the page sends. Runs never count.
+- **The end** is by the server's clock: start plus time limit, the contest's `endTime`, or `endedAt` (when an admin completed or archived it), whichever is first. It is worked out each time, so a new time limit also applies to running attempts.
+- **The lock**: after the finish, or 5 seconds after the end (`GRACE`), `POST /submissions` with this `contestId` answers 403 for Run and Submit, and answers are not saved any more. Without an attempt in this contest, a submission is accepted as before.
+- **No Submit gets lost between the two**: accepting a Submit writes its id into the attempt (`submits`) in the same update that checks that it is still open, before the submission itself is saved. The finish locks the attempt only if nothing has changed since it was read (`updatedAt`), and otherwise works the marks out again. A second finish returns the first result.
+- **Late results**: ids that can still change the marks are in `pendingSubmits`. The field exists only while there are any. Whoever opens the scorecard, leaderboard, analytics or a student's details adds results that have arrived. This changes only the coding marks and totals, not multiple choice, time spent or finish time, so ties are decided as before. There is no job for it. After a system error `systemErrors` lists the questions.
+- **The page**: a Submit that is on its way reaches the server first. Then the contest is finished. Then "We are checking your last code" for at most 30 seconds (`RESULT_WAIT_MS`), asking every 2 seconds, one request at a time. Then the scorecard opens, says "Still checking", and asks every 20 seconds while it is on screen.
+- **No connection**: the button tries for 15 seconds and gives the page back. When the time is up, the page tries until it works. If it is closed, the server finishes the attempt when anyone next opens it.
+- **Attempts finished before this rule** have no `pendingSubmits` and are never changed.
 
 ### Cancel
 - `POST /api/v1/submissions/{id}/cancel` changes only a submission that is still `QUEUED` or `RUNNING`, in one update. If it is already finished, the answer is HTTP 200 with the finished submission, which the page then shows. 404 if it does not exist.
@@ -250,6 +261,7 @@ sequenceDiagram
 | **Lease Timeout Reclaim** | Prevents stuck submissions | If an executor crashes mid-execution, a lease older than `TASKS_EXECUTION_LEASE_SECONDS` is reclaimable. |
 | **One End** | A submission is finished once | `update_submission_status` changes only a `QUEUED` or `RUNNING` submission. A cancel, a late result and "far too old" cannot replace each other. |
 | **Far Too Old** | No submission waits forever | See [above](#submissions-that-nobody-will-finish-far-too-old). |
+| **Contest Finish** | A Submit before the end always counts, and one after it never does | See [above](#finishing-a-contest-while-code-is-still-running). |
 | **OIDC Task Verification** | Prevents unauthorized execution | Cloud Tasks Bearer tokens are cryptographically checked against Google's public certs. |
 | **Sequential Polling Latch** | Protects API from client hammering | Client awaits HTTP response before calculating sleep duration ($\ge 5000\text{ms}$). |
 | **Waiting for a Late Result** | A slow or repeated try is not shown as a failure | [`submissionPolling.ts`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-FE/src/lib/submissionPolling.ts) asks for 5 minutes, also while the API or database is down for a moment. Then the page says that the result of a Submit will appear in the submission list. |
@@ -268,6 +280,7 @@ sequenceDiagram
 | **Frontend API Client** | Submissions HTTP client & terminal check | [`ZAP-FE/src/services/submissionsApi.ts`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-FE/src/services/submissionsApi.ts) |
 | **API Router** | `POST /submissions`, `GET /submissions/{id}` | [`ZAP-BE/app/submissions/router.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/app/submissions/router.py) |
 | **Submission Service** | MongoDB document lifecycle & atomic claim | [`ZAP-BE/app/submissions/service.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/app/submissions/service.py) |
+| **Contest marks** | Which Submits are accepted and count, late results | `ZAP-BE/app/contests/submits.py`, `ZAP-BE/app/contests/service.py` |
 | **Task Queue** | Google Cloud Tasks producer | [`ZAP-BE/app/submissions/queue.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/app/submissions/queue.py) |
 | **Executor Task Consumer** | OIDC validation & task claim handler | [`ZAP-BE/executor/tasks/handler.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/tasks/handler.py) |
 | **Judge Engine** | Test iteration, normalization, output diff | [`ZAP-BE/executor/judge/judge.py`](file:///Users/apilav068@apac.comcast.com/zap/ZAP-BE/executor/judge/judge.py) |

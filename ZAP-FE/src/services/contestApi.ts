@@ -5,6 +5,7 @@ import type {
   ContestStartResponse,
   ContestSubmitRequest,
   ContestSubmitResponse,
+  ContestResultUpdate,
   ContestSessionSyncRequest,
   ContestAnalyticsResponse,
   ContestSubmissionsResponse,
@@ -15,6 +16,9 @@ import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
+
+/** So that a request that hangs is repeated. Finishing with many students at once is slower than usual. */
+const FINISH_TIMEOUT_MS = 20_000;
 
 interface ValidationErrorItem {
   loc?: Array<string | number>;
@@ -83,7 +87,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(formatErrorMessage(err, res.status));
+    // The status tells whether trying again can help.
+    throw Object.assign(new Error(formatErrorMessage(err, res.status)), {
+      status: res.status, detail: (err as { detail?: unknown } | null)?.detail,
+    });
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -143,9 +150,9 @@ export const contestApi = {
     if (studentEmail) params.append("student_email", studentEmail);
     if (studentName) params.append("student_name", studentName);
     if (studentCollege) params.append("student_college", studentCollege);
-    return apiFetch(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/start?${params.toString()}`, {
+    return apiFetch<ContestStartResponse>(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/start?${params.toString()}`, {
       method: "POST",
-    });
+    }).then((session) => ({ ...session, receivedAt: Date.now() }));
   },
 
   sync: (
@@ -157,6 +164,8 @@ export const contestApi = {
     alreadySubmitted?: boolean;
     timeExpired?: boolean;
     submission?: ContestSubmitResponse;
+    endsAt?: string;
+    serverNow?: string;
   }> =>
     apiFetch(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/sync`, {
       method: "POST",
@@ -170,7 +179,15 @@ export const contestApi = {
     apiFetch(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/submit`, {
       method: "POST",
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout?.(FINISH_TIMEOUT_MS),
     }),
+
+  /** For a scorecard that waits for running code. */
+  result: (contestId: string, sessionId: string, waitingFor: string[]): Promise<ContestResultUpdate> =>
+    apiFetch(
+      `/api/v1/contests/${encodeURIComponent(contestId)}/results/${encodeURIComponent(sessionId)}?waiting_for=${waitingFor.join(",")}`,
+      { signal: AbortSignal.timeout?.(FINISH_TIMEOUT_MS) }
+    ),
 
   getAnalytics: (
     idOrSlug: string,

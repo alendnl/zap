@@ -43,7 +43,7 @@ export async function pollSubmission({ get, onUpdate, isActive, wait, now = Date
 }
 
 /** No connection, or the API or its database is down for a moment. The submission is safe. */
-function isTemporary(error: unknown): boolean {
+export function isTemporary(error: unknown): boolean {
   const status = (error as { status?: number } | null)?.status;
   return status === undefined || status >= 500 || status === 408 || status === 429;
 }

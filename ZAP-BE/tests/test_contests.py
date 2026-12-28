@@ -44,6 +44,20 @@ def setup_mock_db():
 client = TestClient(app)
 
 
+def save_submit(start: dict, student_id: str, question: int, verdict: str, passed: int, total: int) -> None:
+    """A finished Submit of this contest session in the database. Marks come only from these."""
+    from app.db.mongodb import get_database
+    from app.submissions.models import Submission
+
+    submit = Submission(
+        id=f"sub-{student_id}-{question}", userId=student_id, contestId=start["contest"]["id"],
+        questionId=start["codingQuestions"][question]["id"], language="python", mode="SUBMIT",
+        sourceCode="print(1)", status="COMPLETED", verdict=verdict,
+        tests={"total": total, "passed": passed, "failed": total - passed},
+    )
+    get_database().submissions.insert_one({**submit.model_dump(mode="json"), "_id": submit.id})
+
+
 def test_list_contests_auto_seeds_sample_contest():
     res = client.get("/api/v1/contests?summary=true")
     assert res.status_code == 200
@@ -136,6 +150,7 @@ def test_submit_contest_calculates_score():
     assert start_res.status_code == 200
     mcqs = start_res.json()["mcqQuestions"]
     codings = start_res.json()["codingQuestions"]
+    save_submit(start_res.json(), "student-123", 0, "WRONG_ANSWER", 0, 4)
 
     # Answer first MCQ with its first option
     mcq_answers = {}
@@ -197,6 +212,8 @@ def test_contest_percentage_scoring_unattempted_and_partial():
     # Q1: 5/5 passed (100%)
     # Q2: 2/4 passed (50%)
     # Q3: not attempted (0%)
+    save_submit(start_res.json(), student_id, 0, "ACCEPTED", 5, 5)
+    save_submit(start_res.json(), student_id, 1, "WRONG_ANSWER", 2, 4)
     coding_state = {
         codings[0]["id"]: {
             "code": {"python": "def solution(): return 1"},
@@ -757,7 +774,8 @@ def test_auto_submit_on_timeout_preserves_and_evaluates_synced_backend_data():
     first_coding = start_data["codingQuestions"][0]
     code_qid = first_coding["id"]
 
-    # 2. Candidate answers an MCQ and writes code via delta sync
+    # 2. Candidate answers an MCQ and submits code
+    save_submit(start_data, student_id, 0, "ACCEPTED", 5, 5)
     client.post(
         "/api/v1/contests/zap-grand-assessment-1/sync",
         json={
@@ -1595,9 +1613,9 @@ def test_contest_submissions_integrity_infractions_sort_rank_and_languages_used(
     client.delete(f"/api/v1/contests/{contest_id}", headers=admin_headers)
 
 
-def test_contest_hidden_only_coding_scoring_and_question_timestamps(monkeypatch):
+def test_contest_hidden_only_coding_scoring_and_question_timestamps():
+    from app.db.mongodb import get_database
     from app.submissions.models import Submission
-    from app.submissions.service import SubmissionService
 
     admin_headers = {"X-Admin-Email": "superadmin@zap.dev"}
     contest_id = "hidden-score-ts-contest"
@@ -1625,63 +1643,59 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps(monkeypatch)
     }
     res = client.post("/api/v1/contests", json=create_payload, headers=admin_headers)
     assert res.status_code == 201, res.text
+    saved_contest_id = res.json()["id"]
 
     student_id = "student-hidden-ts"
     student_email = "hidden.ts@college.edu"
 
-    # Seed two submissions:
+    # Two submissions, saved after the start:
     # q1: 2 PUBLIC passed + 4 HIDDEN (1 passed, 3 failed) -> total 6, passed 3 in tests, but hidden-only = 1/4 = 25.0%
     # q2: 2 PUBLIC passed + 2 HIDDEN (0 passed, 2 failed) -> total 4, passed 2 in tests, but hidden-only = 0/2 = 0.0%
     sub_1_id = "sub-hidden-partial-1"
     sub_2_id = "sub-hidden-zero-2"
-    fake_subs = {
-        sub_1_id: Submission(**{
-            "id": sub_1_id,
-            "userId": student_id,
-            "contestId": contest_id,
-            "questionId": q1_id,
-            "language": "python",
-            "mode": "SUBMIT",
-            "sourceCode": "print(1)",
-            "status": "COMPLETED",
-            "verdict": "WRONG_ANSWER",
-            "tests": {"total": 6, "passed": 3, "failed": 3},
-            "testResults": [
-                {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
-                {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
-                {"id": "hid-1", "visibility": "HIDDEN", "passed": True, "status": "PASSED"},
-                {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
-                {"id": "hid-3", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
-                {"id": "hid-4", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
-            ],
-            "submittedAt": "2026-12-07T10:15:00+00:00",
-        }),
-        sub_2_id: Submission(**{
-            "id": sub_2_id,
-            "userId": student_id,
-            "contestId": contest_id,
-            "questionId": q2_id,
-            "language": "python",
-            "mode": "SUBMIT",
-            "sourceCode": "print(0)",
-            "status": "COMPLETED",
-            "verdict": "WRONG_ANSWER",
-            "tests": {"total": 4, "passed": 2, "failed": 2},
-            "testResults": [
-                {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
-                {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
-                {"id": "hid-1", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
-                {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
-            ],
-            "submittedAt": "2026-12-07T10:25:00+00:00",
-        }),
-    }
-    orig_get = SubmissionService.get_submission
-    monkeypatch.setattr(
-        SubmissionService,
-        "get_submission",
-        lambda self, submission_id, include_hidden=False: fake_subs.get(submission_id) or orig_get(self, submission_id, include_hidden=include_hidden),
-    )
+    def make_submits():
+        return [
+            Submission(**{
+                "id": sub_1_id,
+                "userId": student_id,
+                "contestId": saved_contest_id,
+                "questionId": q1_id,
+                "language": "python",
+                "mode": "SUBMIT",
+                "sourceCode": "print(1)",
+                "status": "COMPLETED",
+                "verdict": "WRONG_ANSWER",
+                "tests": {"total": 6, "passed": 3, "failed": 3},
+                "testResults": [
+                    {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                    {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                    {"id": "hid-1", "visibility": "HIDDEN", "passed": True, "status": "PASSED"},
+                    {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                    {"id": "hid-3", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                    {"id": "hid-4", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                ],
+                "submittedAt": "2026-12-07T10:15:00+00:00",
+            }),
+            Submission(**{
+                "id": sub_2_id,
+                "userId": student_id,
+                "contestId": saved_contest_id,
+                "questionId": q2_id,
+                "language": "python",
+                "mode": "SUBMIT",
+                "sourceCode": "print(0)",
+                "status": "COMPLETED",
+                "verdict": "WRONG_ANSWER",
+                "tests": {"total": 4, "passed": 2, "failed": 2},
+                "testResults": [
+                    {"id": "pub-1", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                    {"id": "pub-2", "visibility": "PUBLIC", "passed": True, "status": "PASSED"},
+                    {"id": "hid-1", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                    {"id": "hid-2", "visibility": "HIDDEN", "passed": False, "status": "FAILED"},
+                ],
+                "submittedAt": "2026-12-07T10:25:00+00:00",
+            }),
+        ]
 
     try:
         # 1. Start session
@@ -1689,6 +1703,8 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps(monkeypatch)
             f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}"
         )
         assert start_res.status_code == 200
+        for submit in make_submits():
+            get_database().submissions.insert_one({**submit.model_dump(mode="json"), "_id": submit.id})
         started_mcqs = {q["id"]: q for q in start_res.json()["mcqQuestions"]}
         m1_opt = started_mcqs[m1_id]["options"][0]["id"]
         m2_opt = started_mcqs[m2_id]["options"][0]["id"]

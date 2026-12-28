@@ -3,21 +3,25 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/cn";
+import { finishContest, localDeadline } from "@/lib/contestFinish";
 import { contestApi } from "@/services/contestApi";
 import type { Submission, SubmissionMode } from "@/services/submissionsApi";
 import type {
-  CodingProblemState, Contest, ContestCodingQuestion, ContestMCQQuestion, ContestStartResponse, ContestSubmitResponse,
+  CodingProblemState, Contest, ContestClock, ContestCodingQuestion, ContestMCQQuestion, ContestStartResponse, ContestSubmitResponse,
 } from "@/types/contest";
 import { ContestArenaHeader } from "./ContestArenaHeader";
 import { ContestCodingPanel } from "./ContestCodingPanel";
 import { ContestGroundRulesGate } from "./ContestGroundRulesGate";
 import { ContestMcqPanel } from "./ContestMcqPanel";
 import { ContestOverlays } from "./ContestOverlays";
+import { ContestResultWait } from "./ContestResultWait";
 import { ContestScorecard } from "./ContestScorecard";
 import { ContestSubmitModal } from "./ContestSubmitModal";
 import { useContestProctoring } from "./hooks/useContestProctoring";
 import { useContestSessionSync } from "./hooks/useContestSessionSync";
 import { useContestTimer } from "./hooks/useContestTimer";
+import { useMarksUpdate } from "./hooks/useMarksUpdate";
+import { useOpenSubmits } from "./hooks/useOpenSubmits";
 
 export interface ContestArenaProps {
   contest: Contest;
@@ -28,6 +32,11 @@ export interface ContestArenaProps {
   studentName?: string;
   initialSession?: ContestStartResponse;
   onExit: () => void;
+}
+
+function clockOf(session?: ContestStartResponse): ContestClock | null {
+  if (!session?.endsAt || !session.serverNow) return null;
+  return { endsAt: session.endsAt, serverNow: session.serverNow, receivedAt: session.receivedAt ?? Date.now() };
 }
 
 function buildUpdatedCodingState(existing: CodingProblemState | undefined, sub: Submission): CodingProblemState {
@@ -70,28 +79,38 @@ export function ContestArena({
   const [currentCodingIdx, setCurrentCodingIdx] = useState(0);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [finishedHere, setFinishedHere] = useState(false);
+  const [finishRetries, setFinishRetries] = useState(0);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [clock, setClock] = useState(() => clockOf(initialSession));
 
   const timeSpentRef = useRef<number>(initialSession?.timeSpentSeconds ?? 0);
-  const autoSubmitTriggeredRef = useRef(false);
-  const submitFnRef = useRef<(isAuto: boolean) => Promise<void>>(async () => {});
+  const isFinishingRef = useRef(false);
 
-  const handleAutoSubmit = useCallback(() => {
-    if (autoSubmitTriggeredRef.current || submissionResult) return;
-    autoSubmitTriggeredRef.current = true;
-    void submitFnRef.current(true);
-  }, [submissionResult]);
+  const updateClock = useCallback((next: ContestClock) => {
+    // Every answer of the server is a little different. The clock must not jump because of that.
+    setClock((prev) => (prev && Math.abs(localDeadline(prev) - localDeadline(next)) < 1_500 ? prev : next));
+  }, []);
 
   const timer = useContestTimer({
     durationMinutes: contest.durationMinutes, startedAt: initialSession?.startedAt, serverNow: initialSession?.serverNow,
-    initialTimeSpentSeconds: initialSession?.timeSpentSeconds, disabled: Boolean(submissionResult), onTimeUp: handleAutoSubmit,
+    receivedAt: initialSession?.receivedAt, initialTimeSpentSeconds: initialSession?.timeSpentSeconds, clock,
+    disabled: Boolean(submissionResult),
   });
   timeSpentRef.current = timer.timeSpent;
 
   const sessionSync = useContestSessionSync({
     contestIdOrSlug: contest.id || contest.slug, contestId: contest.id, studentId, studentEmail, studentName,
     codingQuestions, initialSession, isSubmitted: Boolean(submissionResult), getTimeSpent: () => timeSpentRef.current,
-    onSessionFinalized: (sub) => { if (sub) setSubmissionResult(sub); else handleAutoSubmit(); },
+    onSessionFinalized: (sub) => { if (sub) void showResult(sub); else void finish(true); },
+    onClock: updateClock,
   });
+  const openSubmits = useOpenSubmits({
+    storageKey: `zap.contest.${contest.id}.${studentId}.open`, disabled: Boolean(submissionResult) || isSubmitting,
+    editorKey: `${activeSection}.${currentCodingIdx}`, onFinished: (sub) => handleCodingSubmissionComplete(sub),
+  });
+  const closeOpenSubmit = openSubmits.close;
+  const marks = useMarksUpdate(submissionResult, setSubmissionResult);
 
   const proctoring = useContestProctoring({
     contest, initialSession, isSubmitted: Boolean(submissionResult), isSubmitting,
@@ -102,35 +121,61 @@ export function ContestArena({
     if (!submissionResult && proctoring.hasEnteredFullscreen) sessionSync.runInitialSync();
   }, [proctoring.hasEnteredFullscreen, sessionSync, submissionResult]);
 
-  const totalSeconds = Math.max(1, (contest.durationMinutes || 90) * 60);
+  const showResult = async (result: ContestSubmitResponse) => {
+    sessionSync.clearCache();
+    openSubmits.clear();
+    await proctoring.exitFullscreenSafely();
+    setFinishedHere(true);
+    setSubmissionResult(result);
+    setSubmitModalOpen(false);
+  };
 
-  const handleConfirmSubmit = useCallback(async (isAuto = false) => {
-    if (isSubmitting) return;
+  const finish = async (isTimeUp: boolean) => {
+    if (isFinishingRef.current || submissionResult) return;
+    isFinishingRef.current = true;
     setIsSubmitting(true);
-    try {
-      const snap = sessionSync.snapshotRef.current;
-      const res = await contestApi.submit(contest.id || contest.slug, {
-        studentId, studentEmail, studentName, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt,
-        codingSubmissions: snap.codingSubmissions, codingState: snap.codingState, proctoring: snap.proctoring,
-        timeSpentSeconds: isAuto ? totalSeconds : timeSpentRef.current, isAutoSubmitted: isAuto,
-      });
-      sessionSync.clearCache();
-      await proctoring.exitFullscreenSafely();
-      setSubmissionResult(res);
-      setSubmitModalOpen(false);
-    } catch (err: unknown) {
-      if (isAuto) {
-        try {
-          const sess = await contestApi.start(contest.id || contest.slug, studentId, studentEmail, studentName);
-          if (sess?.submission) { sessionSync.clearCache(); await proctoring.exitFullscreenSafely(); setSubmissionResult(sess.submission); return; }
-        } catch {}
-      } else {
-        toast.error("Submission failed", err instanceof Error ? err.message : "Please check your internet connection and retry.");
-      }
-    } finally { setIsSubmitting(false); }
-  }, [contest.id, contest.slug, isSubmitting, proctoring, sessionSync, studentEmail, studentId, studentName, toast, totalSeconds]);
+    setFinishRetries(0);
+    setFinishError(null);
+    openSubmits.setFinishing(true);
+    const idOrSlug = contest.id || contest.slug;
+    const student = { studentId, studentEmail, studentName };
+    const work = () => {
+      const { mcqAnswers, mcqSubmittedAt, codingState, proctoring: telemetry } = sessionSync.snapshotRef.current;
+      return { mcqAnswers, mcqSubmittedAt, codingState, proctoring: telemetry, timeSpentSeconds: timeSpentRef.current };
+    };
+    const outcome = await finishContest({
+      sending: openSubmits.sending(),
+      save: () => contestApi.sync(idOrSlug, { ...student, ...work(), isDelta: false }),
+      finish: () => contestApi.submit(idOrSlug, {
+        ...student, ...work(), codingSubmissions: sessionSync.snapshotRef.current.codingSubmissions,
+        isAutoSubmitted: isTimeUp, onlyIfEnded: isTimeUp,
+      }),
+      isTimeUp,
+      onRetry: () => setFinishRetries((n) => n + 1),
+      wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+    });
+    openSubmits.setFinishing(false);
+    isFinishingRef.current = false;
+    if (outcome.kind === "finished") await showResult(outcome.result);
+    else if (outcome.kind === "not-ended") setClock(outcome.clock);
+    else {
+      const message = outcome.error instanceof Error ? outcome.error.message : "";
+      const { status } = (outcome.error ?? {}) as { status?: number };
+      const refused = status !== undefined && status < 500;
+      if (isTimeUp) setFinishError(message || "Unknown error.");
+      else toast.error(
+        "Your contest is not finished yet",
+        refused ? message : "We could not reach the server. Your answers are still here. Please check your internet connection and press the button again."
+      );
+    }
+    setIsSubmitting(false);
+  };
 
-  submitFnRef.current = handleConfirmSubmit;
+  // Also after a finish with the button that did not work.
+  const mustFinish = timer.isTimeUp && !submissionResult && !isSubmitting && !finishError;
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => { if (mustFinish) void finishRef.current(true); }, [mustFinish]);
 
   const handleSelectOption = useCallback((questionId: string, optionId: string) => {
     if (timer.isTimeUp || isSubmitting) return;
@@ -180,7 +225,9 @@ export function ContestArena({
 
   const handleCodingSubmissionComplete = useCallback((sub: Submission) => {
     if (timer.isTimeUp || isSubmitting) return;
-    const q = codingQuestions[currentCodingIdx];
+    closeOpenSubmit(sub.id);
+    // Not the question on screen: the student may have moved on.
+    const q = codingQuestions.find((item) => item.id === sub.questionId);
     if (!q || !sub.id) return;
     sessionSync.setCodingSubmissions((prev) => ({ ...prev, [q.id]: sub.id }));
     sessionSync.updateCodingDraft((prev) => {
@@ -193,7 +240,9 @@ export function ContestArena({
       });
       return { ...prev, [q.id]: updated };
     });
-  }, [codingQuestions, currentCodingIdx, isSubmitting, sessionSync, timer.isTimeUp]);
+  }, [closeOpenSubmit, codingQuestions, isSubmitting, sessionSync, timer.isTimeUp]);
+
+  if (submissionResult && finishedHere && marks.isWaiting) return <ContestResultWait />;
 
   if (submissionResult) {
     return (
@@ -221,6 +270,7 @@ export function ContestArena({
     <div className={cn(activeSection === "coding" ? "h-screen overflow-hidden" : "min-h-screen", "bg-[var(--bg)] text-[var(--ink)] flex flex-col", proctoring.proctoringConfig.copyPasteInterceptionEnabled && "select-none")}>
       <ContestOverlays
         isTimeUp={timer.isTimeUp} isSubmitted={Boolean(submissionResult)}
+        finishRetries={finishRetries} finishError={finishError} onRetryFinish={() => setFinishError(null)} onExit={onExit}
         fullscreenExitEnabled={proctoring.proctoringConfig.fullscreenExitEnabled} isFullscreen={proctoring.isFullscreen}
         fullscreenExitCount={sessionSync.proctoring.fullscreenExitCount} onResumeFullscreen={() => void proctoring.resumeFullscreen()}
         warningToast={proctoring.warningToast} onDismissToast={proctoring.dismissWarningToast}
@@ -241,7 +291,7 @@ export function ContestArena({
       ) : (
         <ContestCodingPanel
           contestId={contest.id} questions={codingQuestions} currentIdx={currentCodingIdx} onSelectIdx={setCurrentCodingIdx}
-          codingState={sessionSync.codingState} onCodeChange={handleCodingCodeChange} onExecute={handleCodingExecute}
+          codingState={sessionSync.codingState} onCodeChange={handleCodingCodeChange} onExecute={handleCodingExecute} onSend={openSubmits.onSend}
           onSubmissionComplete={handleCodingSubmissionComplete} preventCopyPaste={proctoring.proctoringConfig.copyPasteInterceptionEnabled}
           enableOnScreenKeyboard={Boolean(proctoring.proctoringConfig.onScreenKeyboardEnabled)}
           enableSyntaxHelper={Boolean(proctoring.proctoringConfig.syntaxHelperEnabled)}
@@ -249,7 +299,7 @@ export function ContestArena({
         />
       )}
       <ContestSubmitModal
-        open={submitModalOpen} onClose={() => setSubmitModalOpen(false)} onConfirm={() => void handleConfirmSubmit(false)}
+        open={submitModalOpen} onClose={() => setSubmitModalOpen(false)} onConfirm={() => void finish(false)}
         isSubmitting={isSubmitting} mcqTotal={mcqQuestions.length} mcqAnswered={mcqAnsweredCount}
         mcqReviewCount={sessionSync.reviewedQuestionIds.size} codingTotal={codingQuestions.length}
         codingSolved={codingAcceptedCount} secondsRemaining={timer.secondsRemaining}

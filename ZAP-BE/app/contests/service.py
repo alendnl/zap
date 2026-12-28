@@ -2,8 +2,8 @@ import logging
 import random
 import uuid
 import re
-from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timedelta, timezone
+from typing import Optional, List, Dict, Any, Tuple
 from app.contests.models import (
     Contest,
     ContestCreate,
@@ -18,6 +18,7 @@ from app.contests.models import (
     ContestStartResponse,
     ContestSubmitRequest,
     ContestSubmitResponse,
+    ContestResultUpdate,
     MCQReviewItem,
     CodingReviewItem,
     ProctoringViolation,
@@ -34,12 +35,22 @@ from app.contests.models import (
     CandidateSubmissionItem,
 )
 from app.mcq.service import MCQService
+from app.contests import submits
 from app.questions.limits import limits_by_language
 from app.questions.service import QuestionService
-from app.submissions.models import SubmissionMode, SubmissionVerdict
-from app.submissions.service import SubmissionService
 
 logger = logging.getLogger(__name__)
+
+# Copies of the questions. Most of a session's size, and not part of a result.
+_WITHOUT_QUESTIONS = {"mcqQuestions": 0, "codingQuestions": 0}
+
+
+class ContestNotEnded(Exception):
+    """The page thought the time was up. clock has the real end."""
+
+    def __init__(self, clock: Dict[str, str]):
+        super().__init__("The contest is still running.")
+        self.clock = clock
 
 
 def slugify(text: str) -> str:
@@ -139,6 +150,10 @@ def _build_contest_summary(
     )
 
 
+def _format_title(question: Any) -> Dict[str, Any]:
+    return {"title": question.title, "difficulty": getattr(question.difficulty, "value", str(question.difficulty))}
+
+
 def _format_candidate_submission_item(s: Dict[str, Any], rank: Optional[int]) -> CandidateSubmissionItem:
     proc = s.get("proctoring") or {}
     sub_id = str(s.get("id") or s.get("_id") or "")
@@ -167,6 +182,8 @@ def _format_candidate_submission_item(s: Dict[str, Any], rank: Optional[int]) ->
         codingTotalCount=int(s.get("codingTotalCount") or 0),
         timeSpentSeconds=int(s.get("timeSpentSeconds") or 0),
         rank=rank,
+        checking=bool(s.get("pendingSubmits")),
+        systemErrors=s.get("systemErrors") or [],
         proctoring=ProctoringTelemetry(
             tabSwitchCount=int(proc.get("tabSwitchCount") or 0),
             copyPasteAttempts=int(proc.get("copyPasteAttempts") or 0),
@@ -573,6 +590,13 @@ class ContestService:
                 normalized_slug = f"{normalized_slug}-{uuid.uuid4().hex[:4]}"
             update_data["slug"] = normalized_slug
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()
+        if "status" in update_data:
+            # Completing or archiving a contest ends it for everybody, opening it again does not.
+            closed = update_data["status"] in submits.CLOSED
+            if not closed:
+                update_data["endedAt"] = None
+            elif existing.status.value not in submits.CLOSED:
+                update_data["endedAt"] = update_data["updatedAt"]
 
         coll = self._get_contests_coll()
         if coll is not None:
@@ -625,6 +649,8 @@ class ContestService:
 
         if coll is not None:
             doc = coll.find_one(query)
+            if doc and self._update_late_marks([doc])[1]:
+                doc = coll.find_one({"_id": doc["_id"]})
             if doc:
                 clean = dict(doc)
                 clean["id"] = clean.get("id") or str(clean.get("_id"))
@@ -684,122 +710,129 @@ class ContestService:
         return deleted
 
     def _is_session_expired(self, contest: Contest, session_doc: Dict[str, Any]) -> bool:
-        """Checks whether a candidate's session has exceeded the contest duration or contest window."""
-        if not contest or not session_doc:
-            return False
-        if session_doc.get("status") == "SUBMITTED":
-            return True
+        """Whether the server may finish this session. A few seconds after the end, so that what
+        the student's page sent at the last moment still arrives."""
+        end = submits.session_end(contest, session_doc)
+        if end:
+            return datetime.now(timezone.utc) > end + submits.GRACE
+        return session_doc.get("timeSpentSeconds", 0) >= (contest.durationMinutes or 90) * 60
 
-        duration_mins = contest.durationMinutes or 90
-        duration_secs = duration_mins * 60
+    def _clock(self, contest: Contest, session_doc: Dict[str, Any]) -> Dict[str, str]:
+        """The student's end and the time now, both by the server's clock."""
+        end = submits.session_end(contest, session_doc)
+        clock = {"serverNow": datetime.now(timezone.utc).isoformat()}
+        return {**clock, "endsAt": end.isoformat()} if end else clock
 
-        # 1. Check timeSpentSeconds
-        if session_doc.get("timeSpentSeconds", 0) >= duration_secs:
-            return True
-
-        # 2. Check wall-clock elapsed time since startedAt
-        started_at_str = session_doc.get("startedAt")
-        if started_at_str:
-            try:
-                started_at = datetime.fromisoformat(started_at_str.replace("Z", "+00:00"))
-                now_dt = datetime.now(timezone.utc)
-                if (now_dt - started_at).total_seconds() >= duration_secs:
-                    return True
-            except Exception:
-                pass
-
-        # 3. Check contest.endTime
-        if contest.endTime:
-            try:
-                end_dt = datetime.fromisoformat(contest.endTime.replace("Z", "+00:00"))
-                now_dt = datetime.now(timezone.utc)
-                if now_dt >= end_dt:
-                    return True
-            except Exception:
-                pass
-
-        return False
-
-    def _auto_submit_session(self, contest: Contest, session_doc: Dict[str, Any]) -> ContestSubmitResponse:
-        """Automatically evaluates and submits an expired contest session using whatever synced state
-        is currently saved in the database."""
-        student_id = session_doc.get("studentId") or "student-anonymous"
-        student_email = session_doc.get("studentEmail") or ""
-        student_name = session_doc.get("studentName") or ""
-        mcq_answers = session_doc.get("mcqAnswers") or {}
-        mcq_submitted_at = session_doc.get("mcqSubmittedAt") or {}
-        coding_state_raw = session_doc.get("codingState") or {}
-        proctoring_raw = session_doc.get("proctoring")
-
-        coding_submissions = {}
-        coding_state_dict = {}
-        for qid, st in coding_state_raw.items():
-            if isinstance(st, dict):
-                sub_id = st.get("lastSubmissionId")
-                if sub_id:
-                    coding_submissions[qid] = sub_id
-                coding_state_dict[qid] = CodingProblemState(**st)
-            elif hasattr(st, "lastSubmissionId"):
-                if st.lastSubmissionId:
-                    coding_submissions[qid] = st.lastSubmissionId
-                coding_state_dict[qid] = st
-
-        proctoring_obj = None
-        if proctoring_raw:
-            if isinstance(proctoring_raw, dict):
-                proctoring_obj = ProctoringTelemetry(**proctoring_raw)
-            else:
-                proctoring_obj = proctoring_raw
-
-        duration_secs = (contest.durationMinutes or 90) * 60
-        time_spent = session_doc.get("timeSpentSeconds") or duration_secs
-        started_at_str = session_doc.get("startedAt")
-        if started_at_str:
-            try:
-                started_at = datetime.fromisoformat(started_at_str.replace("Z", "+00:00"))
-                now_dt = datetime.now(timezone.utc)
-                time_spent = max(time_spent, int((now_dt - started_at).total_seconds()))
-            except Exception:
-                pass
-        time_spent = min(time_spent, duration_secs)
-
-        submit_req = ContestSubmitRequest(
-            studentId=student_id,
-            studentEmail=student_email,
-            studentName=student_name,
-            mcqAnswers=mcq_answers,
-            mcqSubmittedAt=mcq_submitted_at,
-            codingSubmissions=coding_submissions,
-            codingState=coding_state_dict,
-            proctoring=proctoring_obj,
-            timeSpentSeconds=time_spent,
-            isAutoSubmitted=True,
-        )
-        return self.submit_contest(contest.id, submit_req)
-
-    def _auto_finalize_expired_sessions(self, contest: Contest) -> None:
-        """Finds all IN_PROGRESS sessions for this contest that have expired,
-        and automatically finalizes them so scores, leaderboards, and analytics are up to date."""
+    def _auto_finalize_expired_sessions(self, contest: Contest) -> int:
+        """Finishes every session of this contest whose time is over, and adds the results that
+        have arrived since a session was finished. Returns how many finished sessions still wait
+        for a result. One small read if there is nothing to do."""
         coll = self._get_submissions_coll()
-        if coll is not None:
+        if coll is None:
+            for s in list(self._memory_submissions.values()):
+                if s.get("contestId") == contest.id and s.get("status") == "IN_PROGRESS" and self._is_session_expired(contest, s):
+                    self._finish(contest, s, None)
+            return 0
+
+        open_sessions = list(coll.find(
+            {"contestId": contest.id, "$or": [{"status": "IN_PROGRESS"}, {"pendingSubmits": {"$exists": True}}]},
+            {"status": 1, "startedAt": 1, "timeSpentSeconds": 1, "pendingSubmits": 1},
+        ))
+        checking, _ = self._update_late_marks([s for s in open_sessions if s.get("pendingSubmits")])
+        expired = [
+            s["_id"] for s in open_sessions
+            if s.get("status") == "IN_PROGRESS" and self._is_session_expired(contest, s)
+        ]
+        if contest.status == ContestStatus.DRAFT or not expired:
+            return checking
+        for doc in list(coll.find({"_id": {"$in": expired}})):
             try:
-                cursor = coll.find({"contestId": contest.id, "status": "IN_PROGRESS"})
-                for doc in list(cursor):
-                    if self._is_session_expired(contest, doc):
-                        try:
-                            self._auto_submit_session(contest, doc)
-                        except Exception:
-                            pass
+                checking += bool(self._finish(contest, doc, None).pendingSubmits)
             except Exception:
-                pass
-        else:
-            for s_id, s in list(self._memory_submissions.items()):
-                if s.get("contestId") == contest.id and s.get("status") == "IN_PROGRESS":
-                    if self._is_session_expired(contest, s):
-                        try:
-                            self._auto_submit_session(contest, s)
-                        except Exception:
-                            pass
+                # The others must still be finished, and this one is tried again at the next open.
+                logger.exception("Could not finish contest session %s", doc["_id"])
+        return checking
+
+    def _update_late_marks(self, sessions: List[Dict[str, Any]]) -> Tuple[int, bool]:
+        """Adds results that arrived after these sessions were finished. Needs only _id and
+        pendingSubmits of each. Returns how many still wait, and whether any was changed.
+
+        The number of reads does not depend on the number of students. A session is changed only
+        if its pendingSubmits are still those that were read. They only ever get fewer, so an
+        update that knows less cannot replace one that knows more."""
+        coll = self._get_submissions_coll()
+        sessions = [s for s in sessions if s.get("pendingSubmits")]
+        still_waiting, changed = 0, False
+        while sessions:
+            ids = {i for s in sessions for i in s["pendingSubmits"]}
+            news = submits.load(self.db, ids)
+            never_saved = ids - set(news)
+            finished = {i for i, submit in news.items() if submit["status"] in ("COMPLETED", "FAILED")}
+            with_news = [s["_id"] for s in sessions if (finished | never_saved) & set(s["pendingSubmits"])]
+            still_waiting += len(sessions) - len(with_news)
+            if not with_news:
+                break
+
+            docs = list(coll.find(
+                {"_id": {"$in": with_news}, "pendingSubmits": {"$exists": True}},
+                {"submits": 1, "pendingSubmits": 1, "codingBreakdown": 1, "codingTotalCount": 1, "mcqPercentage": 1, "sections": 1},
+            ))
+            results = submits.load(self.db, {s["id"] for doc in docs for s in doc["submits"]})
+            sessions = []
+            for doc in docs:
+                items = [CodingReviewItem(**item) for item in doc["codingBreakdown"]]
+                pending = submits.mark_coding(items, doc["submits"], results)
+                if pending == doc["pendingSubmits"]:
+                    still_waiting += 1
+                    continue
+                fields, gone = self._marks_fields(items, pending)
+                fields.update(submits.totals(
+                    items, doc["codingTotalCount"], doc["mcqPercentage"], doc["sections"]["mcq"], doc["sections"]["coding"],
+                ))
+                if coll.update_one(
+                    {"_id": doc["_id"], "pendingSubmits": doc["pendingSubmits"]},
+                    {"$set": fields, **({"$unset": gone} if gone else {})},
+                ).matched_count:
+                    still_waiting += bool(pending)
+                    changed = True
+                else:
+                    # Another request was faster. Look again whether it knew everything.
+                    current = coll.find_one({"_id": doc["_id"]}, {"pendingSubmits": 1})
+                    changed = True
+                    if current and current.get("pendingSubmits"):
+                        sessions.append(current)
+        return still_waiting, changed
+
+    @staticmethod
+    def _marks_fields(items: List[CodingReviewItem], pending: List[str]) -> Tuple[Dict[str, Any], Dict[str, str]]:
+        """What to set and what to remove in a session for these coding marks."""
+        fields: Dict[str, Any] = {"codingBreakdown": [item.model_dump() for item in items]}
+        optional = {"pendingSubmits": pending, "systemErrors": [i.questionId for i in items if i.systemError]}
+        fields.update({name: value for name, value in optional.items() if value})
+        return fields, {name: "" for name, value in optional.items() if not value}
+
+    def _saved_result(self, query: Dict[str, Any], leave_out: Dict[str, int] = _WITHOUT_QUESTIONS) -> Optional[Dict[str, Any]]:
+        """A finished session with all results that have arrived, or None."""
+        coll = self._get_submissions_coll()
+        query = {**query, "status": "SUBMITTED"}
+        doc = coll.find_one(query, leave_out or None)
+        if doc and self._update_late_marks([doc])[1]:
+            doc = coll.find_one({"_id": doc["_id"]}, leave_out or None)
+        if doc:
+            doc.pop("_id", None)
+        return doc
+
+    def get_result(self, contest_id: str, session_id: str, waiting_for: List[str]) -> ContestResultUpdate:
+        """For a page that waits for the Submits in waiting_for."""
+        if self.db is not None:
+            if waiting_for and not submits.may_have_news(self.db, waiting_for):
+                return ContestResultUpdate(changed=False)
+            doc = self._saved_result(
+                {"_id": session_id, "contestId": contest_id}, {**_WITHOUT_QUESTIONS, "codingState": 0}
+            )
+            if doc:
+                return ContestResultUpdate(changed=True, submission=ContestSubmitResponse(**doc))
+        raise ValueError("This contest result does not exist.")
 
     def start_contest_session(
         self,
@@ -867,6 +900,8 @@ class ContestService:
             session_contest = contest.model_copy(update={"proctoringConfig": session_proctoring_config})
             # If already finalized/submitted, return completed record
             if session_status == "SUBMITTED":
+                if coll is not None and self._update_late_marks([existing_doc])[1]:
+                    existing_doc = coll.find_one({"_id": existing_doc["_id"]}) or existing_doc
                 clean_sub = dict(existing_doc)
                 clean_sub.pop("_id", None)
                 coding_pool = (
@@ -899,8 +934,7 @@ class ContestService:
 
             # Check if this session has expired (exceeded duration or window) -> Auto submit!
             if self._is_session_expired(contest, existing_doc):
-                auto_resp = self._auto_submit_session(contest, existing_doc)
-                clean_sub = auto_resp.model_dump()
+                clean_sub = self._finish(contest, existing_doc, None).model_dump()
                 return ContestStartResponse(
                     contest=session_contest,
                     mcqQuestions=clean_sub.get("mcqQuestions", existing_doc.get("mcqQuestions", [])),
@@ -940,6 +974,7 @@ class ContestService:
                 proctoring=existing_doc.get("proctoring"),
                 proctoringConfig=session_proctoring_config,
                 timeSpentSeconds=existing_doc.get("timeSpentSeconds", 0),
+                endsAt=submits.session_end(contest, existing_doc),
             )
 
         if contest.status == ContestStatus.ARCHIVED:
@@ -1003,6 +1038,7 @@ class ContestService:
             proctoring=ProctoringTelemetry(**init_proctoring),
             proctoringConfig=contest.proctoringConfig,
             timeSpentSeconds=0,
+            endsAt=submits.session_end(contest, initial_doc),
         )
 
     def _apply_sync_to_doc_dict(
@@ -1164,10 +1200,6 @@ class ContestService:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
         if contest.status == ContestStatus.DRAFT:
             raise PermissionError("This contest is currently in draft mode and cannot be synced.")
-        if contest.status == ContestStatus.ARCHIVED:
-            raise PermissionError("This contest has been archived and is no longer accepting updates.")
-        if contest.status == ContestStatus.COMPLETED:
-            raise PermissionError("This contest has been completed and is no longer accepting updates.")
 
         coll = self._get_submissions_coll()
         now = datetime.now(timezone.utc).isoformat()
@@ -1179,6 +1211,26 @@ class ContestService:
             "contestId": contest.id,
             "$or": id_conditions
         }
+
+        existing = None
+        if coll is not None:
+            existing = coll.find_one(query, {"status": 1, "startedAt": 1, "timeSpentSeconds": 1})
+            if existing and existing.get("status") == "SUBMITTED":
+                return self._already_submitted(query)
+            if existing and self._is_session_expired(contest, existing):
+                # Too late: what this request brings is not saved.
+                result = self._finish(contest, coll.find_one({"_id": existing["_id"]}), None)
+                return {
+                    "ok": True,
+                    "status": "SUBMITTED",
+                    "alreadySubmitted": True,
+                    "timeExpired": True,
+                    "submission": result.model_dump(),
+                }
+        if contest.status == ContestStatus.ARCHIVED:
+            raise PermissionError("This contest has been archived and is no longer accepting updates.")
+        if contest.status == ContestStatus.COMPLETED:
+            raise PermissionError("This contest has been completed and is no longer accepting updates.")
 
         set_fields: Dict[str, Any] = {"updatedAt": now}
         unset_fields: Dict[str, Any] = {}
@@ -1307,35 +1359,14 @@ class ContestService:
             mongo_update["$push"] = push_fields
 
         if coll is not None:
-            existing = coll.find_one(query)
-            if existing:
-                if existing.get("status") == "SUBMITTED":
-                    clean = dict(existing)
-                    clean.pop("_id", None)
-                    return {"ok": False, "status": "ALREADY_SUBMITTED", "alreadySubmitted": True, "submission": clean}
-                if self._is_session_expired(contest, existing):
-                    self._apply_sync_to_doc_dict(existing, sync_data, now)
-                    auto_resp = self._auto_submit_session(contest, existing)
-                    clean_sub = auto_resp.model_dump()
-                    return {
-                        "ok": True,
-                        "status": "SUBMITTED",
-                        "alreadySubmitted": True,
-                        "timeExpired": True,
-                        "submission": clean_sub,
-                    }
-
             # Only update if still IN_PROGRESS (cannot overwrite once SUBMITTED!)
             res = coll.update_one(
                 {**query, "status": "IN_PROGRESS"},
                 mongo_update
             )
             if res.matched_count == 0:
-                doc = coll.find_one(query)
-                if doc and doc.get("status") == "SUBMITTED":
-                    clean = dict(doc)
-                    clean.pop("_id", None)
-                    return {"ok": False, "status": "ALREADY_SUBMITTED", "alreadySubmitted": True, "submission": clean}
+                if coll.find_one({**query, "status": "SUBMITTED"}, {"_id": 1}):
+                    return self._already_submitted(query)
                 new_id = f"csub-{uuid.uuid4().hex[:12]}"
                 new_doc = {
                     "_id": new_id,
@@ -1373,10 +1404,8 @@ class ContestService:
                         clean = dict(s)
                         clean.pop("_id", None)
                         return {"ok": False, "status": "ALREADY_SUBMITTED", "alreadySubmitted": True, "submission": clean}
-                    self._apply_sync_to_doc_dict(s, sync_data, now)
                     if self._is_session_expired(contest, s):
-                        auto_resp = self._auto_submit_session(contest, s)
-                        clean_sub = auto_resp.model_dump()
+                        clean_sub = self._finish(contest, s, None).model_dump()
                         return {
                             "ok": True,
                             "status": "SUBMITTED",
@@ -1384,6 +1413,8 @@ class ContestService:
                             "timeExpired": True,
                             "submission": clean_sub,
                         }
+                    self._apply_sync_to_doc_dict(s, sync_data, now)
+                    existing = s
                     found = True
                     break
             if not found:
@@ -1414,7 +1445,12 @@ class ContestService:
                 self._apply_sync_to_doc_dict(new_doc, sync_data, now)
                 self._memory_submissions[new_id] = new_doc
 
-        return {"ok": True, "status": "SYNCED"}
+        return {"ok": True, "status": "SYNCED", **self._clock(contest, existing or {"startedAt": now})}
+
+    def _already_submitted(self, query: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "ok": False, "status": "ALREADY_SUBMITTED", "alreadySubmitted": True, "submission": self._saved_result(query),
+        }
 
     def _resolve_mcq_questions(self, config: MCQSectionConfig) -> List[Dict[str, Any]]:
         mcq_service = MCQService(self.db)
@@ -1624,21 +1660,76 @@ class ContestService:
 
         # Single attempt rule: If already finalized, return the locked scorecard
         if existing_doc and existing_doc.get("status") == "SUBMITTED":
-            clean = dict(existing_doc)
-            clean.pop("_id", None)
-            return ContestSubmitResponse(**clean)
+            return self._locked_result(existing_doc)
 
         if contest.status == ContestStatus.ARCHIVED and not existing_doc:
             raise PermissionError("This contest has been archived and is no longer accepting submissions.")
         if contest.status == ContestStatus.COMPLETED and not existing_doc:
             raise PermissionError("This contest has been completed and is no longer accepting submissions.")
 
-        # Detect timeout and auto-submit flag
-        is_timeout = self._is_session_expired(contest, existing_doc) if existing_doc else False
-        is_auto = getattr(submit_data, "isAutoSubmitted", False) or is_timeout
+        if existing_doc and submit_data.onlyIfEnded:
+            end = submits.session_end(contest, existing_doc)
+            if end and datetime.now(timezone.utc) < end - timedelta(seconds=2):
+                raise ContestNotEnded(self._clock(contest, existing_doc))
+        return self._finish(contest, existing_doc, submit_data)
+
+    def _locked_result(self, session_doc: Dict[str, Any]) -> ContestSubmitResponse:
+        coll = self._get_submissions_coll()
+        if coll is not None and session_doc.get("pendingSubmits"):
+            session_doc = self._saved_result({"_id": session_doc["_id"]}) or session_doc
+        return ContestSubmitResponse(**{k: v for k, v in session_doc.items() if k != "_id"})
+
+    def _finish(
+        self, contest: Contest, session_doc: Optional[Dict[str, Any]], submit_data: Optional[ContestSubmitRequest],
+    ) -> ContestSubmitResponse:
+        """Locks the session with its marks. Without submit_data, with what the server has saved.
+
+        The session is locked only if it is still as it was read: every saved answer and every
+        accepted Submit changes updatedAt. Otherwise the marks are worked out again. If another
+        request has locked it, that result stands and is returned."""
+        coll = self._get_submissions_coll()
+        if session_doc is None and submit_data is None:
+            raise ValueError("This contest attempt was reset.")
+        for _ in range(20):
+            response, doc = self._evaluate(contest, session_doc, submit_data)
+            if coll is None:
+                self._memory_submissions.setdefault(doc["_id"], {}).update(doc)
+                return response
+            if session_doc is None:
+                coll.insert_one(doc)
+                return response
+            if coll.update_one(
+                {"_id": session_doc["_id"], "status": {"$ne": "SUBMITTED"}, "updatedAt": session_doc.get("updatedAt")},
+                {"$set": doc},
+            ).matched_count:
+                return response
+            session_doc = coll.find_one({"_id": session_doc["_id"]})
+            if not session_doc:
+                raise ValueError("This contest attempt was reset.")
+            if session_doc.get("status") == "SUBMITTED":
+                return self._locked_result(session_doc)
+        raise RuntimeError("The contest attempt kept changing while it was being finished.")
+
+    def _evaluate(
+        self, contest: Contest, existing_doc: Optional[Dict[str, Any]], submit_data: Optional[ContestSubmitRequest],
+    ) -> Tuple[ContestSubmitResponse, Dict[str, Any]]:
+        """The scorecard and the finished session to save. Changes nothing."""
+        now_dt = datetime.now(timezone.utc)
+        end = submits.session_end(contest, existing_doc) if existing_doc else None
+        is_auto = submit_data is None or bool(submit_data.isAutoSubmitted) or bool(end and now_dt >= end)
+        if submit_data is None:
+            submit_data = ContestSubmitRequest(
+                studentId=existing_doc.get("studentId") or "student-anonymous",
+                studentEmail=existing_doc.get("studentEmail") or "",
+            )
+        elif end and now_dt > end + submits.GRACE:
+            # Too late for answers and code. What was saved before the end counts.
+            submit_data = submit_data.model_copy(
+                update={"mcqAnswers": {}, "mcqSubmittedAt": None, "codingState": None}
+            )
 
         # Merge MCQ answers: whatever was synced in DB coalesced with any incoming answers
-        now = datetime.now(timezone.utc).isoformat()
+        now = now_dt.isoformat()
         existing_mcq_answers = existing_doc.get("mcqAnswers", {}) if existing_doc else {}
         merged_mcq_answers = dict(existing_mcq_answers)
         if submit_data.mcqAnswers:
@@ -1663,16 +1754,6 @@ class ContestService:
                 else:
                     merged_coding_state[qid] = cs_dict
 
-        # Merge Coding Submissions
-        existing_coding_subs = existing_doc.get("codingSubmissions", {}) if existing_doc else {}
-        merged_coding_subs = dict(existing_coding_subs)
-        if submit_data.codingSubmissions:
-            merged_coding_subs.update(submit_data.codingSubmissions)
-        for qid, cs in merged_coding_state.items():
-            sub_id = _safe_get(cs, "lastSubmissionId")
-            if sub_id and qid not in merged_coding_subs:
-                merged_coding_subs[qid] = sub_id
-
         # 1. Resolve complete set of MCQs for this contest session
         contest_mcqs = []
         if existing_doc and existing_doc.get("mcqQuestions"):
@@ -1684,16 +1765,16 @@ class ContestService:
         if not contest_mcqs and merged_mcq_answers:
             contest_mcqs = [{"id": qid} for qid in merged_mcq_answers.keys()]
 
-        mcq_service = MCQService(self.db)
+        mcq_ids = [mq.get("id") if isinstance(mq, dict) else getattr(mq, "id", str(mq)) for mq in contest_mcqs]
+        mcq_by_id = MCQService(self.db).get_questions(mcq_ids) if mcq_ids else {}
         mcq_breakdown: List[MCQReviewItem] = []
         mcq_correct_count = 0
         mcq_total_count = len(contest_mcqs)
         if mcq_total_count == 0 and contest.hasMcq and contest.mcqConfig:
             mcq_total_count = contest.mcqConfig.totalQuestions or 25
 
-        for mq in contest_mcqs:
-            qid = mq.get("id") if isinstance(mq, dict) else getattr(mq, "id", str(mq))
-            q_db = mcq_service.get_question(qid)
+        for qid, mq in zip(mcq_ids, contest_mcqs):
+            q_db = mcq_by_id.get(qid)
 
             title = q_db.title if q_db else mq.get("title", f"Question {qid}")
             category = q_db.category if q_db else mq.get("category", "General")
@@ -1766,190 +1847,61 @@ class ContestService:
         elif contest.hasCoding and contest.codingConfig and contest.codingConfig.enabled:
             contest_coding = self._resolve_coding_questions(contest.codingConfig)
 
+        session_doc = existing_doc or {}
+        accepted_submits, submit_results = submits.find_submits(
+            self.db, contest, session_doc, contest_coding,
+            [
+                submit_data.studentId, session_doc.get("studentId"),
+                (submit_data.studentEmail or "").lower().strip(), session_doc.get("studentEmail"),
+            ],
+        )
+
         # Fallback if empty but submissions or state provided
         if not contest_coding:
-            coding_keys = list(merged_coding_subs.keys())
-            for k in merged_coding_state.keys():
-                if k not in coding_keys:
-                    coding_keys.append(k)
+            coding_keys = dict.fromkeys([s["questionId"] for s in accepted_submits] + list(merged_coding_state))
             contest_coding = [{"id": k} for k in coding_keys]
 
         coding_breakdown: List[CodingReviewItem] = []
-        coding_attempted = 0
-        total_coding_percentage = 0.0
         coding_total_count = len(contest_coding)
         if coding_total_count == 0 and contest.hasCoding and contest.codingConfig:
             coding_total_count = contest.codingConfig.totalQuestions or 3
 
-        sub_service = SubmissionService(self.db)
-        q_service = QuestionService(self.db)
-
         for cq in contest_coding:
-            qid = cq.get("id") if isinstance(cq, dict) else getattr(cq, "id", str(cq))
-            q_db = q_service.get_question(qid, include_tests=False)
-            title = q_db.title if q_db else cq.get("title", qid)
-            diff = getattr(q_db.difficulty, "value", str(q_db.difficulty)) if q_db else cq.get("difficulty", "MEDIUM")
-
+            qid = cq["id"]
+            if not cq.get("title"):
+                question = QuestionService(self.db).get_question(qid, include_tests=False)
+                cq = _format_title(question) if question else {"title": qid}
+            # What the browser reports is only shown. Marks come from the Submits, below.
             c_state = merged_coding_state.get(qid)
-            sub_id = merged_coding_subs.get(qid) or _safe_get(c_state, "lastSubmissionId")
-
-            passed_tests = 0
-            total_tests = 0
-            verdict = None
-            has_test_results = False
-            sub_doc = None
-
-            # Only Submit records count towards marks. A Run has no hidden tests.
-            if sub_id:
-                sub_doc = sub_service.get_submission(sub_id)
-                if sub_doc and sub_doc.mode == SubmissionMode.RUN:
-                    sub_id, sub_doc = None, None
-            if not sub_id:
-                # Query submissions collection if candidate submitted during contest
-                try:
-                    user_subs = sub_service.list_submissions(
-                        user_id=submit_data.studentId,
-                        question_id=qid,
-                        contest_id=contest.id,
-                        mode=SubmissionMode.SUBMIT,
-                        limit=50
-                    )
-                    if not user_subs and submit_data.studentEmail:
-                        user_subs = sub_service.list_submissions(
-                            user_id=submit_data.studentEmail,
-                            question_id=qid,
-                            contest_id=contest.id,
-                            mode=SubmissionMode.SUBMIT,
-                            limit=50
-                        )
-                    if user_subs:
-                        # Best result wins: accepted first, then most tests passed.
-                        best_sub = max(
-                            user_subs,
-                            key=lambda s: (s.verdict == SubmissionVerdict.ACCEPTED, s.tests.passed),
-                        )
-                        sub_id = best_sub.id
-                        sub_doc = sub_service.get_submission(sub_id) or best_sub
-                except Exception:
-                    logger.warning("Could not look up contest submissions", exc_info=True)
-
-            if sub_doc:
-                test_results = getattr(sub_doc, "testResults", None) or []
-                if test_results:
-                    has_test_results = True
-                    hidden_results = [
-                        tr for tr in test_results
-                        if str(tr.get("visibility") if isinstance(tr, dict) else getattr(tr, "visibility", "")).upper() == "HIDDEN"
-                    ]
-                    total_tests = len(hidden_results)
-                    passed_tests = sum(
-                        1 for tr in hidden_results
-                        if (tr.get("passed") if isinstance(tr, dict) else getattr(tr, "passed", False))
-                    )
-                elif getattr(sub_doc, "tests", None):
-                    total_tests = getattr(sub_doc.tests, "total", 0)
-                    passed_tests = getattr(sub_doc.tests, "passed", 0)
-                verdict = getattr(sub_doc.verdict, "value", str(sub_doc.verdict)) if sub_doc.verdict else None
-
-            # Fallback to c_state telemetry
-            if c_state:
-                if not has_test_results and total_tests == 0 and _safe_get(c_state, "totalTestCases", 0):
-                    total_tests = int(_safe_get(c_state, "totalTestCases", 0))
-                    passed_tests = int(_safe_get(c_state, "passedTestCases", 0))
-                if not verdict:
-                    verdict = _safe_get(c_state, "bestVerdict", None) or _safe_get(c_state, "status", None)
-
-            # Determine whether question was attempted
-            is_attempted = bool(sub_id) or (_safe_get(c_state, "status", "UNATTEMPTED") not in ["UNATTEMPTED", "", None])
-
-            if not is_attempted:
-                # Unattempted: 0% / 0 marks
-                score_pct = 0.0
-                status_label = "UNATTEMPTED"
-            else:
-                coding_attempted += 1
-                if has_test_results:
-                    # Score strictly against hidden test cases only (open test cases are excluded)
-                    if total_tests > 0:
-                        score_pct = round((passed_tests / total_tests) * 100, 1)
-                        if score_pct == 100.0:
-                            status_label = "ACCEPTED"
-                        elif score_pct > 0.0:
-                            status_label = "PARTIAL"
-                        else:
-                            status_label = verdict or "FAILED"
-                    else:
-                        score_pct = 0.0
-                        status_label = verdict or "SUBMITTED"
-                elif verdict == "ACCEPTED":
-                    score_pct = 100.0
-                    status_label = "ACCEPTED"
-                    if total_tests == 0:
-                        total_tests = 1
-                        passed_tests = 1
-                elif total_tests > 0:
-                    score_pct = round((passed_tests / total_tests) * 100, 1)
-                    if score_pct == 100.0:
-                        status_label = "ACCEPTED"
-                    elif score_pct > 0.0:
-                        status_label = "PARTIAL"
-                    else:
-                        status_label = verdict or "FAILED"
-                elif _safe_get(c_state, "passPercentage", None) is not None and float(_safe_get(c_state, "passPercentage", 0)) > 0:
-                    score_pct = float(_safe_get(c_state, "passPercentage"))
-                    status_label = "ACCEPTED" if score_pct == 100.0 else "PARTIAL"
-                else:
-                    # Attempted with errors or 0 test cases passed
-                    score_pct = 0.0
-                    status_label = verdict or "FAILED"
-
-            total_coding_percentage += score_pct
-            coding_item_submitted_at = _safe_get(c_state, "submittedAt") or (getattr(sub_doc, "submittedAt", None) if sub_doc else None) or (getattr(sub_doc, "createdAt", None) if sub_doc else None)
-            coding_item_time_spent = _safe_get(c_state, "timeSpentSeconds") or (getattr(sub_doc, "timeSpentSeconds", None) if sub_doc else None)
-
+            is_attempted = _safe_get(c_state, "status", "UNATTEMPTED") not in ["UNATTEMPTED", "", None]
             coding_breakdown.append(
                 CodingReviewItem(
                     questionId=qid,
-                    title=title,
-                    difficulty=diff,
-                    submissionId=sub_id if sub_id else None,
-                    status=status_label,
-                    score=score_pct,
-                    passedTestCases=passed_tests,
-                    totalTestCases=total_tests,
-                    percentage=score_pct,
-                    submittedAt=coding_item_submitted_at,
-                    timeSpentSeconds=coding_item_time_spent,
+                    title=cq["title"],
+                    difficulty=cq.get("difficulty") or "MEDIUM",
+                    status="ATTEMPTED" if is_attempted else "UNATTEMPTED",
+                    submittedAt=_safe_get(c_state, "submittedAt"),
+                    timeSpentSeconds=_safe_get(c_state, "timeSpentSeconds"),
                 )
             )
-
-        avg_coding_score = round(total_coding_percentage / max(1, coding_total_count), 1) if coding_total_count > 0 else 0.0
+        pending_submits = submits.mark_coding(coding_breakdown, accepted_submits, submit_results)
 
         # Calculate section percentages & overall percentage without raw-point mixing
         has_mcq_section = contest.hasMcq and mcq_total_count > 0
         has_coding_section = contest.hasCoding and coding_total_count > 0
-
-        if has_mcq_section and has_coding_section:
-            overall_percentage = round((mcq_percentage + avg_coding_score) / 2, 1)
-        elif has_mcq_section:
-            overall_percentage = mcq_percentage
-        elif has_coding_section:
-            overall_percentage = avg_coding_score
-        else:
-            overall_percentage = 0.0
+        scores = submits.totals(
+            coding_breakdown, coding_total_count, mcq_percentage, has_mcq_section, has_coding_section
+        )
 
         sub_id = (existing_doc.get("id") or str(existing_doc.get("_id"))) if existing_doc else f"csub-{uuid.uuid4().hex[:12]}"
 
         # Resolve accurate timeSpentSeconds: never exceed duration limit, but reflect elapsed
         time_spent = submit_data.timeSpentSeconds or (existing_doc.get("timeSpentSeconds", 0) if existing_doc else 0)
         if existing_doc and existing_doc.get("startedAt"):
-            try:
-                st_dt = datetime.fromisoformat(existing_doc["startedAt"].replace("Z", "+00:00"))
-                now_dt = datetime.now(timezone.utc)
-                elapsed_sec = int((now_dt - st_dt).total_seconds())
-                time_spent = max(time_spent, elapsed_sec)
-            except Exception:
-                pass
+            started = submits.parse_time(existing_doc["startedAt"])
+            # It decides ties, so it is the same whoever finishes the contest after the end.
+            available = max(0, int((end - started).total_seconds()))
+            time_spent = min(available, max(time_spent, int((now_dt - started).total_seconds())))
         max_duration_sec = (contest.durationMinutes or 90) * 60
         time_spent = min(time_spent, max_duration_sec)
 
@@ -1973,18 +1925,15 @@ class ContestService:
             contestId=contest.id,
             studentId=submit_data.studentId,
             studentEmail=submit_data.studentEmail or (existing_doc.get("studentEmail", "") if existing_doc else ""),
-            totalScore=overall_percentage,
+            **scores,
             maxTotalScore=100.0,
             mcqScore=mcq_percentage,
             maxMcqScore=100.0,
             mcqCorrectCount=mcq_correct_count,
             mcqTotalCount=mcq_total_count,
             mcqPercentage=mcq_percentage,
-            codingScore=avg_coding_score,
             maxCodingScore=100.0,
-            codingProblemsAttempted=coding_attempted,
             codingTotalCount=coding_total_count,
-            percentage=overall_percentage,
             timeSpentSeconds=time_spent,
             submittedAt=now,
             mcqBreakdown=mcq_breakdown,
@@ -1992,17 +1941,20 @@ class ContestService:
             proctoring=proctoring_val,
             codingState=coding_state_to_save,
             isAutoSubmitted=is_auto,
+            pendingSubmits=pending_submits,
         )
 
-        # Persist submission in DB as SUBMITTED (locked)
-        doc = response.model_dump()
+        doc = response.model_dump(exclude={"pendingSubmits"})
+        doc.update(self._marks_fields(coding_breakdown, pending_submits)[0])
+        doc["submits"] = accepted_submits
+        doc["sections"] = {"mcq": has_mcq_section, "coding": has_coding_section}
         doc["_id"] = sub_id
         doc["status"] = "SUBMITTED"
         doc["updatedAt"] = now
         doc["isAutoSubmitted"] = is_auto
         doc["mcqAnswers"] = merged_mcq_answers
         doc["mcqSubmittedAt"] = merged_mcq_submitted_at
-        doc["codingSubmissions"] = merged_coding_subs
+        doc["codingSubmissions"] = {i.questionId: i.submissionId for i in coding_breakdown if i.submissionId}
         if existing_doc:
             if "mcqQuestions" in existing_doc and "mcqQuestions" not in doc:
                 doc["mcqQuestions"] = existing_doc["mcqQuestions"]
@@ -2011,16 +1963,7 @@ class ContestService:
             if "startedAt" in existing_doc:
                 doc["startedAt"] = existing_doc["startedAt"]
 
-        if coll is not None:
-            coll.update_one(
-                {"_id": sub_id},
-                {"$set": doc},
-                upsert=True
-            )
-        else:
-            self._memory_submissions[sub_id] = doc
-
-        return response
+        return response, doc
 
     def _compute_contest_rank_map(self, coll, contest_id: str) -> Dict[str, int]:
         """Lightweight rank lookup sorted by totalScore DESC, timeSpentSeconds ASC."""
@@ -2055,8 +1998,8 @@ class ContestService:
         if not contest:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
 
-        # Auto-finalize any sessions that have exceeded duration
-        self._auto_finalize_expired_sessions(contest)
+        # Finish sessions whose time is over, and add results that arrived late
+        checking_count = self._auto_finalize_expired_sessions(contest)
 
         coll = self._get_submissions_coll()
         page_num = max(1, page or 1)
@@ -2075,7 +2018,9 @@ class ContestService:
 
         if coll is not None:
             candidate_filter: dict = {"contestId": contest.id}
-            if norm_status and norm_status != "ALL":
+            if norm_status == "SYSTEM_ERROR":
+                candidate_filter["systemErrors"] = {"$exists": True}
+            elif norm_status and norm_status != "ALL":
                 candidate_filter["status"] = norm_status
             if clean_search:
                 sq = re.escape(clean_search)
@@ -2110,6 +2055,8 @@ class ContestService:
                 "codingProblemsAttempted": 1,
                 "codingTotalCount": 1,
                 "timeSpentSeconds": 1,
+                "pendingSubmits": 1,
+                "systemErrors": 1,
                 "proctoring.tabSwitchCount": 1,
                 "proctoring.copyPasteAttempts": 1,
                 "proctoring.fullscreenExitCount": 1,
@@ -2192,6 +2139,7 @@ class ContestService:
                 page=page_num,
                 limit=limit_num,
                 totalPages=total_pages,
+                checkingCount=checking_count,
             )
         else:
             all_contest_subs = []
@@ -2266,6 +2214,7 @@ class ContestService:
                 page=page_num,
                 limit=limit_num,
                 totalPages=total_pages,
+                checkingCount=checking_count,
             )
 
     def get_contest_analytics(
@@ -2289,8 +2238,8 @@ class ContestService:
         if not contest:
             raise ValueError(f"Contest '{contest_id_or_slug}' not found")
 
-        # Auto-finalize any sessions that have exceeded duration
-        self._auto_finalize_expired_sessions(contest)
+        # Finish sessions whose time is over, and add results that arrived late
+        checking_count = self._auto_finalize_expired_sessions(contest)
 
         coll = self._get_submissions_coll()
         page_num = max(1, page or 1)
@@ -2782,4 +2731,5 @@ class ContestService:
             page=page_num,
             limit=limit_num,
             totalPages=total_pages,
+            checkingCount=checking_count,
         )

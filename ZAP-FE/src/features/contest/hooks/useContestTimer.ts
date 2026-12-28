@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { localDeadline } from "@/lib/contestFinish";
+import type { ContestClock } from "@/types/contest";
 
 export interface UseContestTimerOptions {
   durationMinutes?: number;
   startedAt?: string;
   serverNow?: string;
   initialTimeSpentSeconds?: number;
+  /** When serverNow arrived. */
+  receivedAt?: number;
+  /** The latest end the server has told. An admin can change it during the contest. */
+  clock?: ContestClock | null;
   disabled?: boolean;
-  onTimeUp: () => void;
 }
 
 export interface UseContestTimerResult {
@@ -29,101 +34,33 @@ export function formatContestTimer(secs: number): string {
 }
 
 export function useContestTimer({
-  durationMinutes,
-  startedAt,
-  serverNow,
-  initialTimeSpentSeconds,
-  disabled = false,
-  onTimeUp,
+  durationMinutes, startedAt, serverNow, receivedAt, initialTimeSpentSeconds, clock, disabled = false,
 }: UseContestTimerOptions): UseContestTimerResult {
-  const totalSeconds = Math.max(1, (durationMinutes || 90) * 60);
+  const totalMs = Math.max(1, (durationMinutes || 90) * 60) * 1000;
 
-  const timingAnchor = useMemo(() => {
-    const mountClientMs = Date.now();
-    const parsedStart = startedAt ? new Date(startedAt).getTime() : 0;
-    const hasValidStart = parsedStart > 0 && !Number.isNaN(parsedStart);
-    const parsedServerNow = serverNow ? new Date(serverNow).getTime() : 0;
-    const clockSkewMs =
-      parsedServerNow > 0 && !Number.isNaN(parsedServerNow)
-        ? parsedServerNow - mountClientMs
-        : 0;
+  // Everything below is in this computer's time, however wrong its clock is.
+  const startMs = useMemo(() => {
+    const here = receivedAt ?? Date.now();
+    const started = startedAt ? Date.parse(startedAt) : NaN;
+    if (Number.isNaN(started)) return here - Math.max(0, initialTimeSpentSeconds ?? 0) * 1000;
+    const server = serverNow ? Date.parse(serverNow) : NaN;
+    return Number.isNaN(server) ? started : here - (server - started);
+  }, [initialTimeSpentSeconds, receivedAt, serverNow, startedAt]);
+  // An API of before December 2026 does not send the end.
+  const endMs = clock ? localDeadline(clock) : startMs + totalMs;
 
-    const initialElapsed = hasValidStart
-      ? Math.max(0, Math.floor((mountClientMs + clockSkewMs - parsedStart) / 1000))
-      : Math.max(0, initialTimeSpentSeconds ?? 0);
-
-    return {
-      hasValidStart,
-      startedAtMs: parsedStart,
-      clockSkewMs,
-      initialElapsed,
-    };
-  }, [startedAt, serverNow, initialTimeSpentSeconds]);
-
-  const [timeSpent, setTimeSpent] = useState(() =>
-    Math.min(totalSeconds, timingAnchor.initialElapsed)
-  );
-  const [secondsRemaining, setSecondsRemaining] = useState(() =>
-    Math.max(0, totalSeconds - timingAnchor.initialElapsed)
-  );
-  const [isTimeUp, setIsTimeUp] = useState(
-    () => totalSeconds - timingAnchor.initialElapsed <= 0
-  );
-
-  const onTimeUpRef = useRef(onTimeUp);
-  onTimeUpRef.current = onTimeUp;
-  const fallbackElapsedRef = useRef(timingAnchor.initialElapsed);
-  const firedRef = useRef(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const isTimeUp = nowMs >= endMs;
 
   useEffect(() => {
-    fallbackElapsedRef.current = timingAnchor.initialElapsed;
-    const initRem = Math.max(0, totalSeconds - timingAnchor.initialElapsed);
-    setTimeSpent(Math.min(totalSeconds, timingAnchor.initialElapsed));
-    setSecondsRemaining(initRem);
-    setIsTimeUp(initRem <= 0);
-    firedRef.current = false;
-  }, [timingAnchor, totalSeconds]);
-
-  useEffect(() => {
-    if (disabled) return;
-
-    if (secondsRemaining <= 0 || isTimeUp) {
-      setIsTimeUp(true);
-      if (!firedRef.current) {
-        firedRef.current = true;
-        onTimeUpRef.current();
-      }
-      return;
-    }
-
-    const interval = setInterval(() => {
-      let elapsed: number;
-      if (timingAnchor.hasValidStart) {
-        elapsed = Math.max(
-          0,
-          Math.floor((Date.now() + timingAnchor.clockSkewMs - timingAnchor.startedAtMs) / 1000)
-        );
-      } else {
-        fallbackElapsedRef.current += 1;
-        elapsed = fallbackElapsedRef.current;
-      }
-
-      const nextRemaining = Math.max(0, totalSeconds - elapsed);
-      setTimeSpent(Math.min(totalSeconds, elapsed));
-      setSecondsRemaining(nextRemaining);
-
-      if (nextRemaining <= 0) {
-        clearInterval(interval);
-        setIsTimeUp(true);
-        if (!firedRef.current) {
-          firedRef.current = true;
-          onTimeUpRef.current();
-        }
-      }
-    }, 1000);
-
+    if (disabled || isTimeUp) return;
+    const interval = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [disabled, isTimeUp, secondsRemaining, timingAnchor, totalSeconds]);
+  }, [disabled, isTimeUp]);
 
-  return { secondsRemaining, timeSpent, isTimeUp };
+  return {
+    secondsRemaining: Math.max(0, Math.ceil((endMs - nowMs) / 1000)),
+    timeSpent: Math.floor(Math.min(totalMs, Math.max(0, nowMs - startMs)) / 1000),
+    isTimeUp,
+  };
 }

@@ -16,7 +16,7 @@ import { getVerdictStyle } from "@/config/statusStyles";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePythonToJava } from "@/hooks/usePythonToJava";
-import { useSubmissionPolling } from "@/hooks/useSubmissionPolling";
+import { useSubmissionPolling, type UseSubmissionPollingOptions } from "@/hooks/useSubmissionPolling";
 import { cn } from "@/lib/cn";
 import { submissionsApi, type Submission, type SubmissionMode, type SubmissionSummary } from "@/services/submissionsApi";
 import { QuestionPane, type QuestionData } from "./QuestionPane";
@@ -38,6 +38,7 @@ export interface StudentWorkspaceProps {
   onCodeChange?: (language: string, code: string) => void;
   onExecute?: (mode: SubmissionMode, language: string, code: string, submittedAt?: string, timeSpentSeconds?: number) => void;
   onExecuteCode?: (mode: SubmissionMode, language: string, code: string, submittedAt?: string, timeSpentSeconds?: number) => void;
+  onSend?: UseSubmissionPollingOptions["onSend"];
   onSubmissionComplete?: (sub: Submission) => void;
   preventCopyPaste?: boolean;
   enableOnScreenKeyboard?: boolean;
@@ -73,7 +74,7 @@ function dispatchEditorKeyboardAction(editor: Parameters<OnMount>[0] | null, act
 export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   question, initialSubmissions, onBackToCatalog, contestMode = false, hideHeader = false,
   contestId, initialCodes, initialLanguage, onCodeChange, onExecute, onExecuteCode,
-  onSubmissionComplete, preventCopyPaste = false, enableOnScreenKeyboard = false, enableSyntaxHelper = false,
+  onSend, onSubmissionComplete, preventCopyPaste = false, enableOnScreenKeyboard = false, enableSyntaxHelper = false,
 }) => {
   const isPractice = !contestMode && !contestId;
   const shouldHideHeader = Boolean(contestMode || hideHeader);
@@ -171,6 +172,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   }, [contestId, question.id, student]);
 
   const polling = useSubmissionPolling({
+    onSend,
     onComplete: (sub) => {
       if (sub.testResults?.length) {
         const failIdx = sub.testResults.findIndex((tc) => !tc.passed);

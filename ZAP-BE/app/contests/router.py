@@ -9,11 +9,12 @@ from app.contests.models import (
     ContestStartResponse,
     ContestSubmitRequest,
     ContestSubmitResponse,
+    ContestResultUpdate,
     ContestSessionSyncRequest,
     ContestAnalyticsResponse,
     ContestSubmissionsResponse,
 )
-from app.contests.service import ContestService
+from app.contests.service import ContestNotEnded, ContestService
 from app.admin.service import AdminService
 from app.admin.router import is_authorized_admin
 
@@ -200,8 +201,28 @@ def submit_contest(
 ):
     try:
         return service.submit_contest(contest_id_or_slug, payload)
+    except ContestNotEnded as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": "The contest is still running.", **e.clock},
+        )
     except PermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/api/v1/contests/{contest_id}/results/{session_id}", response_model=ContestResultUpdate)
+def get_contest_result(
+    contest_id: str,
+    session_id: str,
+    waiting_for: str = Query("", max_length=4000, description="pendingSubmits of the scorecard, comma-separated"),
+    service: ContestService = Depends(get_contest_service),
+):
+    """For a scorecard that waits for code that is still running. Costs one small read as long as
+    nothing has changed."""
+    try:
+        return service.get_result(contest_id, session_id, [i for i in waiting_for.split(",") if i])
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 

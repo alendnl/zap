@@ -151,6 +151,8 @@ class Contest(ContestBase):
     createdBy: Optional[str] = "admin"
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updatedAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    # When an admin completed or archived it. This ends the contest for everybody.
+    endedAt: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -246,6 +248,7 @@ class ContestStartResponse(BaseModel):
     codingQuestions: List[ContestCodingQuestion]
     startedAt: str
     serverNow: Optional[datetime] = None
+    endsAt: Optional[datetime] = None  # for this student, by the server's clock
     sessionId: str
     alreadySubmitted: bool = False
     submission: Optional[Dict[str, Any]] = None
@@ -324,6 +327,8 @@ class ContestSubmitRequest(BaseModel):
     proctoring: Optional[ProctoringTelemetry] = None
     timeSpentSeconds: int = 0
     isAutoSubmitted: Optional[bool] = False
+    # The page's clock ran out. If the server's has not (an admin gave more time), do not finish.
+    onlyIfEnded: bool = False
 
 
 class MCQReviewItem(BaseModel):
@@ -360,6 +365,8 @@ class CodingReviewItem(BaseModel):
     percentage: float = 0.0
     submittedAt: Optional[str] = None
     timeSpentSeconds: Optional[int] = None
+    pending: bool = False  # a Submit is still running and can raise the score
+    systemError: bool = False  # a Submit ended in a system error, which may have cost marks
 
 
 class ContestSubmitResponse(BaseModel):
@@ -387,6 +394,12 @@ class ContestSubmitResponse(BaseModel):
     proctoring: Optional[ProctoringTelemetry] = None
     codingState: Optional[Dict[str, Any]] = None
     isAutoSubmitted: bool = False
+    pendingSubmits: List[str] = Field(default_factory=list)  # empty: the marks are final
+
+
+class ContestResultUpdate(BaseModel):
+    changed: bool
+    submission: Optional[ContestSubmitResponse] = None
 
 
 class ScoreBucket(BaseModel):
@@ -451,6 +464,8 @@ class CandidateSubmissionItem(BaseModel):
     codingTotalCount: int = 0
     timeSpentSeconds: int = 0
     rank: Optional[int] = None
+    checking: bool = False  # the score, and so the rank, can still rise
+    systemErrors: List[str] = Field(default_factory=list)  # question ids
     proctoring: Optional[ProctoringTelemetry] = None
     mcqAnswers: Optional[Dict[str, str]] = None
     mcqBreakdown: Optional[List[MCQReviewItem]] = None
@@ -466,6 +481,7 @@ class ContestSubmissionsResponse(BaseModel):
     page: int
     limit: int
     totalPages: int
+    checkingCount: int = 0  # finished students of the whole contest whose code is still running
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -491,3 +507,4 @@ class ContestAnalyticsResponse(BaseModel):
     page: Optional[int] = None
     limit: Optional[int] = None
     totalPages: Optional[int] = None
+    checkingCount: int = 0

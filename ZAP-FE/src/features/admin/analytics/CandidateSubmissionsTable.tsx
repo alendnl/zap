@@ -9,13 +9,15 @@ import { PaginationBar } from "@/components/ui/PaginationBar";
 import { FilterToolbar } from "@/features/admin/shared/FilterToolbar";
 import type { CandidateSubmissionItem } from "@/types/contest";
 
-export type CandidateStatusFilter = "ALL" | "SUBMITTED" | "IN_PROGRESS";
+export type CandidateStatusFilter = "ALL" | "SUBMITTED" | "IN_PROGRESS" | "SYSTEM_ERROR";
 export type CandidateIntegrityFilter = "ALL" | "CLEAN" | "FLAGGED";
 export type CandidateSortBy = "rank_asc" | "score_desc" | "score_asc" | "infractions_desc" | "time_asc";
 
 export interface CandidateSubmissionsTableProps {
   submissions: CandidateSubmissionItem[];
   totalCount: number;
+  /** Finished candidates of the whole contest whose code is still running. */
+  checkingCount: number;
   maxContestPoints: number;
   page: number;
   totalPages: number;
@@ -52,7 +54,7 @@ function RankBadge({ rankValue }: { rankValue: number }) {
 }
 
 export const CandidateSubmissionsTable: React.FC<CandidateSubmissionsTableProps> = ({
-  submissions, totalCount, maxContestPoints, page, totalPages, pageSize, loading, error,
+  submissions, totalCount, checkingCount, maxContestPoints, page, totalPages, pageSize, loading, error,
   search, statusFilter, integrityFilter, sortBy, resettingCandidateId, formatDuration,
   onSearchChange, onStatusFilterChange, onIntegrityFilterChange, onSortByChange,
   onResetFilters, onPageChange, onInspect, onRequestReset,
@@ -67,6 +69,13 @@ export const CandidateSubmissionsTable: React.FC<CandidateSubmissionsTableProps>
         <h3 className="font-semibold text-base text-[var(--ink)]">Candidate Submissions & Individual Analysis ({totalCount})</h3>
       </div>
 
+      {checkingCount > 0 && (
+        <p role="status" className="flex items-start gap-2 p-3 rounded-lg bg-[var(--info-bg)] border border-[var(--info)]/30 text-xs text-[var(--ink)]">
+          <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin text-[var(--info)]" aria-hidden />
+          <span>Code of {checkingCount} {checkingCount === 1 ? "candidate" : "candidates"} is still being checked. Scores and ranks can still change. Refresh to see the latest.</span>
+        </p>
+      )}
+
       <FilterToolbar
         searchValue={search}
         onSearchChange={onSearchChange}
@@ -80,6 +89,7 @@ export const CandidateSubmissionsTable: React.FC<CandidateSubmissionsTableProps>
           <option value="ALL">All Statuses</option>
           <option value="SUBMITTED">Submitted Only</option>
           <option value="IN_PROGRESS">In Progress Only</option>
+          <option value="SYSTEM_ERROR">With System Error</option>
         </select>
         <select aria-label="Filter by integrity status" value={integrityFilter} onChange={(e) => onIntegrityFilterChange(e.target.value as CandidateIntegrityFilter)} className={selectClass}>
           <option value="ALL">All Integrity</option>
@@ -145,6 +155,12 @@ export const CandidateSubmissionsTable: React.FC<CandidateSubmissionsTableProps>
                         <Badge variant="easy" className="font-mono uppercase text-[10px]">Submitted</Badge>
                       ) : (
                         <Badge variant="warning" dot className="font-mono uppercase text-[10px]">In Progress</Badge>
+                      )}
+                      {sub.checking && (
+                        <Badge variant="info" className="font-mono uppercase text-[10px] ml-1" title="Code is still running. The score can still rise.">Checking</Badge>
+                      )}
+                      {Boolean(sub.systemErrors?.length) && (
+                        <Badge variant="danger" className="font-mono uppercase text-[10px] ml-1" title="A system error on our side stopped a submission, which may have cost marks. Inspect shows the question.">System Error</Badge>
                       )}
                     </td>
                     <td className="py-3 px-3 text-center">

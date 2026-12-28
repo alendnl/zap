@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import { Check, CheckCircle2 } from "lucide-react";
 import type { QuestionData } from "@/features/workspace/QuestionPane";
 import { StudentWorkspace } from "@/features/workspace/StudentWorkspace";
+import type { UseSubmissionPollingOptions } from "@/hooks/useSubmissionPolling";
 import { cn } from "@/lib/cn";
 import type { Submission, SubmissionMode } from "@/services/submissionsApi";
 import type { CodingProblemState, ContestCodingQuestion } from "@/types/contest";
@@ -22,6 +23,7 @@ export interface ContestCodingPanelProps {
     submittedAt?: string,
     timeSpentSeconds?: number
   ) => void;
+  onSend: UseSubmissionPollingOptions["onSend"];
   onSubmissionComplete: (sub: Submission) => void;
   preventCopyPaste: boolean;
   enableOnScreenKeyboard: boolean;
@@ -60,6 +62,7 @@ export const ContestCodingPanel: React.FC<ContestCodingPanelProps> = ({
   codingState,
   onCodeChange,
   onExecute,
+  onSend,
   onSubmissionComplete,
   preventCopyPaste,
   enableOnScreenKeyboard,
@@ -151,6 +154,7 @@ export const ContestCodingPanel: React.FC<ContestCodingPanelProps> = ({
             initialLanguage={codingState[currentQuestionData.id]?.lastLanguage || "python"}
             onCodeChange={onCodeChange}
             onExecute={onExecute}
+            onSend={onSend}
             onSubmissionComplete={onSubmissionComplete}
             preventCopyPaste={preventCopyPaste}
             enableOnScreenKeyboard={enableOnScreenKeyboard}

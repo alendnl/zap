@@ -29,6 +29,7 @@
 - [x] **MCQ Question Subsystem & Admin Portal**: Dedicated MongoDB collection `mcq_questions` with 10 curated seed questions (DSA, DBMS, Networks, OOPS), FastAPI CRUD endpoints (`/api/v1/mcq/questions`), and full-featured Admin MCQ Manager portal at `/admin/mcq` with rich support for text, code snippet, and diagram image questions and options.
 - [x] **Contest Engine & Anti-Cheat Proctoring**: Dedicated timed assessment environment with isolated contest sessions, auto-sync, client proctoring guards (fullscreen enforcement, clipboard copy/paste interception, tab switch detection), and isolated submission pipeline.
 - [x] **Contest Timeout Auto-Submission & Control Locking**: Guaranteed assessment auto-submission upon duration timeout, immediate locking of all candidate inputs (full-screen blocking modal, disabled MCQ/coding controls), server-side evaluation coalescing existing synced database state, and automatic finalization of expired sessions across session resumption, delta sync, and admin analytics queries.
+- [x] **Contest Finish While Code Is Still Running**: A Submit accepted before the end always counts and the best one per question gives the marks. Late results are added when the scorecard, leaderboard or analytics is opened. See ADR-017.
 - [x] **Contest Submissions Analytics Dashboard**: Executive telemetry dashboard at `/admin/contests/analytics` featuring cohort metrics (completion rate, score distribution histogram, MCQ accuracy, coding acceptance), proctoring infraction analytics, candidate submissions leaderboard, and individual candidate inspection modal with chronological proctoring violation timeline and full source code viewer.
 - [x] **Unified Cloud & Repository Operations Skill (`project-operations`)**: Dedicated operational agent skill and zero-setup CLI tool (`zap-ops`) unifying MongoDB Atlas queries/schema inspection/aggregations/writes/backups, GCP Cloud Run/Tasks/Logs/Scaling management, and Git/GitHub CI/CD monitoring with cross-system intelligence and production safety guardrails. (Superseded `cloud-ops`).
 - [x] **In-Browser Admin Load Testing Studio (`/admin/load-test`)**: Replaced unmaintainable local CLI load testing scripts with a full-featured, zero-setup in-browser load testing studio. Features dual target subsystems (ZAP API & ZAP Executor), configurable concurrency, linear vs instant spike ramp-up schedules, multi-language compiler stress (C++, Java, Python, C, JavaScript) across Light/Medium/Heavy workloads, live telemetry streaming, response time percentiles (p50, p75, p90, p95, p99), historical run recording in `zap_platform_lower`, and strict environment isolation with an automated lower DB synthetic data cleanup modal.
@@ -127,6 +128,8 @@
   4. **Automatic Server-Side Finalization**: Implement `_auto_submit_session` and `_auto_finalize_expired_sessions`. Expired `IN_PROGRESS` sessions are automatically evaluated against synced database state and transitioned to `SUBMITTED` with `isAutoSubmitted=True` when candidates re-enter (`start_contest_session`), during periodic delta sync (`sync_contest_session`), and during administrator queries (`get_contest_submissions` / `get_contest_analytics`).
 - **Consequences**: Zero candidate work lost on timeout, tamper-proof control locking, accurate cohort completion analytics, and fair scoring calculated strictly from pre-synced backend data.
 
+- **Changed by ADR-017**: the payload's submission ids and marks are no longer used, and `_auto_submit_session` is now `_finish`.
+
 ### ADR-012: DB-Level Sanitization and Complete Test Breakdown for Hidden Evaluation Cases
 - **Status**: Accepted
 - **Context**: In SUBMIT mode, candidates previously only saw 2 sample test cases because hidden test cases were filtered out entirely to protect evaluation confidentiality. Large test case payloads (e.g. 1 MB+) could also saturate network and memory if fetched and stripped at the application layer.
@@ -174,4 +177,11 @@
   3. Replace the monolithic `harness.py` with the modular `ZAP-BE/executor/core/harness/` package (`__init__.py`, `schema.py`, `matcher.py`, `python_harness.py`, `node_harness.py`, `cpp_harness.py`, `c_harness.py`, `java_harness.py`) containing zero per-question code, and pass `question.ioSchema` from `executor/tasks/handler.py` into `JudgeEngine.judge()` while keeping `executor/` completely question-agnostic.
 - **Consequences**: Admins and AI tools can upload arbitrary new questions from the UI across all 5 languages (`python`, `node`, `cpp`, `c`, `java`) with zero future changes to the executor harness.
 
-
+### ADR-017: One Rule for Contest Marks, Also for Late Results
+- **Status**: Accepted
+- **Context**: A contest was locked with the marks known at that moment. A Submit that was still running was lost, and whether the last or the best Submit counted depended on who finished the contest.
+- **Decision**:
+  1. A Submit accepted before the student's end (server clock, 5 seconds of grace) always counts. The best one per question gives the marks. A system error gives none.
+  2. Every way to finish uses the same function, with marks only from submissions in the database.
+  3. Attempts keep the ids that still wait (`pendingSubmits`). Results are added when someone opens the attempt, without a background job.
+- **Consequences**: The same marks whoever finishes the contest, about 5 database operations for a finish instead of about 34. Ranks can still change while code is running, and the admin page says so. Contests finished earlier are not recalculated.

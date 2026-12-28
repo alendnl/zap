@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
@@ -93,6 +95,13 @@ def test_contest_score_comes_from_submit_not_run(db, client_points_at_run):
     base = {"userId": "cand-1", "contestId": contest["id"], "questionId": question_id,
             "language": "python", "sourceCode": "x", "status": "COMPLETED"}
 
+    # A Submit counts only if it was made in this attempt.
+    now = datetime.now(timezone.utc)
+    db.contest_submissions.update_one({}, {"$set": {"startedAt": (now - timedelta(minutes=5)).isoformat()}})
+
+    def ago(minutes):
+        return (now - timedelta(minutes=minutes)).isoformat()
+
     def add(sub_id, mode, verdict, passed, created):
         results = [] if mode == "RUN" else [
             {"id": f"h{i}", "visibility": "HIDDEN", "passed": i < passed, "status": "PASSED"}
@@ -103,9 +112,9 @@ def test_contest_score_comes_from_submit_not_run(db, client_points_at_run):
                                    "tests": {"total": 4, "passed": passed, "failed": 4 - passed},
                                    "createdAt": created})
 
-    add("accepted", "SUBMIT", "ACCEPTED", 4, "2026-01-01T10:00:00+00:00")
-    add("later-wrong", "SUBMIT", "WRONG_ANSWER", 1, "2026-01-01T10:05:00+00:00")
-    add("latest-run", "RUN", "WRONG_ANSWER", 0, "2026-01-01T10:10:00+00:00")
+    add("accepted", "SUBMIT", "ACCEPTED", 4, ago(3))
+    add("later-wrong", "SUBMIT", "WRONG_ANSWER", 1, ago(2))
+    add("latest-run", "RUN", "WRONG_ANSWER", 0, ago(1))
 
     payload = {"studentId": "cand-1", "mcqAnswers": {}}
     if client_points_at_run:

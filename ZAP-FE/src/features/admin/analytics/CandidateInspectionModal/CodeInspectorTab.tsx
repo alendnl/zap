@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatVerdictLabel, getDifficultyStyle } from "@/config/statusStyles";
+import { contestItemLabel } from "@/lib/contestFinish";
 import type { CodingProblemState, CodingReviewItem } from "@/types/contest";
 
 export interface CodeInspectorTabProps {
@@ -70,8 +71,10 @@ export const CodeInspectorTab: React.FC<CodeInspectorTabProps> = ({
                   variant={p.status === "ACCEPTED" ? "easy" : "info"}
                   className="font-mono font-semibold"
                 >
-                  {formatVerdictLabel(p.status)} ({p.score}%)
+                  {contestItemLabel(p.status) ?? formatVerdictLabel(p.status)} ({p.score}%)
                 </Badge>
+                {p.pending && <Badge variant="info" className="font-mono">Still checking</Badge>}
+                {p.systemError && <Badge variant="danger" className="font-mono" title="A submission for this question ended in a system error and got no marks.">System Error</Badge>}
                 {typeof p.totalTestCases === "number" && p.totalTestCases > 0 && (
                   <Badge variant="neutral" className="font-mono">
                     {p.passedTestCases ?? 0}/{p.totalTestCases} tests
@@ -119,7 +122,7 @@ export const CodeInspectorTab: React.FC<CodeInspectorTabProps> = ({
             <div className="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--bg-elevated)]">
               <div className="px-3 py-1.5 bg-[var(--surface)] border-b border-[var(--border)] flex items-center justify-between text-[10px] font-mono text-[var(--muted)]">
                 <span>Language: {activeLang.toUpperCase()}</span>
-                <span>Verdict: {formatVerdictLabel(probState?.bestVerdict || p.status)}</span>
+                <span>Verdict: {contestItemLabel(p.status) ?? formatVerdictLabel(probState?.bestVerdict || p.status)}</span>
               </div>
               <pre className="p-4 text-xs font-mono text-[var(--ink)] overflow-x-auto leading-relaxed max-h-80">
                 <code>{sourceCode}</code>

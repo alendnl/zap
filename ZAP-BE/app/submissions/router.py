@@ -2,6 +2,7 @@ from __future__ import annotations
 import logging
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from app.contests.submits import ContestClosed
 from app.db.mongodb import get_database, get_request_environment
 from app.submissions.models import (
     Submission,
@@ -37,6 +38,11 @@ def submit_code(
     # Answered here, because an unhandled error reaches the browser without its text.
     try:
         submission = service.create_submission(payload)
+    except ContestClosed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The contest is over, so this code was not accepted. Everything you submitted before the end counts.",
+        )
     except QueueNotSetUp as exc:
         logger.error("Submission refused: %s", exc)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
