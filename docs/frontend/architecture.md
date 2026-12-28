@@ -28,8 +28,8 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 ## Calls to the API
 
 - Address: `NEXT_PUBLIC_API_URL`. Without it, calls fail with a clear message.
-- Every service sets `X-ZAP-ENV` from `services/environment.ts`, which always says `production`. Only the load test page uses `qa`.
-- The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `useAuthSession` reads it and follows changes.
+- Every service sets `X-ZAP-ENV` from `services/environment.ts` (always `production`, except `/admin/load-test` uses `qa`) and sends `Authorization: Bearer <token>` from `zap.student.token`.
+- The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `AuthProvider` (`src/context/AuthProvider.tsx`) verifies it once on load via `GET /api/v1/auth/me` and redirects unauthenticated visitors on every route except `/login` to `/login?next=...` (validated by `lib/authRedirect.ts`). Connection errors show a retry state instead of signing out. `useAuthSession` reads the verified session and `isAdmin` from context.
 - `AdminAuthGuard` hides admin pages from others. Protection belongs on the server.
 
 ## Parts that need care

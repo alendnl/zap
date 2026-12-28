@@ -1,33 +1,51 @@
-import { Student, SignUpData, LoginData, AuthResponse, FaceStatusResponse } from "@/types/auth";
+import { Student, SignUpData, LoginData, AuthResponse, AuthMeResponse, FaceStatusResponse } from "@/types/auth";
 import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
-const STUDENT_STORAGE_KEY = "zap.student.user";
-const TOKEN_STORAGE_KEY = "zap.student.token";
+export const STUDENT_STORAGE_KEY = "zap.student.user";
+export const TOKEN_STORAGE_KEY = "zap.student.token";
 export const AUTH_CHANGE_EVENT = "zap:auth-change";
 
-function formatErrorMessage(err: any, status: number): string {
+export interface AuthApiError extends Error {
+  status?: number;
+}
+
+interface ErrorDetailItem {
+  loc?: Array<string | number>;
+  msg?: string;
+}
+
+function formatErrorMessage(err: unknown, status: number): string {
   if (!err) return `Auth error: ${status}`;
   if (typeof err === "string") return err;
-  const detail = err.detail ?? err.message ?? err.error;
+  if (typeof err !== "object") return `Auth error: ${status}`;
+  const rec = err as Record<string, unknown>;
+  const detail = rec.detail ?? rec.message ?? rec.error;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return detail
-      .map((item: any) => {
+      .map((item: unknown) => {
         if (typeof item === "string") return item;
-        if (item?.loc && item?.msg) {
-          const field = item.loc[item.loc.length - 1];
-          return `${field ? `${field}: ` : ""}${item.msg}`;
+        if (typeof item === "object" && item !== null) {
+          const entry = item as ErrorDetailItem;
+          if (entry.loc && entry.msg) {
+            const field = entry.loc[entry.loc.length - 1];
+            return `${field ? `${String(field)}: ` : ""}${entry.msg}`;
+          }
+          if (entry.msg) return entry.msg;
         }
-        return item?.msg || JSON.stringify(item);
+        return JSON.stringify(item);
       })
       .join("; ");
   }
   if (typeof detail === "object" && detail !== null) {
-    return detail.message || detail.msg || JSON.stringify(detail);
+    const nested = detail as Record<string, unknown>;
+    if (typeof nested.message === "string") return nested.message;
+    if (typeof nested.msg === "string") return nested.msg;
+    return JSON.stringify(detail);
   }
   return `Auth error: ${status}`;
 }
@@ -41,7 +59,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   headers.set(ENVIRONMENT_HEADER, getEnvironment());
 
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
+  const token = getStoredToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -50,18 +68,33 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(formatErrorMessage(err, res.status));
+    const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
+    const error: AuthApiError = new Error(formatErrorMessage(err, res.status));
+    error.status = res.status;
+    throw error;
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
   }
 
   return res.json() as Promise<T>;
+}
+
+export function getStoredToken(): string | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function getStoredStudent(): Student | null {
   if (typeof localStorage === "undefined") return null;
   try {
     const raw = localStorage.getItem(STUDENT_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return raw ? (JSON.parse(raw) as Student) : null;
   } catch {
     return null;
   }
@@ -112,8 +145,29 @@ export const authApi = {
     return res;
   },
 
-  logout: () => {
-    clearStoredSession();
+  me: async (): Promise<AuthMeResponse> => {
+    const res = await apiFetch<AuthMeResponse>("/api/v1/auth/me");
+    setStoredStudent(res.student);
+    return res;
+  },
+
+  logout: async (): Promise<void> => {
+    const token = getStoredToken();
+    try {
+      if (token && API_BASE) {
+        const headers = new Headers();
+        headers.set(ENVIRONMENT_HEADER, getEnvironment());
+        headers.set("Authorization", `Bearer ${token}`);
+        await fetch(`${API_BASE}/api/v1/auth/logout`, {
+          method: "POST",
+          headers,
+        });
+      }
+    } catch {
+      // Clear local session even if the network request fails.
+    } finally {
+      clearStoredSession();
+    }
   },
 
   getColleges: async (): Promise<string[]> => {

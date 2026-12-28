@@ -5,6 +5,7 @@ from app.main import app
 from app.db.mongodb import set_test_database, clear_database_cache
 from app.admin.service import AdminService
 from app.admin.load_test.service import LoadTestAdminService
+from tests.conftest import auth_headers, create_user_and_token
 
 
 @pytest.fixture(autouse=True)
@@ -16,37 +17,40 @@ def setup_test_databases():
     set_test_database(mock_qa, "qa")
     set_test_database(mock_prod, "production")
 
-    # Seed admin user in QA
+    # Seed admin user in QA and real sessions
+    _, admin_token = create_user_and_token(mock_prod, email="admin@codezap.test", is_admin=True)
+    _, student_token = create_user_and_token(mock_prod, email="student@codezap.test", is_admin=False)
     mock_qa.admin.insert_one({"email": "admin@codezap.test", "role": "admin"})
 
-    yield mock_qa, mock_prod
+    yield mock_qa, mock_prod, auth_headers(admin_token), auth_headers(student_token)
 
     clear_database_cache()
 
 
-def test_load_test_auth_guardrails():
+def test_load_test_auth_guardrails(setup_test_databases):
+    _, _, admin_headers, student_headers = setup_test_databases
     client = TestClient(app)
 
-    # 1. No email provided -> 401
+    # 1. No token provided -> 401
     resp = client.get("/api/v1/admin/load-test/configs")
     assert resp.status_code == 401
 
-    # 2. Non-admin email provided -> 403
-    resp = client.get("/api/v1/admin/load-test/configs?email=student@codezap.test")
+    # 2. Non-admin token provided -> 403
+    resp = client.get("/api/v1/admin/load-test/configs?email=admin@codezap.test", headers=student_headers)
     assert resp.status_code == 403
 
-    # 3. Valid admin email -> 200
+    # 3. Valid admin token -> 200
     resp = client.get(
         "/api/v1/admin/load-test/configs",
-        headers={"X-Admin-Email": "admin@codezap.test"},
+        headers=admin_headers,
     )
     assert resp.status_code == 200
     assert resp.json() == []
 
 
-def test_load_test_config_crud():
+def test_load_test_config_crud(setup_test_databases):
+    _, _, admin_headers, _ = setup_test_databases
     client = TestClient(app)
-    admin_headers = {"X-Admin-Email": "admin@codezap.test"}
 
     # 1. Create a config
     payload = {
@@ -100,9 +104,8 @@ def test_load_test_config_crud():
 
 
 def test_load_test_runs_and_data_cleanup(setup_test_databases):
-    mock_qa, _ = setup_test_databases
+    mock_qa, _, admin_headers, _ = setup_test_databases
     client = TestClient(app)
-    admin_headers = {"X-Admin-Email": "admin@codezap.test"}
 
     # 1. Seed some synthetic users and submissions in QA
     mock_qa.users.insert_many([

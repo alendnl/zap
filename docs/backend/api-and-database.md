@@ -8,7 +8,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 
 | Folder | Paths | Notes |
 |---|---|---|
-| `auth` | `/api/v1/auth`: `signup`, `login`, `profile`, `colleges`, `face/status`, `face/enroll` |  |
+| `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (60 s / 5,000-entry cache) and `require_admin`; login rate limit 10/5 min per name and 60/5 min per IP |
 | `questions` | `/api/v1/questions`, `/api/v1/questions/starter-code` | Question bank, limits, big tests |
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
 | `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
@@ -74,6 +74,7 @@ The rules are in [Finishing a contest while code is still running](../architectu
 | Collection | One document is |
 |---|---|
 | `users` | An account, with the face signature if enrolled |
+| `sessions` | An active login session (`_id` is SHA-256 of the token, `userId`, `createdAt`, `expiresAt` with TTL index) |
 | `admin`, `admins` | An admin's email |
 | `catalog` | A shared list, such as the colleges |
 | `questions` | A question with its tests |

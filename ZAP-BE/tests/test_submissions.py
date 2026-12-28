@@ -6,22 +6,33 @@ from app.db.mongodb import clear_database_cache, set_test_database, db_manager
 from app.submissions.models import SubmissionStatus, SubmissionVerdict
 from app.submissions.queue import MemorySubmissionQueue, _queue_instances
 from app.submissions.rate_limiter import get_submission_rate_limiter
+from tests.conftest import auth_headers, create_user_and_token
+
+client = TestClient(app)
+
 
 @pytest.fixture(autouse=True)
 def setup_mock_db():
     get_submission_rate_limiter().reset()
     mock_client = mongomock.MongoClient()
-    set_test_database(mock_client["test_zap_platform"], "production")
-    set_test_database(mock_client["test_zap_platform_qa"], "qa")
+    prod_db = mock_client["test_zap_platform"]
+    qa_db = mock_client["test_zap_platform_qa"]
+    set_test_database(prod_db, "production")
+    set_test_database(qa_db, "qa")
+    _, token = create_user_and_token(prod_db, email="sub-admin@example.com", is_admin=True, user_id="student-test-1")
+    create_user_and_token(qa_db, email="sub-admin@example.com", is_admin=True, user_id="student-test-1")
+    qa_db.sessions.delete_many({})
+    for s in prod_db.sessions.find({}):
+        qa_db.sessions.insert_one(s)
+    client.headers.update(auth_headers(token))
     yield
+    client.headers.pop("Authorization", None)
     set_test_database(None, "production")
     set_test_database(None, "qa")
     # Clear any per-environment caches so tests do not leak state.
     clear_database_cache()
     _queue_instances.clear()
     get_submission_rate_limiter().reset()
-
-client = TestClient(app)
 
 def test_create_submission():
     payload = {
@@ -75,7 +86,7 @@ def test_create_submission_stores_timing_and_time_spent():
     assert sub_data["timeSpentSeconds"] == 142
 
     # Verify list submissions includes timing
-    list_res = client.get(f"/api/v1/submissions?userId=student-timing-test")
+    list_res = client.get("/api/v1/submissions")
     assert list_res.status_code == 200
     list_data = list_res.json()
     assert len(list_data) >= 1
@@ -198,13 +209,20 @@ def test_create_submission_with_qa_header_uses_qa_db():
 
 def test_list_submissions_filters():
     # Create a couple of submissions
+    from app.db.mongodb import get_database
+    db = get_database()
+    _, tok_a = create_user_and_token(db, email="user-a@example.com", user_id="user-a")
+    _, tok_b = create_user_and_token(db, email="user-b@example.com", user_id="user-b")
+    headers_a = auth_headers(tok_a)
+    headers_b = auth_headers(tok_b)
+
     sub1 = client.post("/api/v1/submissions", json={
         "questionId": "two-sum",
         "language": "python",
         "mode": "SUBMIT",
         "sourceCode": "print(1)",
         "userId": "user-a"
-    }).json()
+    }, headers=headers_a).json()
 
     sub2 = client.post("/api/v1/submissions", json={
         "questionId": "two-sum",
@@ -212,7 +230,7 @@ def test_list_submissions_filters():
         "mode": "RUN",
         "sourceCode": "int main() { return 0; }",
         "userId": "user-a"
-    }).json()
+    }, headers=headers_a).json()
 
     sub3 = client.post("/api/v1/submissions", json={
         "questionId": "reverse-string",
@@ -220,7 +238,7 @@ def test_list_submissions_filters():
         "mode": "SUBMIT",
         "sourceCode": "print(2)",
         "userId": "user-b"
-    }).json()
+    }, headers=headers_b).json()
 
     # Query all for user-a
     res = client.get("/api/v1/submissions?userId=user-a")
@@ -286,9 +304,11 @@ def test_rate_limiting_4_per_minute_rule():
     assert "Too many attempts, please wait for one minute or try after one minute." in res5.json()["detail"]
     assert res5.headers.get("retry-after") == "60"
 
-    # Different user is not blocked
+    # Different user (with their own session) is not blocked
+    from app.db.mongodb import get_database
+    _, other_tok = create_user_and_token(get_database(), email="rl2@example.com", user_id="rate-limit-user-2")
     other_payload = dict(payload_run, userId="rate-limit-user-2")
-    res_other = client.post("/api/v1/submissions", json=other_payload)
+    res_other = client.post("/api/v1/submissions", json=other_payload, headers=auth_headers(other_tok))
     assert res_other.status_code == 202
 
 
@@ -299,7 +319,10 @@ def test_rate_limiting_60_seconds_rule(monkeypatch):
     limiter = get_submission_rate_limiter()
     limiter.reset()
 
-    # Simulate 4 requests spaced across 30 seconds (at t=1000, 1010, 1020, 1030)
+    # Simulate 4 requests spaced across 30 seconds (at t=1000, 1010, 1020, 1030) for the session user
+    from app.db.mongodb import get_database
+    _, tok_60s = create_user_and_token(get_database(), email="u60s@example.com", user_id="user-60s")
+    headers_60s = auth_headers(tok_60s)
     timestamps = [1000.0, 1010.0, 1020.0, 1030.0]
     limiter._history["user-60s"] = list(timestamps)
 
@@ -313,14 +336,14 @@ def test_rate_limiting_60_seconds_rule(monkeypatch):
         "sourceCode": "print('hello')",
         "userId": "user-60s"
     }
-    res = client.post("/api/v1/submissions", json=payload)
+    res = client.post("/api/v1/submissions", json=payload, headers=headers_60s)
     assert res.status_code == 429
     assert "Too many attempts, please wait for one minute or try after one minute." in res.json()["detail"]
     assert res.headers.get("retry-after") == "60"
 
     # At t=1061, the oldest timestamp (1000.0) has expired (>60s) -> allowed
     monkeypatch.setattr(time, "time", lambda: 1061.0)
-    res_recovered = client.post("/api/v1/submissions", json=payload)
+    res_recovered = client.post("/api/v1/submissions", json=payload, headers=headers_60s)
     assert res_recovered.status_code == 202
 
 
@@ -387,13 +410,13 @@ def test_contest_submission_isolation():
     contest_sub_id = contest_res.json()["submissionId"]
 
     # Query without contestId (normal catalog practice view)
-    practice_list = client.get(f"/api/v1/submissions?userId={user_id}&questionId={q_id}").json()
+    practice_list = client.get(f"/api/v1/submissions?questionId={q_id}").json()
     practice_ids = [s["id"] for s in practice_list]
     assert normal_id in practice_ids
     assert contest_sub_id not in practice_ids, "Contest submissions must NOT appear in normal catalog practice history"
 
     # Query with contestId (contest view)
-    contest_list = client.get(f"/api/v1/submissions?userId={user_id}&questionId={q_id}&contestId={contest_id}").json()
+    contest_list = client.get(f"/api/v1/submissions?questionId={q_id}&contestId={contest_id}").json()
     contest_ids = [s["id"] for s in contest_list]
     assert contest_sub_id in contest_ids
     assert normal_id not in contest_ids, "Normal practice submissions must NOT appear in contest submission list"
@@ -425,7 +448,7 @@ def test_submission_summary_includes_memory_used_bytes():
         memory_used_bytes=1048576,
     )
 
-    list_res = client.get(f"/api/v1/submissions?userId={user_id}")
+    list_res = client.get("/api/v1/submissions")
     assert list_res.status_code == 200
     items = list_res.json()
     found = next((s for s in items if s["id"] == sub_id), None)

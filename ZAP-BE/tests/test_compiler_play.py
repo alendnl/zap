@@ -5,13 +5,29 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
+import mongomock
 import pytest
 from fastapi.testclient import TestClient
 from app.compiler import rate_limiter, router
 from app.config import get_settings
+from app.db.mongodb import set_test_database
 from app.main import app
+from tests.conftest import auth_headers, create_user_and_token
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def setup_auth_db():
+    db = mongomock.MongoClient()["compiler_play"]
+    set_test_database(db, "production")
+    set_test_database(db, "qa")
+    _, token = create_user_and_token(db, email="play@example.com")
+    client.headers.update(auth_headers(token))
+    yield
+    client.headers.pop("Authorization", None)
+    set_test_database(None, "production")
+    set_test_database(None, "qa")
 RESULT = {"status": "SUCCESS", "stdout": "new\n", "stderr": "", "exitCode": 0, "executionTimeMs": 7, "timedOut": False}
 
 

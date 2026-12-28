@@ -32,12 +32,16 @@ export const compilerApi = {
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        [ENVIRONMENT_HEADER]: getEnvironment(),
+      };
+      const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch(`${API_BASE}/api/v1/compiler/run`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          [ENVIRONMENT_HEADER]: getEnvironment(),
-        },
+        headers,
         body: JSON.stringify(req),
         signal: timeout.signal,
       });

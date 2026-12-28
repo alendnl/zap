@@ -4,20 +4,13 @@ import React, { Suspense, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { StudentAuthView } from "@/components/StudentAuthView";
-import { getStoredStudent } from "@/services/authApi";
-
-function isSafeRelativeRedirect(value: string): boolean {
-  return (
-    value.startsWith("/") &&
-    !value.startsWith("//") &&
-    !value.startsWith("/\\")
-  );
-}
+import { sanitizeNextPath } from "@/lib/authRedirect";
+import { getStoredStudent, getStoredToken } from "@/services/authApi";
 
 function buildPostLoginUrl(searchParams: URLSearchParams): string {
-  const redirectParam = searchParams.get("redirect")?.trim() ?? "";
-  if (redirectParam && isSafeRelativeRedirect(redirectParam)) {
-    return redirectParam;
+  const nextParam = searchParams.get("next") ?? searchParams.get("redirect");
+  if (nextParam && nextParam.trim()) {
+    return sanitizeNextPath(nextParam);
   }
 
   const nextParams = new URLSearchParams();
@@ -58,8 +51,9 @@ function LoginContent() {
   );
 
   useEffect(() => {
+    const token = getStoredToken();
     const student = getStoredStudent();
-    if (student) {
+    if (token && student) {
       router.replace(destination);
     }
   }, [router, destination]);

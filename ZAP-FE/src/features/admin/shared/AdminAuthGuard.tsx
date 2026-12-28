@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Loader2, Lock, LogIn, ShieldAlert } from "lucide-react";
+import { buildLoginHref } from "@/lib/authRedirect";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import type { Student } from "@/types/auth";
 import { Button } from "@/components/ui/Button";
@@ -50,7 +51,7 @@ export const AdminAuthGuard: React.FC<AdminAuthGuardProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <Link href={`/login?redirect=${encodeURIComponent(redirectPath)}`}>
+            <Link href={buildLoginHref(redirectPath)}>
               <Button variant="primary" size="sm" leftIcon={<LogIn className="w-3.5 h-3.5" />}>
                 Sign In to Continue
               </Button>

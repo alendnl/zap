@@ -5,7 +5,6 @@ import { Loader2, Zap } from "lucide-react";
 import { AppTopNav } from "@/components/layout/AppTopNav";
 import { useToast } from "@/components/ui/ToastProvider";
 import { DEFAULT_TAB, isTabEnabled, type NavigationTopic } from "@/config/tabs";
-import { StudentAuthView } from "@/features/auth/StudentAuthView";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { ProblemCatalog } from "@/features/catalog/ProblemCatalog";
@@ -261,7 +260,7 @@ export default function Home() {
     if (!student) return;
     setEnteringContestId(contest.id);
     try {
-      const sid = student.id || student._id || student.studentId || "student-anonymous";
+      const sid = student.id || student._id || student.studentId;
       const session = await contestApi.start(contest.slug || contest.id, sid, student.email, student.name, student.collegeName);
       setDeepLinkedContest(null);
       setActiveContestSession(session);
@@ -294,11 +293,9 @@ export default function Home() {
     return questions.filter((q) => q.slug !== "vanilla-compiler" && Boolean(q.tags?.includes("basic-programming")) === isBasic);
   }, [activeTab, questions]);
 
-  if (authInitializing) {
+  if (authInitializing || !student) {
     return <WorkspaceLoadingScreen message="Loading workspace..." />;
   }
-
-  if (!student) return <StudentAuthView intendedProblemSlug={intendedProblem} onSuccess={() => { if (intendedProblem) void openQuestion(intendedProblem, false); }} />;
   if (selectedQuestion) return <StudentWorkspace question={selectedQuestion} onBackToCatalog={handleBackToCatalog} />;
   if (intendedProblem) return <WorkspaceLoadingScreen message="Loading problem..." />;
   if (activeContestSession) {

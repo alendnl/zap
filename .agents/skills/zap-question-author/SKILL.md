@@ -224,5 +224,5 @@ Never guess an expected output. Before finalizing or uploading:
 ## API Upload Workflow (When Requested)
 
 1. **Resolve API Base URL**: read `NEXT_PUBLIC_API_URL` from `ZAP-FE/.env.local` (or local `http://localhost:8000`).
-2. **Check Slug Uniqueness**: query `GET <API_BASE>/api/v1/questions?summary=true&status=PUBLISHED`, `DRAFT`, and `ARCHIVED` so no slug triggers `409 Conflict`.
-3. **Upload & Verify**: `POST <API_BASE>/api/v1/questions` with `Content-Type: application/json` for each validated question object. Confirm HTTP `201 Created` and report each created `id`, `slug`, `difficulty`, `status`, and `PUBLIC`/`HIDDEN` test case counts.
+2. **Check Slug Uniqueness**: query `GET <API_BASE>/api/v1/questions?summary=true&status=PUBLISHED`, `DRAFT`, and `ARCHIVED` with `Authorization: Bearer $ZAP_ADMIN_TOKEN` (from an environment variable; never hardcode or commit it) so no slug triggers `409 Conflict`.
+3. **Upload & Verify**: `POST <API_BASE>/api/v1/questions` with `Content-Type: application/json` and `Authorization: Bearer $ZAP_ADMIN_TOKEN` for each validated question object. Confirm HTTP `201 Created` and report each created `id`, `slug`, `difficulty`, `status`, and `PUBLIC`/`HIDDEN` test case counts.

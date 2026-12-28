@@ -3,6 +3,17 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.db.mongodb import set_test_database, clear_database_cache
+from tests.conftest import auth_headers, create_user_and_token
+
+
+def _admin_headers(db, email="admin@zap.dev"):
+    _, tok = create_user_and_token(db, email=email, name="Admin", is_admin=True)
+    return auth_headers(tok)
+
+
+def _student_headers(db, email="student@example.com"):
+    _, tok = create_user_and_token(db, email=email, name="Student", is_admin=False)
+    return auth_headers(tok)
 
 
 @pytest.fixture(autouse=True)
@@ -15,7 +26,7 @@ def setup_test_db():
 
 def test_check_admin_access_unauthorized(setup_test_db):
     client = TestClient(app)
-    res = client.get("/api/v1/admin/check-access?email=student@example.com")
+    res = client.get("/api/v1/admin/check-access?email=student@example.com", headers=_student_headers(setup_test_db))
     assert res.status_code == 200
     data = res.json()
     assert data["isAdmin"] is False
@@ -24,24 +35,22 @@ def test_check_admin_access_unauthorized(setup_test_db):
 
 def test_check_admin_access_authorized(setup_test_db):
     mock_db = setup_test_db
-    # Populate admin collection
-    mock_db.admin.insert_one({"email": "admin@codezap.in", "role": "superadmin"})
+    headers = _admin_headers(mock_db, "admin@codezap.in")
 
     client = TestClient(app)
-    # Exact match
-    res = client.get("/api/v1/admin/check-access?email=admin@codezap.in")
+    res = client.get("/api/v1/admin/check-access", headers=headers)
     assert res.status_code == 200
     assert res.json()["isAdmin"] is True
 
-    # Case-insensitive match
-    res_caps = client.get("/api/v1/admin/check-access?email=ADMIN@CODEZAP.IN")
-    assert res_caps.status_code == 200
-    assert res_caps.json()["isAdmin"] is True
+    # Spoofed query param is ignored; result still reflects the session user.
+    res_spoof = client.get("/api/v1/admin/check-access?email=ADMIN@CODEZAP.IN", headers=_student_headers(mock_db))
+    assert res_spoof.status_code == 200
+    assert res_spoof.json()["isAdmin"] is False
 
 
 def test_get_users_dashboard_forbidden_for_non_admin(setup_test_db):
     client = TestClient(app)
-    res = client.get("/api/v1/admin/users?email=nonadmin@example.com")
+    res = client.get("/api/v1/admin/users?email=nonadmin@example.com", headers=_student_headers(setup_test_db, "nonadmin@example.com"))
     assert res.status_code == 403
     assert "Forbidden" in res.json()["detail"]
 
@@ -124,23 +133,24 @@ def test_get_users_dashboard_success_and_metrics(setup_test_db):
     ])
 
     client = TestClient(app)
-    res = client.get("/api/v1/admin/users?email=admin@zap.dev")
+    res = client.get("/api/v1/admin/users?email=admin@zap.dev", headers=_admin_headers(mock_db))
     assert res.status_code == 200
     data = res.json()
 
     # Verify overview
     overview = data["overview"]
-    assert overview["totalStudents"] == 2
-    assert overview["totalColleges"] == 2
+    # 2 seeded students + 1 real admin user document in users collection.
+    assert overview["totalStudents"] == 3
+    assert overview["totalColleges"] == 3
     assert overview["totalSolvedQuestions"] >= 3
     assert len(overview["topColleges"]) >= 1
 
     # Verify colleges list
-    assert sorted(data["colleges"]) == ["MIT", "Stanford"]
+    assert sorted(data["colleges"]) == ["MIT", "Stanford", "Test University"]
 
     # Verify user stats
     users = data["users"]
-    assert len(users) == 2
+    assert len(users) == 3
 
     alice = next(u for u in users if u["email"] == "alice@mit.edu")
     assert alice["name"] == "Alice Smith"
@@ -175,7 +185,7 @@ def test_get_users_dashboard_filter_by_college(setup_test_db):
     ])
 
     client = TestClient(app)
-    res = client.get("/api/v1/admin/users?email=admin@zap.dev&college=MIT")
+    res = client.get("/api/v1/admin/users?email=admin@zap.dev&college=MIT", headers=_admin_headers(mock_db))
     assert res.status_code == 200
     data = res.json()
     assert len(data["users"]) == 1
@@ -205,7 +215,7 @@ def test_get_users_dashboard_search(setup_test_db):
     ])
 
     client = TestClient(app)
-    res = client.get("/api/v1/admin/users?email=admin@zap.dev&search=bob")
+    res = client.get("/api/v1/admin/users?email=admin@zap.dev&search=bob", headers=_admin_headers(mock_db))
     assert res.status_code == 200
     data = res.json()
     assert len(data["users"]) == 1
@@ -244,11 +254,11 @@ def test_get_user_details_drilldown(setup_test_db):
 
     client = TestClient(app)
     # Unauthorized
-    res_unauth = client.get("/api/v1/admin/users/u1?email=imposter@test.com")
+    res_unauth = client.get("/api/v1/admin/users/u1?email=admin@zap.dev", headers=_student_headers(mock_db, "imposter@test.com"))
     assert res_unauth.status_code == 403
 
     # Authorized
-    res = client.get("/api/v1/admin/users/u1?email=admin@zap.dev")
+    res = client.get("/api/v1/admin/users/u1?email=admin@zap.dev", headers=_admin_headers(mock_db))
     assert res.status_code == 200
     data = res.json()
     assert data["name"] == "Alice Smith"
@@ -277,22 +287,24 @@ def test_get_users_dashboard_pagination(setup_test_db):
 
     client = TestClient(app)
     # Page 1, limit 10
-    res = client.get("/api/v1/admin/users?email=admin@zap.dev&page=1&limit=10")
+    admin_hdrs = _admin_headers(mock_db)
+    res = client.get("/api/v1/admin/users?email=admin@zap.dev&page=1&limit=10", headers=admin_hdrs)
     assert res.status_code == 200
     data = res.json()
     assert data["page"] == 1
     assert data["limit"] == 10
-    assert data["totalUsers"] == 15
+    # 15 seeded students + 1 real admin user document in users collection.
+    assert data["totalUsers"] == 16
     assert data["totalPages"] == 2
     assert len(data["users"]) == 10
 
     # Page 2, limit 10
-    res2 = client.get("/api/v1/admin/users?email=admin@zap.dev&page=2&limit=10")
+    res2 = client.get("/api/v1/admin/users?email=admin@zap.dev&page=2&limit=10", headers=admin_hdrs)
     assert res2.status_code == 200
     data2 = res2.json()
     assert data2["page"] == 2
-    assert len(data2["users"]) == 5
-    assert data2["collegeCounts"] == {"Tech University": 15}
+    assert len(data2["users"]) == 6
+    assert data2["collegeCounts"] == {"Tech University": 15, "Test University": 1}
 
 
 def test_admin_overview_and_enriched_user_details_and_college_counts(setup_test_db):
@@ -368,16 +380,18 @@ def test_admin_overview_and_enriched_user_details_and_college_counts(setup_test_
     client = TestClient(app)
 
     # Unauthorized overview returns 403
-    unauth = client.get("/api/v1/admin/overview?email=student@mit.edu")
+    unauth = client.get("/api/v1/admin/overview?email=admin@zap.dev", headers=_student_headers(mock_db, "student@mit.edu"))
     assert unauth.status_code == 403
 
     # Authorized overview returns exact global counts
-    ov_res = client.get("/api/v1/admin/overview", headers={"X-Admin-Email": "admin@zap.dev"})
+    admin_hdrs = _admin_headers(mock_db)
+    ov_res = client.get("/api/v1/admin/overview", headers=admin_hdrs)
     assert ov_res.status_code == 200
     ov = ov_res.json()
+    # 7 seeded students + 1 student caller + 1 admin user in users collection.
     assert ov["users"] == {
-        "totalStudents": 7,
-        "totalColleges": 2,
+        "totalStudents": 9,
+        "totalColleges": 3,
         "totalSolvedQuestions": 1,
         "totalSubmissions": 2,
     }
@@ -412,22 +426,22 @@ def test_admin_overview_and_enriched_user_details_and_college_counts(setup_test_
         "status": "DRAFT",
         "statement": "Test enum normalization",
         "testCases": [],
-    })
+    }, headers=admin_hdrs)
     assert q_http.status_code == 201
-    ov_after = client.get("/api/v1/admin/overview", headers={"X-Admin-Email": "admin@zap.dev"}).json()
+    ov_after = client.get("/api/v1/admin/overview", headers=admin_hdrs).json()
     assert ov_after["questions"]["total"] == 4
     assert ov_after["questions"]["draft"] == 2
     assert ov_after["questions"]["hard"] == 2
 
     # collegeCounts reflects full DB counts even when paginated to 2 rows or filtered to Stanford
-    users_res = client.get("/api/v1/admin/users?email=admin@zap.dev&page=1&limit=2&college=Stanford")
+    users_res = client.get("/api/v1/admin/users?email=admin@zap.dev&page=1&limit=2&college=Stanford", headers=admin_hdrs)
     assert users_res.status_code == 200
     users_data = users_res.json()
     assert len(users_data["users"]) == 2
-    assert users_data["collegeCounts"] == {"MIT": 4, "Stanford": 3}
+    assert users_data["collegeCounts"] == {"MIT": 4, "Stanford": 3, "Test University": 2}
 
     # User detail includes lastActiveAt and enriched recentSubmissions
-    detail_res = client.get("/api/v1/admin/users/mit-0?email=admin@zap.dev")
+    detail_res = client.get("/api/v1/admin/users/mit-0?email=admin@zap.dev", headers=admin_hdrs)
     assert detail_res.status_code == 200
     detail = detail_res.json()
     assert detail["lastActiveAt"] is not None

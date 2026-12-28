@@ -1,8 +1,10 @@
 import logging
 from urllib.parse import urlsplit
 import httpx
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
+from app.auth.access import current_user
+from app.auth.models import StudentProfile
 from app.compiler.rate_limiter import client_address, compiler_rate_limiter
 from app.config import get_settings
 from app.db.mongodb import get_request_environment
@@ -134,7 +136,11 @@ async def _run_on_new_judge(payload: CompilerRunRequest, settings) -> CompilerRu
 
 
 @router.post("/run", response_model=CompilerRunResponse)
-async def run_compiler_code(payload: CompilerRunRequest, request: Request):
+async def run_compiler_code(
+    payload: CompilerRunRequest,
+    request: Request,
+    _user: StudentProfile = Depends(current_user),
+):
     compiler_rate_limiter.check(client_address(request))
     settings = get_settings()
     if settings.judge_v2_enabled(get_request_environment(request)):

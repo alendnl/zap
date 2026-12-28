@@ -24,6 +24,8 @@ async function quizFetch<T>(
   if (init?.adminEmail) {
     headers.set("X-Admin-Email", init.adminEmail);
   }
+  const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,

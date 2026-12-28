@@ -6,22 +6,27 @@ from app.submissions.router import router as submissions_router
 from app.db.mongodb import clear_database_cache, set_test_database
 from app.submissions.models import SubmissionStatus, SubmissionVerdict
 from executor.tasks.handler import create_app
+from tests.conftest import auth_headers, create_user_and_token
+
+app = create_app()
+app.include_router(questions_router)
+app.include_router(submissions_router)
+client = TestClient(app)
+
 
 @pytest.fixture(autouse=True)
 def setup_mock_db():
     mock_client = mongomock.MongoClient()
     mock_db = mock_client["test_zap_platform"]
     set_test_database(mock_db)
+    _, token = create_user_and_token(mock_db, email="exec-admin@example.com", is_admin=True)
+    client.headers.update(auth_headers(token))
     yield
+    client.headers.pop("Authorization", None)
     set_test_database(None)
     from app.submissions.queue import _queue_instances
     clear_database_cache()
     _queue_instances.clear()
-
-app = create_app()
-app.include_router(questions_router)
-app.include_router(submissions_router)
-client = TestClient(app)
 
 
 def _create_question(environment: str = "production"):
@@ -208,6 +213,12 @@ def test_execute_task_uses_environment_database():
     qa_client = mongomock.MongoClient()
     qa_db = qa_client["qa_test_db"]
     set_test_database(qa_db, env="qa")
+    for u in db_manager.dbs["production"].users.find({}):
+        qa_db.users.insert_one(dict(u))
+    for s in db_manager.dbs["production"].sessions.find({}):
+        qa_db.sessions.insert_one(dict(s))
+    for a in db_manager.dbs["production"].admins.find({}):
+        qa_db.admins.insert_one(dict(a))
     qa_question = _create_question("qa")
     sub_id = _create_submission(
         qa_question["id"],

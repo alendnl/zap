@@ -3,17 +3,22 @@ from fastapi.testclient import TestClient
 import mongomock
 from app.main import app
 from app.db.mongodb import set_test_database, clear_database_cache
+from tests.conftest import auth_headers, create_user_and_token
+
+client = TestClient(app)
+
 
 @pytest.fixture(autouse=True)
 def setup_mock_db():
     mock_client = mongomock.MongoClient()
     mock_db = mock_client["test_zap_platform"]
     set_test_database(mock_db)
+    _, token = create_user_and_token(mock_db, email="admin-mcq@example.com", is_admin=True)
+    client.headers.update(auth_headers(token))
     yield
+    client.headers.pop("Authorization", None)
     set_test_database(None)
     clear_database_cache()
-
-client = TestClient(app)
 
 def test_list_mcq_auto_seeds():
     # Initial request should auto-seed default questions

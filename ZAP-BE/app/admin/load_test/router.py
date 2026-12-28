@@ -1,8 +1,9 @@
 from __future__ import annotations
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, Header, status, Request
+from app.auth.access import require_admin
+from app.auth.models import StudentProfile
 from app.db.mongodb import get_database_for_env
-from app.admin.service import AdminService
 from app.admin.load_test.models import (
     LoadTestConfig,
     LoadTestConfigCreateRequest,
@@ -18,26 +19,11 @@ router = APIRouter(prefix="/api/v1/admin/load-test", tags=["admin-load-test"])
 
 
 def verify_admin_access(
-    email: Optional[str] = Query(None, description="Admin email address"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    admin: StudentProfile = Depends(require_admin),
 ) -> str:
-    admin_email = (email or x_admin_email or "").strip()
-    if not admin_email:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Admin email header (X-Admin-Email) or query parameter is required.",
-        )
-
-    # Check admin privileges across production and QA databases
-    prod_db = get_database_for_env("production")
-    qa_db = get_database_for_env("qa")
-    if not (AdminService(prod_db).is_admin(admin_email) or AdminService(qa_db).is_admin(admin_email)):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Forbidden: '{admin_email}' does not have admin privileges.",
-        )
-
-    return admin_email
+    return admin.email
 
 
 def get_load_test_service() -> LoadTestAdminService:

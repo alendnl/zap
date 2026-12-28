@@ -18,6 +18,7 @@ from app.submissions.models import SubmissionCreateRequest
 from app.submissions.queue import MemorySubmissionQueue
 from app.submissions.service import SubmissionService
 from executor.tasks import handler
+from tests.conftest import auth_headers, create_user_and_token
 
 client = TestClient(app)
 CAP = 32_000
@@ -29,8 +30,11 @@ DAMAGED = "A big test of this question is missing or damaged in the file storage
 def db():
     db = mongomock.MongoClient()["stored_tests"]
     set_test_database(db)
+    _, token = create_user_and_token(db, email="admin-bigtests@example.com", is_admin=True)
+    client.headers.update(auth_headers(token))
     handler.clear_question_cache()
     yield db
+    client.headers.pop("Authorization", None)
     handler.clear_question_cache()
     set_test_database(None)
 

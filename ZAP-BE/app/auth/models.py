@@ -10,7 +10,7 @@ class StudentSignUpRequest(BaseModel):
     collegeName: str = Field(..., min_length=2, max_length=150)
     passingYear: Optional[int] = Field(default=None, ge=1995, le=2040)
     email: str = Field(..., min_length=3, max_length=100)
-    password: str = Field(..., min_length=4, max_length=100)
+    password: str = Field(..., min_length=8, max_length=100)
 
 
 class StudentLoginRequest(BaseModel):
@@ -45,6 +45,12 @@ class FaceStatusResponse(BaseModel):
 class AuthResponse(BaseModel):
     token: str
     student: StudentProfile
+
+
+class AuthMeResponse(BaseModel):
+    student: StudentProfile
+    isAdmin: bool
+    faceAuthEnabled: bool
 
 
 class CollegesCatalogResponse(BaseModel):

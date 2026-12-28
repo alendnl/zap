@@ -75,8 +75,12 @@ def test_student_signup_and_login():
     assert id_login_res.status_code == 200
     assert id_login_res.json()["student"]["email"] == "jane.doe@stanford.edu"
 
-    # 7. Profile lookup
-    profile_res = client.get("/api/v1/auth/profile?student_id=CS-2026-001")
+    # 7. Profile lookup (authenticated as the signed-in user)
+    token = login_data["token"]
+    profile_res = client.get(
+        "/api/v1/auth/profile?student_id=CS-2026-001",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert profile_res.status_code == 200
     assert profile_res.json()["name"] == "Jane Doe"
     assert profile_res.json()["passingYear"] == 2027

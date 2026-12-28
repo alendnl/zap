@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
-from app.admin.router import get_admin_service, is_authorized_admin
-from app.admin.service import AdminService
+from app.auth.access import current_user, require_admin
+from app.auth.models import StudentProfile
 from app.config import get_settings
 from app.db.mongodb import get_database
 from app.live_quiz.models import (
@@ -35,22 +35,10 @@ def require_live_quiz_enabled() -> None:
         )
 
 
-def _require_admin(
-    email: Optional[str],
-    x_admin_email: Optional[str],
-    admin_service: AdminService,
-) -> str:
-    target_email = (email or x_admin_email or "").strip()
-    if not is_authorized_admin(admin_service, target_email):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: Admin access required.",
-        )
-    return target_email
-
-
 @router.get("/live-quiz/config", response_model=LiveQuizConfigResponse)
-def get_live_quiz_config():
+def get_live_quiz_config(
+    _user: StudentProfile = Depends(current_user),
+):
     return LiveQuizConfigResponse(enabled=bool(get_settings().ENABLE_LIVE_QUIZ))
 
 
@@ -63,12 +51,11 @@ def get_live_quiz_config():
     dependencies=[Depends(require_live_quiz_enabled)],
 )
 def list_admin_quizzes(
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     return service.list_admin_quizzes()
 
 
@@ -80,14 +67,13 @@ def list_admin_quizzes(
 )
 def create_live_quiz(
     payload: CreateLiveQuizRequest,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    admin_email = _require_admin(email, x_admin_email, admin_service)
     try:
-        return service.create_quiz(payload, admin_email)
+        return service.create_quiz(payload, admin.email)
     except LiveQuizError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
 
@@ -99,12 +85,11 @@ def create_live_quiz(
 )
 def get_admin_live_quiz(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.get_admin_quiz(quiz_id)
     except LiveQuizError as err:
@@ -119,12 +104,11 @@ def get_admin_live_quiz(
 def update_admin_live_quiz(
     quiz_id: str,
     payload: UpdateLiveQuizRequest,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.update_quiz(quiz_id, payload)
     except LiveQuizError as err:
@@ -138,12 +122,11 @@ def update_admin_live_quiz(
 )
 def delete_admin_live_quiz(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         service.delete_quiz(quiz_id)
     except LiveQuizError as err:
@@ -157,12 +140,11 @@ def delete_admin_live_quiz(
 )
 def open_live_quiz_lobby(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.open_lobby(quiz_id)
     except LiveQuizError as err:
@@ -176,12 +158,11 @@ def open_live_quiz_lobby(
 )
 def start_live_quiz(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.start_quiz(quiz_id)
     except LiveQuizError as err:
@@ -195,12 +176,11 @@ def start_live_quiz(
 )
 def close_live_quiz_question(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.close_current_question(quiz_id)
     except LiveQuizError as err:
@@ -214,12 +194,11 @@ def close_live_quiz_question(
 )
 def next_live_quiz_question(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.next_question(quiz_id)
     except LiveQuizError as err:
@@ -233,12 +212,11 @@ def next_live_quiz_question(
 )
 def finish_live_quiz(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.finish_quiz(quiz_id)
     except LiveQuizError as err:
@@ -252,12 +230,11 @@ def finish_live_quiz(
 )
 def reset_live_quiz(
     quiz_id: str,
-    email: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    _admin: StudentProfile = Depends(require_admin),
     service: LiveQuizService = Depends(get_live_quiz_service),
-    admin_service: AdminService = Depends(get_admin_service),
 ):
-    _require_admin(email, x_admin_email, admin_service)
     try:
         return service.reset_quiz(quiz_id)
     except LiveQuizError as err:
@@ -273,6 +250,7 @@ def reset_live_quiz(
     dependencies=[Depends(require_live_quiz_enabled)],
 )
 def list_student_quizzes(
+    _user: StudentProfile = Depends(current_user),
     service: LiveQuizService = Depends(get_live_quiz_service),
 ):
     return service.list_student_quizzes()
@@ -286,10 +264,20 @@ def list_student_quizzes(
 def join_live_quiz(
     quiz_id: str,
     payload: JoinLiveQuizRequest,
+    user: StudentProfile = Depends(current_user),
     service: LiveQuizService = Depends(get_live_quiz_service),
 ):
+    # Client-sent identity fields are accepted for compatibility and ignored; remove in Task 3.
+    server_payload = payload.model_copy(
+        update={
+            "studentId": user.id,
+            "studentEmail": user.email,
+            "studentName": user.name,
+            "collegeName": user.collegeName,
+        }
+    )
     try:
-        return service.join_quiz(quiz_id, payload)
+        return service.join_quiz(quiz_id, server_payload)
     except LiveQuizError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
 
@@ -301,11 +289,12 @@ def join_live_quiz(
 )
 def get_live_quiz_state(
     quiz_id: str,
-    studentId: str = Query(..., min_length=1),
+    studentId: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    user: StudentProfile = Depends(current_user),
     service: LiveQuizService = Depends(get_live_quiz_service),
 ):
     try:
-        return service.get_student_state(quiz_id, studentId)
+        return service.get_student_state(quiz_id, user.id)
     except LiveQuizError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
 
@@ -318,9 +307,12 @@ def get_live_quiz_state(
 def submit_live_quiz_answer(
     quiz_id: str,
     payload: SubmitLiveQuizAnswerRequest,
+    user: StudentProfile = Depends(current_user),
     service: LiveQuizService = Depends(get_live_quiz_service),
 ):
+    # Client-sent studentId is accepted for compatibility and ignored; remove in Task 3.
+    server_payload = payload.model_copy(update={"studentId": user.id})
     try:
-        return service.submit_answer(quiz_id, payload)
+        return service.submit_answer(quiz_id, server_payload)
     except LiveQuizError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)

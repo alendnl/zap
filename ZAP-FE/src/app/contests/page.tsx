@@ -118,8 +118,7 @@ function ContestsPageContent() {
         const sid =
           activeStudent.id ||
           activeStudent._id ||
-          activeStudent.studentId ||
-          "student-anonymous";
+          activeStudent.studentId;
         const session = await contestApi.start(
           targetId,
           sid,
@@ -162,7 +161,7 @@ function ContestsPageContent() {
       student?.id ||
       student?._id ||
       student?.studentId ||
-      "student-anonymous";
+      "";
     return (
       <ContestArena
         contest={activeSession.contest}
@@ -182,10 +181,7 @@ function ContestsPageContent() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col">
-      <AppTopNav
-        activeTab="contest"
-        onSignInClick={() => setAuthModalOpen(true)}
-      />
+      <AppTopNav activeTab="contest" student={student} onLogout={logout} />
 
       <div className="flex-1">
         <ContestCatalog

@@ -7,6 +7,9 @@ from app.admin.service import AdminService
 from app.mcq.service import MCQService
 from app.questions.service import QuestionService
 from app.questions.models import QuestionCreate
+from tests.conftest import auth_headers, create_user_and_token
+
+client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
@@ -34,14 +37,41 @@ def setup_mock_db():
     mcq_service = MCQService(mock_db)
     mcq_service.seed_default_questions(force=True)
 
-    # Seed admin user
-    mock_db.admins.insert_one({"email": "superadmin@zap.dev"})
+    # Seed admin user and real session
+    _, token = create_user_and_token(mock_db, email="superadmin@zap.dev", name="Super Admin", is_admin=True)
+    client.headers.update(auth_headers(token))
 
     yield
+    client.headers.pop("Authorization", None)
     set_test_database(None)
 
 
-client = TestClient(app)
+def _user_headers(
+    *,
+    user_id: str | None = None,
+    email: str | None = None,
+    name: str = "Contest User",
+    college: str = "Test University",
+    is_admin: bool = False,
+) -> dict[str, str]:
+    from app.db.mongodb import get_database
+    from app.auth.service import AuthService
+
+    db = get_database()
+    em = (email or f"{user_id or 'anon'}@college.edu").strip().lower()
+    existing = db.users.find_one({"email": em})
+    if existing:
+        uid = str(existing.get("id", existing.get("_id")))
+        return auth_headers(AuthService(db).create_session(uid))
+    _, tok = create_user_and_token(
+        db,
+        email=em,
+        name=name,
+        college_name=college,
+        is_admin=is_admin,
+        user_id=user_id,
+    )
+    return auth_headers(tok)
 
 
 def save_submit(start: dict, student_id: str, question: int, verdict: str, passed: int, total: int) -> None:
@@ -129,7 +159,7 @@ def test_create_and_delete_contest_with_admin():
         "totalPoints": 25
     }
 
-    fail_res = client.post("/api/v1/contests", json=payload, headers={"X-Admin-Email": "student@college.edu"})
+    fail_res = client.post("/api/v1/contests", json=payload, headers=_user_headers(email="student@college.edu"))
     assert fail_res.status_code == 403
 
     # Admin attempt should succeed
@@ -145,8 +175,8 @@ def test_create_and_delete_contest_with_admin():
 
 
 def test_submit_contest_calculates_score():
-    # Start session first to get question IDs
-    start_res = client.post("/api/v1/contests/zap-grand-assessment-1/start?student_id=student-123")
+    hdrs = _user_headers(user_id="student-123", email="student123@college.edu", name="Alex Rivera")
+    start_res = client.post("/api/v1/contests/zap-grand-assessment-1/start?student_id=student-123", headers=hdrs)
     assert start_res.status_code == 200
     mcqs = start_res.json()["mcqQuestions"]
     codings = start_res.json()["codingQuestions"]
@@ -166,7 +196,7 @@ def test_submit_contest_calculates_score():
         "timeSpentSeconds": 1800
     }
 
-    sub_res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload)
+    sub_res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload, headers=hdrs)
     assert sub_res.status_code == 200
     result = sub_res.json()
 
@@ -185,10 +215,12 @@ def test_submit_contest_calculates_score():
 def test_contest_percentage_scoring_unattempted_and_partial():
     student_id = "student-pct-test"
     student_email = "pct@college.edu"
+    hdrs = _user_headers(user_id=student_id, email=student_email)
 
     # Start contest session
     start_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
     mcqs = start_res.json()["mcqQuestions"]
@@ -253,7 +285,7 @@ def test_contest_percentage_scoring_unattempted_and_partial():
         "timeSpentSeconds": 1500,
     }
 
-    sub_res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload)
+    sub_res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload, headers=hdrs)
     assert sub_res.status_code == 200
     res = sub_res.json()
 
@@ -379,7 +411,7 @@ def test_get_contest_analytics():
     admin_email = "superadmin@zap.dev"
 
     # Non-admin access should be 403
-    unauth_res = client.get("/api/v1/contests/zap-grand-assessment-1/analytics?email=student@college.edu")
+    unauth_res = client.get("/api/v1/contests/zap-grand-assessment-1/analytics?email=student@college.edu", headers=_user_headers(email="student@college.edu"))
     assert unauth_res.status_code == 403
 
     # Admin access should succeed and return analytics
@@ -446,9 +478,11 @@ def test_create_contest_with_short_description_and_reset_candidate():
     # 2. Student starts and submits this contest
     student_id = "candidate-xyz"
     student_email = "candidate@college.edu"
+    hdrs = _user_headers(user_id=student_id, email=student_email, name="Alice")
 
     start_res = client.post(
-        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}&student_name=Alice"
+        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}&student_name=Alice",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
     assert start_res.json()["alreadySubmitted"] is False
@@ -459,19 +493,20 @@ def test_create_contest_with_short_description_and_reset_candidate():
         "mcqAnswers": {},
         "timeSpentSeconds": 50,
     }
-    submit_res = client.post("/api/v1/contests/test-2/submit", json=submit_payload)
+    submit_res = client.post("/api/v1/contests/test-2/submit", json=submit_payload, headers=hdrs)
     assert submit_res.status_code == 200
 
     # Verify student is now locked as alreadySubmitted: True
     post_res = client.post(
-        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert post_res.status_code == 200
     assert post_res.json()["alreadySubmitted"] is True
 
     # 3. Admin resets the candidate's contest data
     # Non-admin reset should fail
-    unauth_reset = client.delete(
+    unauth_reset = TestClient(app).delete(
         f"/api/v1/contests/test-2/submissions/{student_id}"
     )
     assert unauth_reset.status_code == 401
@@ -485,7 +520,8 @@ def test_create_contest_with_short_description_and_reset_candidate():
 
     # 4. Student can now re-enter the contest freshly (alreadySubmitted is False again!)
     re_start_res = client.post(
-        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/test-2/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert re_start_res.status_code == 200
     assert re_start_res.json()["alreadySubmitted"] is False
@@ -498,8 +534,10 @@ def test_get_single_candidate_submission_and_pagination():
     student_id = "candidate-perf-01"
     student_email = "candidate01@college.edu"
 
+    student_hdrs = _user_headers(user_id=student_id, email=student_email, name="Performance Student")
     client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}&student_name=Performance+Student"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}&student_name=Performance+Student",
+        headers=student_hdrs,
     )
 
     submit_payload = {
@@ -510,7 +548,7 @@ def test_get_single_candidate_submission_and_pagination():
         "codingSubmissions": {},
         "timeSpentSeconds": 120,
     }
-    client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload)
+    client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=submit_payload, headers=student_hdrs)
 
     # 1. Fetch single candidate submission drilldown
     res_single = client.get(
@@ -548,7 +586,7 @@ def test_get_single_candidate_submission_and_pagination():
     assert "totalCandidates" in no_subs_data
 
     # 4. Test dedicated contest submissions pagination endpoint
-    unauth_subs = client.get(
+    unauth_subs = TestClient(app).get(
         "/api/v1/contests/zap-grand-assessment-1/submissions?page=1&limit=10"
     )
     assert unauth_subs.status_code == 401
@@ -760,10 +798,12 @@ def test_auto_submit_on_timeout_preserves_and_evaluates_synced_backend_data():
     the backend calculates scores based on whatever data was already synced in the database."""
     student_id = "cand-timeout-1"
     student_email = "timeout1@test.com"
+    hdrs = _user_headers(user_id=student_id, email=student_email)
 
     # 1. Start contest session
     start_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
     start_data = start_res.json()
@@ -795,6 +835,7 @@ def test_auto_submit_on_timeout_preserves_and_evaluates_synced_backend_data():
             },
             "timeSpentSeconds": 120,
         },
+        headers=hdrs,
     )
 
     # 3. Time expires! Auto-submit payload sends isAutoSubmitted=True and empty local answers
@@ -809,6 +850,7 @@ def test_auto_submit_on_timeout_preserves_and_evaluates_synced_backend_data():
     submit_res = client.post(
         "/api/v1/contests/zap-grand-assessment-1/submit",
         json=auto_submit_payload,
+        headers=hdrs,
     )
     assert submit_res.status_code == 200
     res_data = submit_res.json()
@@ -831,10 +873,12 @@ def test_start_session_auto_finalizes_expired_contest():
     calculates and finalizes their submission in the DB, returning alreadySubmitted=True."""
     student_id = "cand-expired-start"
     student_email = "expired_start@test.com"
+    hdrs = _user_headers(user_id=student_id, email=student_email)
 
     # Start contest session
     start_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
     start_data = start_res.json()
@@ -864,7 +908,8 @@ def test_start_session_auto_finalizes_expired_contest():
 
     # Re-calling start must auto-finalize
     resume_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert resume_res.status_code == 200
     resume_data = resume_res.json()
@@ -880,9 +925,11 @@ def test_sync_auto_finalizes_expired_session():
     finalizes the submission, and returns status: SUBMITTED with timeExpired: True."""
     student_id = "cand-expired-sync"
     student_email = "expired_sync@test.com"
+    hdrs = _user_headers(user_id=student_id, email=student_email)
 
     start_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
     start_data = start_res.json()
@@ -908,6 +955,7 @@ def test_sync_auto_finalizes_expired_session():
             "isDelta": True,
             "mcqDelta": {"questionId": q_id, "selectedOptionId": opt_id},
         },
+        headers=hdrs,
     )
     assert sync_res.status_code == 200
     sync_data = sync_res.json()
@@ -924,9 +972,11 @@ def test_admin_submissions_and_analytics_auto_finalizes_expired_candidates():
     any abandoned/timed-out in-progress sessions so numbers and ranks are 100% accurate."""
     student_id = "cand-abandoned-expired"
     student_email = "abandoned@test.com"
+    hdrs = _user_headers(user_id=student_id, email=student_email)
 
     start_res = client.post(
-        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}"
+        f"/api/v1/contests/zap-grand-assessment-1/start?student_id={student_id}&student_email={student_email}",
+        headers=hdrs,
     )
     assert start_res.status_code == 200
 
@@ -1016,14 +1066,17 @@ def test_contest_lifecycle_states_draft_published_archived():
 
     # 5. Student A starts & submits; Student B starts (stays IN_PROGRESS)
     assert client.post(
-        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted"
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted",
+        headers=_user_headers(user_id="cand-pub-submitted"),
     ).status_code == 200
     assert client.post(
         f"/api/v1/contests/{contest_id}/submit",
         json={"studentId": "cand-pub-submitted", "mcqAnswers": {}},
+        headers=_user_headers(user_id="cand-pub-submitted"),
     ).status_code == 200
     assert client.post(
-        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog"
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog",
+        headers=_user_headers(user_id="cand-pub-inprog"),
     ).status_code == 200
 
     # 6. Admin transitions state to ARCHIVED
@@ -1042,22 +1095,27 @@ def test_contest_lifecycle_states_draft_published_archived():
 
     # 7. New student and unsubmitted student are blocked; already-submitted student can view results
     assert client.post(
-        f"/api/v1/contests/{contest_id}/start?student_id=cand-arch-new"
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-arch-new",
+        headers=_user_headers(user_id="cand-arch-new"),
     ).status_code == 403
     assert client.post(
-        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog"
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-inprog",
+        headers=_user_headers(user_id="cand-pub-inprog"),
     ).status_code == 403
     assert client.post(
         f"/api/v1/contests/{contest_id}/sync",
         json={"studentId": "cand-pub-inprog", "timeSpentSeconds": 20},
+        headers=_user_headers(user_id="cand-pub-inprog"),
     ).status_code == 403
     assert client.post(
         f"/api/v1/contests/{contest_id}/submit",
         json={"studentId": "cand-arch-new", "mcqAnswers": {}},
+        headers=_user_headers(user_id="cand-arch-new"),
     ).status_code == 403
 
     view_res = client.post(
-        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted"
+        f"/api/v1/contests/{contest_id}/start?student_id=cand-pub-submitted",
+        headers=_user_headers(user_id="cand-pub-submitted"),
     )
     assert view_res.status_code == 200
     assert view_res.json()["alreadySubmitted"] is True
@@ -1112,8 +1170,8 @@ def test_admin_edit_contest_full_payload_and_validation():
     assert c2_res.status_code == 201
     c2_id = c2_res.json()["id"]
 
-    # Non-admin cannot edit
-    unauth_res = client.put(
+    # Unauthenticated cannot edit
+    unauth_res = TestClient(app).put(
         f"/api/v1/contests/{c1_id}",
         json={"title": "Hacked Title"},
     )
@@ -1316,7 +1374,8 @@ def test_per_contest_proctoring_config_and_session_immutability():
 
     # 6. Student B starts fresh -> receives the updated proctoringConfig
     start_b = client.post(
-        f"/api/v1/contests/{custom_id}/start?student_id=proc-student-b&student_email=procb@test.edu"
+        f"/api/v1/contests/{custom_id}/start?student_id=proc-student-b&student_email=procb@test.edu",
+        headers=_user_headers(user_id="proc-student-b", email="procb@test.edu"),
     )
     assert start_b.status_code == 200
     assert start_b.json()["proctoringConfig"] == {
@@ -1545,8 +1604,10 @@ def test_contest_submissions_integrity_infractions_sort_rank_and_languages_used(
     ]
 
     for sid, semail, sname, cstate, proc, tspent in candidates:
+        c_hdrs = _user_headers(user_id=sid, email=semail, name=sname)
         assert client.post(
-            f"/api/v1/contests/{contest_id}/start?student_id={sid}&student_email={semail}&student_name={sname}"
+            f"/api/v1/contests/{contest_id}/start?student_id={sid}&student_email={semail}&student_name={sname}",
+            headers=c_hdrs,
         ).status_code == 200
         assert client.post(
             f"/api/v1/contests/{contest_id}/submit",
@@ -1559,6 +1620,7 @@ def test_contest_submissions_integrity_infractions_sort_rank_and_languages_used(
                 "proctoring": proc,
                 "timeSpentSeconds": tspent,
             },
+            headers=c_hdrs,
         ).status_code == 200
 
     # 1. Default rank_asc across pagination
@@ -1699,8 +1761,10 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps():
 
     try:
         # 1. Start session
+        s_hdrs = _user_headers(user_id=student_id, email=student_email)
         start_res = client.post(
-            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}"
+            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}",
+            headers=s_hdrs,
         )
         assert start_res.status_code == 200
         for submit in make_submits():
@@ -1719,12 +1783,14 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps():
                 "isDelta": True,
                 "mcqDelta": {"questionId": m1_id, "selectedOptionId": m1_opt, "submittedAt": m1_ts},
             },
+            headers=s_hdrs,
         )
         assert sync_res.status_code == 200
 
         # 3. Resume session and verify mcqSubmittedAt is preserved
         resume_res = client.post(
-            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}"
+            f"/api/v1/contests/{contest_id}/start?student_id={student_id}&student_email={student_email}",
+            headers=s_hdrs,
         )
         assert resume_res.status_code == 200
         assert resume_res.json()["mcqSubmittedAt"] == {m1_id: m1_ts}
@@ -1740,6 +1806,7 @@ def test_contest_hidden_only_coding_scoring_and_question_timestamps():
                 "codingSubmissions": {q1_id: sub_1_id, q2_id: sub_2_id},
                 "timeSpentSeconds": 1800,
             },
+            headers=s_hdrs,
         )
         assert submit_res.status_code == 200, submit_res.text
         data = submit_res.json()
@@ -1866,13 +1933,16 @@ def test_completed_contest_visibility_and_pool_reveal():
         # Participant starts and submits while PUBLISHED
         s1_id = "participant-1"
         s1_email = "participant1@college.edu"
+        s1_hdrs = _user_headers(user_id=s1_id, email=s1_email, name="P1")
         start_res = client.post(
-            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}&student_name=P1"
+            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}&student_name=P1",
+            headers=s1_hdrs,
         )
         assert start_res.status_code == 200
         sub_res = client.post(
             f"/api/v1/contests/{created_id}/submit",
             json={"studentId": s1_id, "studentEmail": s1_email, "mcqAnswers": {}, "timeSpentSeconds": 10},
+            headers=s1_hdrs,
         )
         assert sub_res.status_code == 200
 
@@ -1886,13 +1956,15 @@ def test_completed_contest_visibility_and_pool_reveal():
 
         # Participant sees COMPLETED contest in list and receives full pool on start
         p_list = client.get(
-            f"/api/v1/contests?status=PUBLISHED,COMPLETED&summary=true&student_id={s1_id}&student_email={s1_email}"
+            f"/api/v1/contests?status=PUBLISHED,COMPLETED&summary=true&student_id={s1_id}&student_email={s1_email}",
+            headers=s1_hdrs,
         )
         assert p_list.status_code == 200
         assert any(c["id"] == created_id for c in p_list.json())
 
         p_start = client.post(
-            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}"
+            f"/api/v1/contests/{created_id}/start?student_id={s1_id}&student_email={s1_email}",
+            headers=s1_hdrs,
         )
         assert p_start.status_code == 200
         p_data = p_start.json()
@@ -1976,21 +2048,26 @@ def test_contest_target_college_visibility_and_access():
         assert len(matching_admin) == 1
         assert matching_admin[0]["targetCollege"] == "Karpagam College of Engineering"
 
-        # 2. Anonymous / logged-out visitor does NOT see college-restricted contest
-        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true")
+        # 2. Other student without matching college does NOT see college-restricted contest
+        anon_hdrs = _user_headers(user_id="stu-other-college", email="othercollege@student.edu", college="Other College")
+        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true", headers=anon_hdrs)
         assert anon_list.status_code == 200
         assert all(c["id"] != created_id for c in anon_list.json())
 
         # 3. Sona student does NOT see Karpagam contest (even if student_college param omitted, resolved from db.users)
+        sona_hdrs = _user_headers(user_id="stu-sona", email="sona@student.edu", college="Sona College")
         sona_list = client.get(
-            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu"
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu",
+            headers=sona_hdrs,
         )
         assert sona_list.status_code == 200
         assert all(c["id"] != created_id for c in sona_list.json())
 
         # 4. Karpagam student DOES see Karpagam contest
+        karpagam_hdrs = _user_headers(user_id="stu-karpagam", email="karpagam@student.edu", college="Karpagam College of Engineering")
         karpagam_list = client.get(
-            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-karpagam&student_email=karpagam@student.edu"
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-karpagam&student_email=karpagam@student.edu",
+            headers=karpagam_hdrs,
         )
         assert karpagam_list.status_code == 200
         assert any(c["id"] == created_id for c in karpagam_list.json())
@@ -2002,18 +2079,20 @@ def test_contest_target_college_visibility_and_access():
         assert case_list.status_code == 200
         assert any(c["id"] == created_id for c in case_list.json())
 
-        # 6. Sona student & anonymous user are blocked (403) from starting the contest
+        # 6. Sona student & other-college student are blocked (403) from starting the contest
         sona_start = client.post(
-            f"/api/v1/contests/{created_id}/start?student_id=stu-sona&student_email=sona@student.edu"
+            f"/api/v1/contests/{created_id}/start?student_id=stu-sona&student_email=sona@student.edu",
+            headers=sona_hdrs,
         )
         assert sona_start.status_code == 403
 
-        anon_start = client.post(f"/api/v1/contests/{created_id}/start")
+        anon_start = client.post(f"/api/v1/contests/{created_id}/start", headers=anon_hdrs)
         assert anon_start.status_code == 403
 
         # 7. Karpagam student CAN start the contest
         karpagam_start = client.post(
-            f"/api/v1/contests/{created_id}/start?student_id=stu-karpagam&student_email=karpagam@student.edu"
+            f"/api/v1/contests/{created_id}/start?student_id=stu-karpagam&student_email=karpagam@student.edu",
+            headers=karpagam_hdrs,
         )
         assert karpagam_start.status_code == 200
 
@@ -2027,7 +2106,8 @@ def test_contest_target_college_visibility_and_access():
         assert clear_res.json()["targetCollege"] is None
 
         sona_list_after = client.get(
-            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu"
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-sona&student_email=sona@student.edu",
+            headers=sona_hdrs,
         )
         assert sona_list_after.status_code == 200
         assert any(c["id"] == created_id for c in sona_list_after.json())
@@ -2078,20 +2158,24 @@ def test_contest_target_emails_visibility_and_access():
         assert len(matching_admin) == 1
         assert matching_admin[0]["targetEmails"] == ["alice@college.edu", "bob@gmail.com"]
 
-        # 2. Anonymous / logged-out visitor does NOT see the contest
-        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true")
+        # 2. Unlisted student does NOT see the contest
+        unlisted_hdrs = _user_headers(user_id="stu-unlisted", email="unlisted@college.edu")
+        anon_list = client.get("/api/v1/contests?status=PUBLISHED&summary=true", headers=unlisted_hdrs)
         assert anon_list.status_code == 200
         assert all(c["id"] != created_id for c in anon_list.json())
 
         # 3. Uninvited student does NOT see the contest and gets 403 on start
+        charlie_hdrs = _user_headers(user_id="stu-charlie", email="charlie@college.edu")
         charlie_list = client.get(
-            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-charlie&student_email=charlie@college.edu"
+            "/api/v1/contests?status=PUBLISHED&summary=true&student_id=stu-charlie&student_email=charlie@college.edu",
+            headers=charlie_hdrs,
         )
         assert charlie_list.status_code == 200
         assert all(c["id"] != created_id for c in charlie_list.json())
 
         charlie_start = client.post(
-            f"/api/v1/contests/{created_id}/start?student_id=stu-charlie&student_email=charlie@college.edu"
+            f"/api/v1/contests/{created_id}/start?student_id=stu-charlie&student_email=charlie@college.edu",
+            headers=charlie_hdrs,
         )
         assert charlie_start.status_code == 403
 

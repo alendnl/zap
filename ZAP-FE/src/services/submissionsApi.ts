@@ -46,6 +46,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   headers.set(ENVIRONMENT_HEADER, getEnvironment());
+  const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const res = await fetch(`${API_BASE}${path}`, {
     cache: "no-store",

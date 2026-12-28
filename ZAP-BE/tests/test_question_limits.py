@@ -14,6 +14,7 @@ from app.main import app
 from app.questions.limits import DEFAULT_LANGUAGE_LIMITS, limits_by_language
 from app.questions.models import Question, QuestionCreate, QuestionUpdate
 from app.questions.service import QuestionService
+from tests.conftest import auth_headers, create_user_and_token
 
 REPO = Path(__file__).resolve().parents[2]
 SHARED = json.loads((REPO / "ZAP-JUDGE/internal/judge/testdata/limits.json").read_text())["cases"]
@@ -28,7 +29,10 @@ client = TestClient(app)
 def db():
     database = mongomock.MongoClient()["limits"]
     set_test_database(database)
+    _, token = create_user_and_token(database, email="admin-limits@example.com", is_admin=True)
+    client.headers.update(auth_headers(token))
     yield database
+    client.headers.pop("Authorization", None)
     set_test_database(None)
 
 

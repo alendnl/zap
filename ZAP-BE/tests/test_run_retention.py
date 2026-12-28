@@ -11,8 +11,17 @@ from app.questions.models import QuestionCreate
 from app.questions.service import QuestionService
 from app.submissions.queue import _queue_instances
 from app.submissions.rate_limiter import get_submission_rate_limiter
+from tests.conftest import auth_headers, create_user_and_token
 
 client = TestClient(app)
+_TOKENS: dict[str, dict[str, str]] = {}
+
+
+def _headers_for(db, user_id: str) -> dict[str, str]:
+    if user_id not in _TOKENS:
+        _, tok = create_user_and_token(db, email=f"{user_id}@example.com", user_id=user_id)
+        _TOKENS[user_id] = auth_headers(tok)
+    return _TOKENS[user_id]
 
 
 @pytest.fixture
@@ -27,19 +36,21 @@ def db():
             statement="s", examples=[{"input": "1", "output": "1"}], constraints=["n"],
         ))
     MCQService(database).seed_default_questions(force=True)
+    _TOKENS.clear()
     yield database
+    _TOKENS.clear()
     set_test_database(None, "production")
     clear_database_cache()
     _queue_instances.clear()
     get_submission_rate_limiter().reset()
 
 
-def _create(mode, user="student-1", question="q1", contest=None):
+def _create(db, mode, user="student-1", question="q1", contest=None):
     get_submission_rate_limiter().reset()
     res = client.post("/api/v1/submissions", json={
         "questionId": question, "language": "python", "mode": mode,
         "sourceCode": "print(1)", "userId": user, "contestId": contest,
-    })
+    }, headers=_headers_for(db, user))
     assert res.status_code == 202
     return res.json()["submissionId"]
 
@@ -53,43 +64,45 @@ def _ids(db):
 
 
 def test_new_run_replaces_the_previous_run(db):
-    first = _create("RUN")
+    first = _create(db, "RUN")
     _finish(db, first)
-    second = _create("RUN")
+    second = _create(db, "RUN")
     assert _ids(db) == {second}
 
 
 def test_submits_and_other_scopes_are_never_discarded(db):
     kept = [
-        _create("SUBMIT"),
-        _create("RUN", user="student-2"),
-        _create("RUN", question="q2"),
-        _create("RUN", contest="contest-1"),
+        _create(db, "SUBMIT"),
+        _create(db, "RUN", user="student-2"),
+        _create(db, "RUN", question="q2"),
+        _create(db, "RUN", contest="contest-1"),
     ]
     for submission_id in kept:
         _finish(db, submission_id)
-    latest = _create("RUN")
+    latest = _create(db, "RUN")
     assert _ids(db) == {*kept, latest}
 
 
 def test_run_still_executing_is_not_discarded(db):
-    in_flight = _create("RUN")
-    latest = _create("RUN")
+    in_flight = _create(db, "RUN")
+    latest = _create(db, "RUN")
     assert _ids(db) == {in_flight, latest}
 
 
 def test_shared_playground_user_keeps_other_peoples_runs(db):
-    first = _create("RUN", user="guest-playground")
+    first = _create(db, "RUN", user="guest-playground")
     _finish(db, first)
-    second = _create("RUN", user="guest-playground")
+    second = _create(db, "RUN", user="guest-playground")
     assert _ids(db) == {first, second}
 
 
 @pytest.mark.parametrize("client_points_at_run", [True, False])
 def test_contest_score_comes_from_submit_not_run(db, client_points_at_run):
-    client.get("/api/v1/contests")  # seeds the sample contest
-    contest = client.get("/api/v1/contests/zap-grand-assessment-1").json()
-    start = client.post("/api/v1/contests/zap-grand-assessment-1/start?student_id=cand-1").json()
+    cand_headers = _headers_for(db, "cand-1")
+    _, admin_tok = create_user_and_token(db, email="admin-ret@example.com", is_admin=True)
+    client.post("/api/v1/contests/seed-sample", headers=auth_headers(admin_tok))
+    contest = client.get("/api/v1/contests/zap-grand-assessment-1", headers=cand_headers).json()
+    start = client.post("/api/v1/contests/zap-grand-assessment-1/start?student_id=cand-1", headers=cand_headers).json()
     question_id = start["codingQuestions"][0]["id"]
 
     base = {"userId": "cand-1", "contestId": contest["id"], "questionId": question_id,
@@ -119,7 +132,7 @@ def test_contest_score_comes_from_submit_not_run(db, client_points_at_run):
     payload = {"studentId": "cand-1", "mcqAnswers": {}}
     if client_points_at_run:
         payload["codingSubmissions"] = {question_id: "latest-run"}
-    res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=payload)
+    res = client.post("/api/v1/contests/zap-grand-assessment-1/submit", json=payload, headers=cand_headers)
 
     assert res.status_code == 200
     item = next(c for c in res.json()["codingBreakdown"] if c["questionId"] == question_id)

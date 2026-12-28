@@ -37,3 +37,9 @@ export interface AuthResponse {
   token: string;
   student: Student;
 }
+
+export interface AuthMeResponse {
+  student: Student;
+  isAdmin: boolean;
+  faceAuthEnabled: boolean;
+}

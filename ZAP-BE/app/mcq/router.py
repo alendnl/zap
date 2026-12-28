@@ -1,5 +1,9 @@
 from typing import List, Optional, Union, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from app.admin.router import is_authorized_admin
+from app.admin.service import AdminService
+from app.auth.access import current_user, require_admin
+from app.auth.models import StudentProfile
 from app.db.mongodb import get_database
 from app.mcq.models import (
     MCQQuestion,
@@ -20,6 +24,7 @@ def get_mcq_service(db=Depends(get_database)) -> MCQService:
 @router.get("/mcq/counts", response_model=MCQCountsResponse)
 @router.get("/api/v1/mcq/counts", response_model=MCQCountsResponse)
 def get_mcq_counts(
+    _admin: StudentProfile = Depends(require_admin),
     service: MCQService = Depends(get_mcq_service),
 ):
     return service.get_counts()
@@ -36,12 +41,18 @@ def list_mcq_questions(
     page: Optional[int] = Query(None, ge=1, description="Page number for pagination"),
     limit: Optional[int] = Query(None, ge=1, le=100, description="Items per page"),
     summary: bool = Query(True, description="Return lightweight summaries without full explanations"),
+    user: StudentProfile = Depends(current_user),
+    db=Depends(get_database),
     service: MCQService = Depends(get_mcq_service),
 ):
+    is_admin = is_authorized_admin(AdminService(db), user.email)
+    effective_status = status if is_admin else "PUBLISHED"
+    if not is_admin and status and status.upper() != "PUBLISHED":
+        return []
     result = service.list_questions(
         category=category,
         difficulty=difficulty,
-        status=status,
+        status=effective_status,
         search=search,
         page=page,
         limit=limit,
@@ -59,10 +70,18 @@ def list_mcq_questions(
 @router.get("/api/v1/mcq/questions/{question_id}", response_model=MCQQuestion)
 def get_mcq_question(
     question_id: str,
+    user: StudentProfile = Depends(current_user),
+    db=Depends(get_database),
     service: MCQService = Depends(get_mcq_service),
 ):
+    is_admin = is_authorized_admin(AdminService(db), user.email)
     question = service.get_question(question_id)
     if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"MCQ Question '{question_id}' not found",
+        )
+    if not is_admin and str(question.status) != "PUBLISHED" and getattr(question.status, "value", None) != "PUBLISHED":
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"MCQ Question '{question_id}' not found",
@@ -74,6 +93,7 @@ def get_mcq_question(
 @router.post("/api/v1/mcq/questions", response_model=MCQQuestion, status_code=status.HTTP_201_CREATED)
 def create_mcq_question(
     payload: MCQQuestionCreate,
+    _admin: StudentProfile = Depends(require_admin),
     service: MCQService = Depends(get_mcq_service),
 ):
     if not payload.title.strip():
@@ -114,6 +134,7 @@ def create_mcq_question(
 def update_mcq_question(
     question_id: str,
     payload: MCQQuestionUpdate,
+    _admin: StudentProfile = Depends(require_admin),
     service: MCQService = Depends(get_mcq_service),
 ):
     if payload.options is not None:
@@ -149,6 +170,7 @@ def update_mcq_question(
 @router.delete("/api/v1/mcq/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_mcq_question(
     question_id: str,
+    _admin: StudentProfile = Depends(require_admin),
     service: MCQService = Depends(get_mcq_service),
 ):
     deleted = service.delete_question(question_id)
@@ -164,8 +186,8 @@ def delete_mcq_question(
 @router.post("/api/v1/mcq/seed", response_model=Dict[str, Any])
 def seed_mcq_questions(
     force: bool = Query(False, description="Force overwrite existing seed questions"),
+    _admin: StudentProfile = Depends(require_admin),
     service: MCQService = Depends(get_mcq_service),
 ):
     result = service.seed_default_questions(force=force)
     return {"status": "ok", **result}
-

@@ -23,6 +23,7 @@ from app.submissions import queue as queue_module
 from app.submissions.models import SubmissionCreateRequest, SubmissionStatus, SubmissionVerdict
 from app.submissions.queue import MemorySubmissionQueue, QueueError
 from app.submissions.service import SubmissionService
+from tests.conftest import auth_client, auth_headers, create_user_and_token
 
 EMAIL = "sam@college.edu"
 ADMIN = {"X-Admin-Email": "admin@zap.dev"}
@@ -43,12 +44,13 @@ def db():
 
 @pytest.fixture
 def client(db):
-    return TestClient(app)
+    c, _, _ = auth_client(app, db, email="admin@zap.dev", name="Admin", is_admin=True)
+    return c
 
 
 def prepare(db):
     db.admins.insert_one({"email": "admin@zap.dev"})
-    db.users.insert_one({"_id": "sam", "id": "sam", "studentId": "ROLL-1", "email": EMAIL})
+    db.users.insert_one({"_id": "sam", "id": "sam", "studentId": "ROLL-1", "email": EMAIL, "name": "Sam", "collegeName": "Test College"})
     for n in range(2):
         db.mcq_questions.insert_one({
             "_id": f"m{n}", "id": f"m{n}", "slug": f"mcq-{n}", "title": f"M{n}", "category": "OS", "difficulty": "EASY",
@@ -428,11 +430,14 @@ def submit_directly(db, contest_id):
 @pytest.mark.parametrize("mode", ["SUBMIT", "RUN"])
 @pytest.mark.parametrize("seconds_over, accepted", [(-30, True), (3, True), (7, False)])
 def test_code_is_accepted_until_5_seconds_after_the_students_end(db, client, mode, seconds_over, accepted):
+    from app.auth.service import AuthService
+
+    sam_headers = auth_headers(AuthService(db).create_session("sam"))
     c = contest(db)
     session(db, c, startedAt=ago(minutes=60, seconds=seconds_over))
     answer = client.post("/api/v1/submissions", json={
         "questionId": "q0", "language": "python", "mode": mode, "sourceCode": "x", "userId": "sam", "contestId": c,
-    })
+    }, headers=sam_headers)
     assert answer.status_code == (202 if accepted else 403), answer.text
     assert db.submissions.count_documents({}) == accepted
     if not accepted:
@@ -505,18 +510,21 @@ def test_a_submit_at_the_very_end_counts(db):
 
 
 def test_more_time_from_the_admin(db, client):
+    from app.auth.service import AuthService
+
+    sam_headers = auth_headers(AuthService(db).create_session("sam"))
     c = contest(db)
     session(db, c, minutes_ago=61)
     ContestService(db).update_contest(c, ContestUpdate(durationMinutes=90))
-    sync = client.post(f"/api/v1/contests/{c}/sync", json={"studentId": "sam"}).json()
+    sync = client.post(f"/api/v1/contests/{c}/sync", json={"studentId": "sam"}, headers=sam_headers).json()
     left = datetime.fromisoformat(sync["endsAt"]) - datetime.fromisoformat(sync["serverNow"])
     assert timedelta(minutes=28) < left < timedelta(minutes=30)
     body = {"studentId": "sam", "studentEmail": EMAIL, "isAutoSubmitted": True}
-    early = client.post(f"/api/v1/contests/{c}/submit", json={**body, "onlyIfEnded": True})
+    early = client.post(f"/api/v1/contests/{c}/submit", json={**body, "onlyIfEnded": True}, headers=sam_headers)
     assert early.status_code == 409 and early.json()["detail"]["endsAt"] == sync["endsAt"]
     submit(db, c)
     # The page of before does not ask for this and still finishes.
-    assert client.post(f"/api/v1/contests/{c}/submit", json=body).status_code == 200
+    assert client.post(f"/api/v1/contests/{c}/submit", json=body, headers=sam_headers).status_code == 200
 
 
 def test_an_admin_who_completes_and_opens_a_contest_again(db):

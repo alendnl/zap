@@ -1,9 +1,12 @@
 from typing import List, Optional, Union, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
+from app.auth.access import current_user, require_admin, user_matches_identifier
+from app.auth.models import StudentProfile
 from app.db.mongodb import get_database
 from app.contests.models import (
     Contest,
     ContestCreate,
+    ContestStatus,
     ContestUpdate,
     ContestSummary,
     ContestStartResponse,
@@ -26,23 +29,29 @@ def get_contest_service(db=Depends(get_database)) -> ContestService:
 
 
 def verify_admin_access(
-    email: Optional[str] = Query(None, description="Admin email query fallback"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
-    db=Depends(get_database)
-):
-    target_email = (email or x_admin_email or "").strip()
-    if not target_email:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Admin credentials missing. Please sign in as an authorized admin."
-        )
-    admin_service = AdminService(db)
-    if not is_authorized_admin(admin_service, target_email):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Access denied: '{target_email}' does not possess admin privileges."
-        )
-    return target_email
+    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    admin: StudentProfile = Depends(require_admin),
+) -> str:
+    return admin.email
+
+
+def _is_draft(contest: Contest) -> bool:
+    return contest.status == ContestStatus.DRAFT or getattr(contest.status, "value", None) == "DRAFT"
+
+
+def _owns_contest_session(db, contest_id: str, session_id: str, user: StudentProfile) -> bool:
+    if db is None or not hasattr(db, "contest_submissions"):
+        return False
+    doc = db.contest_submissions.find_one(
+        {"_id": session_id, "contestId": contest_id},
+        {"_id": 0, "studentId": 1, "studentEmail": 1},
+    )
+    if not doc:
+        return False
+    sid = str(doc.get("studentId") or "")
+    email = str(doc.get("studentEmail") or "")
+    return (sid and user_matches_identifier(user, sid)) or (email and email.lower() == user.email.lower())
 
 
 @router.get("/contests", response_model=Union[List[ContestSummary], List[Contest]])
@@ -50,30 +59,28 @@ def verify_admin_access(
 def list_contests(
     status: Optional[str] = Query(None, description="Filter by status (PUBLISHED, COMPLETED, DRAFT, ARCHIVED, or comma-separated)"),
     summary: bool = Query(True, description="Return lightweight summaries"),
-    student_id: Optional[str] = Query(None, description="Student ID used to include COMPLETED contests only for participants"),
-    student_email: Optional[str] = Query(None, description="Student email used to include COMPLETED contests only for participants"),
-    student_college: Optional[str] = Query(None, description="Student college name for college-restricted contest filtering"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    student_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    student_email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    student_college: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: ContestService = Depends(get_contest_service),
 ):
-    has_student_context = bool(
-        (student_id and student_id.strip())
-        or (student_email and student_email.strip())
-        or (student_college and student_college.strip())
-    )
-    is_admin = (
-        (not has_student_context)
-        and bool(x_admin_email and x_admin_email.strip())
-        and is_authorized_admin(AdminService(db), x_admin_email.strip())
-    )
+    is_admin = is_authorized_admin(AdminService(db), user.email)
+    if is_admin:
+        return service.list_contests(
+            status=status,
+            summary=summary,
+            is_admin=True,
+        )
     return service.list_contests(
         status=status,
         summary=summary,
-        student_id=student_id,
-        student_email=student_email,
-        student_college=student_college,
-        is_admin=is_admin,
+        student_id=user.id,
+        student_email=user.email,
+        student_college=user.collegeName,
+        is_admin=False,
     )
 
 
@@ -81,7 +88,8 @@ def list_contests(
 @router.post("/api/v1/contests/seed-sample", response_model=Contest)
 def seed_sample_contest(
     force: bool = Query(False, description="Force re-seed sample contest"),
-    service: ContestService = Depends(get_contest_service)
+    _admin: StudentProfile = Depends(require_admin),
+    service: ContestService = Depends(get_contest_service),
 ):
     contest = service.seed_sample_contest(force=force)
     if not contest:
@@ -93,10 +101,17 @@ def seed_sample_contest(
 @router.get("/api/v1/contests/{contest_id_or_slug}", response_model=Contest)
 def get_contest(
     contest_id_or_slug: str,
-    service: ContestService = Depends(get_contest_service)
+    user: StudentProfile = Depends(current_user),
+    db=Depends(get_database),
+    service: ContestService = Depends(get_contest_service),
 ):
     contest = service.get_contest(contest_id_or_slug)
     if not contest:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Contest '{contest_id_or_slug}' not found"
+        )
+    if _is_draft(contest) and not is_authorized_admin(AdminService(db), user.email):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Contest '{contest_id_or_slug}' not found"
@@ -109,7 +124,7 @@ def get_contest(
 def create_contest(
     payload: ContestCreate,
     service: ContestService = Depends(get_contest_service),
-    admin_email: str = Depends(verify_admin_access)
+    admin_email: str = Depends(verify_admin_access),
 ):
     return service.create_contest(payload, created_by=admin_email)
 
@@ -120,7 +135,7 @@ def update_contest(
     contest_id: str,
     payload: ContestUpdate,
     service: ContestService = Depends(get_contest_service),
-    admin_email: str = Depends(verify_admin_access)
+    admin_email: str = Depends(verify_admin_access),
 ):
     updated = service.update_contest(contest_id, payload)
     if not updated:
@@ -136,7 +151,7 @@ def update_contest(
 def delete_contest(
     contest_id: str,
     service: ContestService = Depends(get_contest_service),
-    admin_email: str = Depends(verify_admin_access)
+    admin_email: str = Depends(verify_admin_access),
 ):
     success = service.delete_contest(contest_id)
     if not success:
@@ -151,24 +166,23 @@ def delete_contest(
 @router.post("/api/v1/contests/{contest_id_or_slug}/start", response_model=ContestStartResponse)
 def start_contest(
     contest_id_or_slug: str,
-    student_id: str = Query("student-anonymous"),
-    student_email: Optional[str] = Query(None),
-    student_name: Optional[str] = Query(None),
-    student_college: Optional[str] = Query(None),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email"),
+    student_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    student_email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    student_name: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    student_college: Optional[str] = Query(None, description="ignored, remove in Task 3"),
+    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
+    user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: ContestService = Depends(get_contest_service),
 ):
-    is_admin = bool(x_admin_email and x_admin_email.strip()) and is_authorized_admin(
-        AdminService(db), x_admin_email.strip()
-    )
+    is_admin = is_authorized_admin(AdminService(db), user.email)
     try:
         return service.start_contest_session(
             contest_id_or_slug,
-            student_id=student_id,
-            student_email=student_email,
-            student_name=student_name,
-            student_college=student_college,
+            student_id=user.id,
+            student_email=user.email,
+            student_name=user.name,
+            student_college=user.collegeName,
             is_admin=is_admin,
         )
     except PermissionError as e:
@@ -182,10 +196,19 @@ def start_contest(
 def sync_contest(
     contest_id_or_slug: str,
     payload: ContestSessionSyncRequest,
-    service: ContestService = Depends(get_contest_service)
+    user: StudentProfile = Depends(current_user),
+    service: ContestService = Depends(get_contest_service),
 ):
+    # Client-sent identity fields are accepted for compatibility and ignored; remove in Task 3.
+    server_payload = payload.model_copy(
+        update={
+            "studentId": user.id,
+            "studentEmail": user.email,
+            "studentName": user.name,
+        }
+    )
     try:
-        return service.sync_contest_session(contest_id_or_slug, payload)
+        return service.sync_contest_session(contest_id_or_slug, server_payload)
     except PermissionError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     except ValueError as e:
@@ -197,10 +220,19 @@ def sync_contest(
 def submit_contest(
     contest_id_or_slug: str,
     payload: ContestSubmitRequest,
-    service: ContestService = Depends(get_contest_service)
+    user: StudentProfile = Depends(current_user),
+    service: ContestService = Depends(get_contest_service),
 ):
+    # Client-sent identity fields are accepted for compatibility and ignored; remove in Task 3.
+    server_payload = payload.model_copy(
+        update={
+            "studentId": user.id,
+            "studentEmail": user.email,
+            "studentName": user.name,
+        }
+    )
     try:
-        return service.submit_contest(contest_id_or_slug, payload)
+        return service.submit_contest(contest_id_or_slug, server_payload)
     except ContestNotEnded as e:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -217,10 +249,19 @@ def get_contest_result(
     contest_id: str,
     session_id: str,
     waiting_for: str = Query("", max_length=4000, description="pendingSubmits of the scorecard, comma-separated"),
+    user: StudentProfile = Depends(current_user),
+    db=Depends(get_database),
     service: ContestService = Depends(get_contest_service),
 ):
     """For a scorecard that waits for code that is still running. Costs one small read as long as
     nothing has changed."""
+    if not _owns_contest_session(db, contest_id, session_id, user) and not is_authorized_admin(
+        AdminService(db), user.email
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This contest result does not exist.",
+        )
     try:
         return service.get_result(contest_id, session_id, [i for i in waiting_for.split(",") if i])
     except ValueError as e:

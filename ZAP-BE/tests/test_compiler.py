@@ -1,19 +1,33 @@
 from types import SimpleNamespace
 from unittest.mock import patch
+import mongomock
+import pytest
 from fastapi.testclient import TestClient
 import httpx
 from app.main import app as api_app
 from app.config import get_settings
+from app.db.mongodb import set_test_database
 from executor.tasks.handler import create_app
+from tests.conftest import auth_headers, create_user_and_token
 
 api_client = TestClient(api_app)
 executor_client = TestClient(create_app())
 
 
-def test_local_compiler_run_python():
+@pytest.fixture
+def student_headers():
+    db = mongomock.MongoClient()["test_compiler_auth"]
+    set_test_database(db)
+    _, token = create_user_and_token(db, email="compiler@example.com")
+    yield auth_headers(token)
+    set_test_database(None)
+
+
+def test_local_compiler_run_python(student_headers):
     res = api_client.post(
         "/api/v1/compiler/run",
         json={"language": "python", "sourceCode": "print('hello zap')", "stdin": ""},
+        headers=student_headers,
     )
     assert res.status_code == 200
     data = res.json()
@@ -22,15 +36,16 @@ def test_local_compiler_run_python():
     assert data["exitCode"] == 0
 
 
-def test_local_compiler_unsupported_language():
+def test_local_compiler_unsupported_language(student_headers):
     res = api_client.post(
         "/api/v1/compiler/run",
         json={"language": "brainfuck", "sourceCode": "+++"},
+        headers=student_headers,
     )
     assert res.status_code == 400
 
 
-def test_api_compiler_forwards_to_executor_when_gcp_configured(monkeypatch):
+def test_api_compiler_forwards_to_executor_when_gcp_configured(monkeypatch, student_headers):
     monkeypatch.setenv("GCP_PROJECT_ID", "zap-platform-prod")
     monkeypatch.setenv("EXECUTOR_TASK_URL", "https://zap-executor.example.com/internal/tasks/execute")
     monkeypatch.setenv("TASKS_OIDC_AUDIENCE", "https://zap-executor.example.com")
@@ -64,6 +79,7 @@ def test_api_compiler_forwards_to_executor_when_gcp_configured(monkeypatch):
             res = api_client.post(
                 "/api/v1/compiler/run",
                 json={"language": "c", "sourceCode": "int main(){return 0;}", "stdin": ""},
+                headers=student_headers,
             )
         assert res.status_code == 200
         assert res.json()["stdout"] == "42\n"
@@ -74,7 +90,9 @@ def test_api_compiler_forwards_to_executor_when_gcp_configured(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_internal_executor_compiler_runs_python():
+def test_internal_executor_compiler_runs_python(monkeypatch):
+    monkeypatch.setenv("GCP_PROJECT_ID", "")
+    get_settings.cache_clear()
     res = executor_client.post(
         "/internal/compiler/run",
         json={"language": "python", "sourceCode": "print(1 + 2)", "stdin": ""},

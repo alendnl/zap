@@ -43,8 +43,7 @@ export default function DedicatedContestPage({ params }: PageProps) {
   }, [loadContest]);
 
   if (activeSession && contest && activeStudent) {
-    const studentId =
-      activeStudent.id || activeStudent._id || activeStudent.studentId || "student-anonymous";
+    const studentId = activeStudent.id || activeStudent._id || activeStudent.studentId;
     return (
       <ContestArena
         contest={activeSession.contest || contest}

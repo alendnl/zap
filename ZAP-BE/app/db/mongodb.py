@@ -50,6 +50,10 @@ def ensure_indexes(db) -> None:
             db.users.create_index([("id", 1)], unique=True, sparse=True)
             db.users.create_index([("email", 1)], unique=True)
             db.users.create_index([("studentId", 1)])
+        # sessions indexes:
+        if hasattr(db, "sessions"):
+            db.sessions.create_index([("expiresAt", 1)], expireAfterSeconds=0)
+            db.sessions.create_index([("userId", 1)])
         # catalog indexes:
         if hasattr(db, "catalog"):
             db.catalog.create_index([("key", 1)], unique=True)

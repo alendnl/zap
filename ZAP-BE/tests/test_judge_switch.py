@@ -70,7 +70,10 @@ def db():
 
 @pytest.fixture
 def client(db):
-    return TestClient(app)
+    from tests.conftest import auth_client
+
+    c, _, _ = auth_client(app, db, email="judge-switch@example.com", is_admin=True)
+    return c
 
 
 def use(queue):

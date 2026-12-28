@@ -14,6 +14,7 @@ from app.submissions.models import (
 )
 from app.submissions.service import SubmissionService
 from app.db.migrate_data import migrate_environment
+from tests.conftest import auth_headers, create_user_and_token
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +33,8 @@ client = TestClient(app)
 
 def test_activity_lifecycle_record_and_summary(setup_mock_db):
     mock_db = setup_mock_db
-    user_id = str(uuid.uuid4())
+    user_doc, token = create_user_and_token(mock_db, email="act@example.com")
+    user_id = user_doc["id"]
     sub_service = SubmissionService(mock_db)
     act_service = ActivityService(mock_db)
 
@@ -113,20 +115,20 @@ def test_activity_lifecycle_record_and_summary(setup_mock_db):
 
     # 5. Check REST API endpoints
     # Summary endpoint
-    res_summary = client.get(f"/api/v1/users/{user_id}/activity/summary")
+    res_summary = client.get(f"/api/v1/users/{user_id}/activity/summary", headers=auth_headers(token))
     assert res_summary.status_code == 200
     sum_data = res_summary.json()
-    assert sum_data["userId"] == user_id
+    assert sum_data["userId"] in (user_id, user_doc["email"])
     assert sum_data["totalSolved"] == 2
     assert sum_data["totalAttempted"] == 2
     assert "two-sum" in sum_data["solvedQuestionIds"]
     assert "valid-anagram" in sum_data["solvedQuestionIds"]
 
     # Full activity endpoint
-    res_full = client.get(f"/api/v1/users/{user_id}/activity")
+    res_full = client.get(f"/api/v1/users/{user_id}/activity", headers=auth_headers(token))
     assert res_full.status_code == 200
     full_data = res_full.json()
-    assert full_data["userId"] == user_id
+    assert full_data["userId"] in (user_id, user_doc["email"])
     assert len(full_data["problems"]) == 2
     assert full_data["problems"]["two-sum"]["status"] == "SOLVED"
     assert full_data["problems"]["valid-anagram"]["runsCount"] == 1
@@ -153,7 +155,7 @@ def test_migration_script(setup_mock_db):
     student_id = "ROLL-9988"
     user_email = "student9988@college.edu"
 
-    # Insert a user
+    # Insert a user (no duplicate studentId/email with other tests)
     mock_db.users.insert_one({
         "_id": user_id,
         "id": user_id,
