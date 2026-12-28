@@ -343,10 +343,10 @@ jobs:
       # This is the place to change them. One changed by hand on zap-api stays as it is until
       # it and this file say the same. In an emergency: docs/infrastructure/turn-judge-off.md
       JUDGE_V2_ENABLED: "false"      # everyone
-      JUDGE_V2_QA_ENABLED: "false"   # the lower database
+      JUDGE_V2_QA_ENABLED: "true"    # the lower database
       TEST_STORAGE_ENABLED: "false"  # save new big tests in file storage
       # Settings that go with them. They stay set when the switches are off.
-      TEST_STORAGE_BUCKET: ""
+      TEST_STORAGE_BUCKET: zap-platform-prod-question-tests
       JUDGE_QUEUE_NAME: zap-judge
       JUDGE_URL: https://zap-judge-394729648143.asia-south1.run.app
       JUDGE_PLAY_URL: https://zap-judge-play-394729648143.asia-south1.run.app
