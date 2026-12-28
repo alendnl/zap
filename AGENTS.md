@@ -45,7 +45,7 @@ Run the checks of every part you changed, from the repository root:
 | Changed | Command |
 |---|---|
 | Any part, or several | `bash .agents/skills/build/scripts/verify_build.sh` (picks the parts from the changed files) |
-| `ZAP-BE` | `MONGODB_URI=mongodb://localhost:27017 .venv/bin/pytest -q` (the address means "in memory"; without it, tests reach the live database) |
+| `ZAP-BE` | `MONGODB_URI=mongodb://localhost:27017 .venv/bin/pytest -q` (the address means "in memory"; `ZAP-BE/tests/conftest.py` also forces it) |
 | `ZAP-FE` | `npm run build --workspace=ZAP-FE` and `npm test --workspace=ZAP-FE` |
 | `ZAP-JUDGE` | `cd ZAP-JUDGE && go vet ./... && go test ./...` (the sandbox tests need Docker, see its README) |
 

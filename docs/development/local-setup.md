@@ -59,6 +59,6 @@ bash .agents/skills/build/scripts/verify_build.sh
 | Judge | `cd ZAP-JUDGE && go vet ./... && go test ./...` |
 | Sandbox | In Docker, see [the judge's README](../../ZAP-JUDGE/README.md#tests) |
 
-- **Keep `MONGODB_URI=...` in front of `pytest`.** It means "in memory". Without it, some tests ask the live database who is an admin.
+- **API tests never reach a real database.** `ZAP-BE/tests/conftest.py` ignores `.env` and forces the address that means "in memory". The one in front of `pytest` is a second protection, and the hook in Claude Code asks for it.
 - Six API tests need a real MongoDB and are skipped without `ZAP_TEST_MONGODB_URI`. The pipeline runs them.
 - Do not run tests of the old executor twice at the same time. They share a temporary folder.
