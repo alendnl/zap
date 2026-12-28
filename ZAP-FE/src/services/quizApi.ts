@@ -1,3 +1,4 @@
+import { api } from "@/lib/apiClient";
 import type {
   CreateLiveQuizPayload,
   LiveQuizAdminDetail,
@@ -5,64 +6,18 @@ import type {
   LiveQuizSummary,
   StudentAnswerState,
 } from "@/types/quiz";
-import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
-
-async function quizFetch<T>(
-  path: string,
-  init?: RequestInit & { adminEmail?: string }
-): Promise<T> {
-  if (!API_BASE) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured for this deployment.");
-  }
-  const headers = new Headers(init?.headers);
-  headers.set("Content-Type", "application/json");
-  headers.set(ENVIRONMENT_HEADER, getEnvironment());
-  if (init?.adminEmail) {
-    headers.set("X-Admin-Email", init.adminEmail);
-  }
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
-
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: unknown; message?: string };
-      if (typeof body.detail === "string") msg = body.detail;
-      else if (Array.isArray(body.detail)) {
-        msg = body.detail
-          .map((item: { msg?: string; loc?: Array<string | number> }) =>
-            item?.msg ? `${item.loc?.slice(-1)[0] ?? ""}: ${item.msg}` : JSON.stringify(item)
-          )
-          .join("; ");
-      } else if (typeof body.message === "string") {
-        msg = body.message;
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new Error(msg);
-  }
-
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return res.json() as Promise<T>;
+function adminHeaders(adminEmail: string): Record<string, string> {
+  return adminEmail ? { "X-Admin-Email": adminEmail } : {};
 }
 
 export const quizApi = {
-  getConfig: () => quizFetch<{ enabled: boolean }>("/api/v1/live-quiz/config"),
+  getConfig: (signal?: AbortSignal) =>
+    api.get<{ enabled: boolean }>("/api/v1/live-quiz/config", { signal }),
 
   // Student endpoints
-  listStudentQuizzes: () => quizFetch<LiveQuizSummary[]>("/api/v1/live-quiz"),
+  listStudentQuizzes: (signal?: AbortSignal) =>
+    api.get<LiveQuizSummary[]>("/api/v1/live-quiz", { signal }),
 
   joinQuiz: (
     quizId: string,
@@ -73,80 +28,81 @@ export const quizApi = {
       collegeName?: string;
     }
   ) =>
-    quizFetch<LiveQuizStudentStateResponse>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/join`, {
-      method: "POST",
-      body: JSON.stringify(payload),
+    api.post<LiveQuizStudentStateResponse>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/join`, {
+      body: payload,
     }),
 
-  getStudentState: (quizId: string, studentId: string) =>
-    quizFetch<LiveQuizStudentStateResponse>(
-      `/api/v1/live-quiz/${encodeURIComponent(quizId)}/state?studentId=${encodeURIComponent(studentId)}`
+  getStudentState: (quizId: string, studentId: string, signal?: AbortSignal) =>
+    api.get<LiveQuizStudentStateResponse>(
+      `/api/v1/live-quiz/${encodeURIComponent(quizId)}/state?studentId=${encodeURIComponent(studentId)}`,
+      { signal }
     ),
 
   submitAnswer: (
     quizId: string,
     payload: { studentId: string; questionIndex: number; selectedIndex: number }
   ) =>
-    quizFetch<StudentAnswerState>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/answer`, {
-      method: "POST",
-      body: JSON.stringify(payload),
+    api.post<StudentAnswerState>(`/api/v1/live-quiz/${encodeURIComponent(quizId)}/answer`, {
+      body: payload,
     }),
 
   // Admin endpoints
-  listAdminQuizzes: (adminEmail: string) =>
-    quizFetch<LiveQuizSummary[]>("/api/v1/admin/live-quiz", { adminEmail }),
+  listAdminQuizzes: (adminEmail: string, signal?: AbortSignal) =>
+    api.get<LiveQuizSummary[]>("/api/v1/admin/live-quiz", {
+      headers: adminHeaders(adminEmail),
+      signal,
+    }),
 
-  getAdminQuiz: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
-      adminEmail,
+  getAdminQuiz: (quizId: string, adminEmail: string, signal?: AbortSignal) =>
+    api.get<LiveQuizAdminDetail>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
+      headers: adminHeaders(adminEmail),
+      signal,
     }),
 
   createQuiz: (payload: CreateLiveQuizPayload, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>("/api/v1/admin/live-quiz", {
-      method: "POST",
-      body: JSON.stringify(payload),
-      adminEmail,
+    api.post<LiveQuizAdminDetail>("/api/v1/admin/live-quiz", {
+      body: payload,
+      headers: adminHeaders(adminEmail),
     }),
 
   deleteQuiz: (quizId: string, adminEmail: string) =>
-    quizFetch<void>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
-      method: "DELETE",
-      adminEmail,
+    api.delete<void>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
+      headers: adminHeaders(adminEmail),
     }),
 
   openLobby: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/open-lobby`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 
   startQuiz: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/start`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 
   closeQuestion: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/close-question`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 
   nextQuestion: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/next-question`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 
   finishQuiz: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/finish`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 
   resetQuiz: (quizId: string, adminEmail: string) =>
-    quizFetch<LiveQuizAdminDetail>(
+    api.post<LiveQuizAdminDetail>(
       `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/reset`,
-      { method: "POST", adminEmail }
+      { headers: adminHeaders(adminEmail) }
     ),
 };

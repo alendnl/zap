@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 import { authApi } from "@/services/authApi";
 import type { Student } from "@/types/auth";
 
@@ -66,27 +68,14 @@ export function useAuthForm({
   const [passingYear, setPassingYear] = useState("");
   const [selectedCollege, setSelectedCollege] = useState("");
   const [customCollegeName, setCustomCollegeName] = useState("");
-  const [colleges, setColleges] = useState<string[]>([]);
-  const [collegesLoading, setCollegesLoading] = useState(true);
+  const { data: colleges = [], isLoading: collegesLoading } = useQuery({
+    queryKey: queryKeys.auth.colleges,
+    queryFn: ({ signal }) => authApi.getColleges(signal),
+    staleTime: 5 * 60_000,
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setCollegesLoading(true);
-    authApi
-      .getColleges()
-      .then((list) => {
-        if (active) setColleges(list);
-      })
-      .finally(() => {
-        if (active) setCollegesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const switchMode = useCallback((nextMode: AuthMode) => {
     setMode(nextMode);

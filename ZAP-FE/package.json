@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",
+    "@tanstack/react-query": "^5.109.0",
     "@types/qrcode": "^1.5.6",
     "@vladmandic/face-api": "^1.7.15",
     "clsx": "^2.1.1",

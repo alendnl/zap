@@ -1,4 +1,4 @@
-import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
+import { api } from "@/lib/apiClient";
 import type {
   AdminCheckResponse,
   SolvedDifficultyBreakdown,
@@ -33,46 +33,6 @@ export interface ExportUsersCsvOptions {
   search?: string;
   sortBy?: string;
   limit?: number;
-}
-
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
-
-const TOKEN_STORAGE_KEY = "zap.student.token";
-
-function extractErrorDetail(err: unknown, fallback: string): string {
-  if (typeof err === "object" && err !== null && "detail" in err) {
-    const detail = (err as { detail?: unknown }).detail;
-    if (typeof detail === "string" && detail.trim()) return detail;
-  }
-  return fallback;
-}
-
-async function adminFetch<T>(path: string, adminEmail: string, init?: RequestInit): Promise<T> {
-  if (!API_BASE) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
-  const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  headers.set(ENVIRONMENT_HEADER, getEnvironment());
-  headers.set("X-Admin-Email", adminEmail);
-
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
-
-  if (!res.ok) {
-    const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(extractErrorDetail(err, `Admin API error: ${res.status}`));
-  }
-
-  return res.json() as Promise<T>;
 }
 
 function escapeCsvCell(value: string): string {
@@ -132,13 +92,18 @@ function downloadUsersCsv(users: UserAdminStats[], collegeFilter?: string): numb
   return users.length;
 }
 
+function adminHeaders(email: string): Record<string, string> {
+  return email ? { "X-Admin-Email": email } : {};
+}
+
 async function fetchUsersDashboard(
   email: string,
   college?: string,
   search?: string,
   page?: number,
   limit?: number,
-  sortBy?: string
+  sortBy?: string,
+  signal?: AbortSignal
 ): Promise<AdminUsersResponse> {
   const params = new URLSearchParams({ email });
   if (college && college !== "ALL") params.set("college", college);
@@ -147,7 +112,10 @@ async function fetchUsersDashboard(
   if (limit) params.set("limit", String(limit));
   if (sortBy) params.set("sort_by", sortBy);
 
-  return adminFetch<AdminUsersResponse>(`/api/v1/admin/users?${params.toString()}`, email);
+  return api.get<AdminUsersResponse>(`/api/v1/admin/users?${params.toString()}`, {
+    headers: adminHeaders(email),
+    signal,
+  });
 }
 
 async function fetchAndExportFilteredUsersCsv(options: ExportUsersCsvOptions): Promise<number> {
@@ -156,8 +124,6 @@ async function fetchAndExportFilteredUsersCsv(options: ExportUsersCsvOptions): P
   let currentPage = 1;
   let totalPages = 1;
 
-  // Paginate safely across server pages so filtered exports include every matching student
-  // even when the API enforces per-page limits (e.g. max 100/page).
   while (currentPage <= totalPages) {
     const res = await fetchUsersDashboard(
       options.email,
@@ -195,9 +161,9 @@ export const adminApi = {
   checkAdmin: async (email: string): Promise<boolean> => {
     if (!email) return false;
     try {
-      const res = await adminFetch<AdminCheckResponse>(
+      const res = await api.get<AdminCheckResponse>(
         `/api/v1/admin/check-access?email=${encodeURIComponent(email)}`,
-        email
+        { headers: adminHeaders(email) }
       );
       return Boolean(res?.isAdmin);
     } catch {
@@ -205,18 +171,25 @@ export const adminApi = {
     }
   },
 
-  getOverview: async (email: string): Promise<AdminOverviewResponse> => {
+  getOverview: async (email: string, signal?: AbortSignal): Promise<AdminOverviewResponse> => {
     const params = new URLSearchParams({ email });
-    return adminFetch<AdminOverviewResponse>(`/api/v1/admin/overview?${params.toString()}`, email);
+    return api.get<AdminOverviewResponse>(`/api/v1/admin/overview?${params.toString()}`, {
+      headers: adminHeaders(email),
+      signal,
+    });
   },
 
   getUsersDashboard: fetchUsersDashboard,
 
-  getUserDetails: async (email: string, userId: string): Promise<UserDetailActivityResponse> => {
+  getUserDetails: async (
+    email: string,
+    userId: string,
+    signal?: AbortSignal
+  ): Promise<UserDetailActivityResponse> => {
     const params = new URLSearchParams({ email });
-    return adminFetch<UserDetailActivityResponse>(
+    return api.get<UserDetailActivityResponse>(
       `/api/v1/admin/users/${encodeURIComponent(userId)}?${params.toString()}`,
-      email
+      { headers: adminHeaders(email), signal }
     );
   },
 

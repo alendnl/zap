@@ -1,14 +1,10 @@
-import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
+import { ApiError, api } from "@/lib/apiClient";
 import type { CompilerRunRequest, CompilerRunResult } from "@/types/compiler";
 
 export type { CompilerRunRequest, CompilerRunResult };
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
-
 // Longer than the API waits for a run (45 s), so that normally the API answers first.
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 50_000;
 
 /** What to show when the API gives no reason of its own. */
 const MESSAGES: Record<number, string> = {
@@ -25,50 +21,33 @@ function notRun(message: string): CompilerRunResult {
 }
 
 export const compilerApi = {
-  async run(req: CompilerRunRequest): Promise<CompilerRunResult> {
-    if (!API_BASE) {
-      return notRun("NEXT_PUBLIC_API_URL is not configured for this deployment.");
-    }
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS);
+  async run(req: CompilerRunRequest, signal?: AbortSignal): Promise<CompilerRunResult> {
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        [ENVIRONMENT_HEADER]: getEnvironment(),
-      };
-      const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const res = await fetch(`${API_BASE}/api/v1/compiler/run`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(req),
-        signal: timeout.signal,
+      const data = await api.post<CompilerRunResult>("/api/v1/compiler/run", {
+        body: req,
+        timeoutMs: TIMEOUT_MS,
+        signal,
       });
-      const data = await res.json().catch((err: unknown) => {
-        if (err instanceof SyntaxError) return null; // not from our API, such as an HTML page
-        throw err; // the connection broke or the time is up
-      });
-      if (!res.ok) {
-        const detail: unknown = data?.detail;
-        return notRun(
-          typeof detail === "string" && detail
-            ? detail
-            : MESSAGES[res.status] ?? `Your code could not be run (error ${res.status}). Please try again.`
-        );
-      }
-      if (typeof data?.status !== "string") {
+      if (!data || typeof data.status !== "string") {
         return notRun("The compiler sent an answer that cannot be read. Please try again.");
       }
-      return data as CompilerRunResult;
-    } catch {
-      return notRun(
-        timeout.signal.aborted
-          ? MESSAGES[504]
-          : "Could not reach the compiler. Check your internet connection and try again."
-      );
-    } finally {
-      clearTimeout(timer);
+      return data;
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        if (err.status === 0) {
+          return notRun(
+            /timed out/i.test(err.message)
+              ? MESSAGES[504]
+              : "Could not reach the compiler. Check your internet connection and try again."
+          );
+        }
+        return notRun(
+          err.message ||
+            MESSAGES[err.status] ||
+            `Your code could not be run (error ${err.status}). Please try again.`
+        );
+      }
+      return notRun("Could not reach the compiler. Check your internet connection and try again.");
     }
   },
 };

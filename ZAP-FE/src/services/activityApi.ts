@@ -1,4 +1,4 @@
-import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
+import { api } from "@/lib/apiClient";
 
 export interface ProblemActivitySummary {
   status: "ATTEMPTED" | "SOLVED";
@@ -44,39 +44,16 @@ export interface UserActivitySummary {
   attemptedQuestionIds: string[];
 }
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
-
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_BASE) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured for this deployment.");
-  }
-
-  const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  headers.set(ENVIRONMENT_HEADER, getEnvironment());
-  const token = typeof localStorage !== "undefined" ? localStorage.getItem("zap.student.token") : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    cache: "no-store",
-    ...init,
-    headers,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error((err as any).detail ?? `API error: ${res.status}`);
-  }
-
-  return res.json();
-}
-
 export const activityApi = {
-  getSummary: (userId: string): Promise<UserActivitySummary> =>
-    apiFetch(`/api/v1/users/${encodeURIComponent(userId)}/activity/summary`),
+  getSummary: (userId: string, signal?: AbortSignal): Promise<UserActivitySummary> =>
+    api.get(`/api/v1/users/${encodeURIComponent(userId)}/activity/summary`, {
+      cache: "no-store",
+      signal,
+    }),
 
-  getActivity: (userId: string): Promise<UserActivity> =>
-    apiFetch(`/api/v1/users/${encodeURIComponent(userId)}/activity`),
+  getActivity: (userId: string, signal?: AbortSignal): Promise<UserActivity> =>
+    api.get(`/api/v1/users/${encodeURIComponent(userId)}/activity`, {
+      cache: "no-store",
+      signal,
+    }),
 };

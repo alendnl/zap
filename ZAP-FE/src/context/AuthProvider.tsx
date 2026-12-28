@@ -10,7 +10,9 @@ import React, {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, WifiOff, Zap } from "lucide-react";
+import { api } from "@/lib/apiClient";
 import { buildLoginHref } from "@/lib/authRedirect";
 import {
   AUTH_CHANGE_EVENT,
@@ -51,6 +53,7 @@ function getCurrentPathWithSearch(): string {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const publicRoute = isPublicPath(pathname);
 
   const [student, setStudent] = useState<Student | null>(null);
@@ -65,6 +68,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const href = buildLoginHref(getCurrentPathWithSearch());
     router.replace(href);
   }, [router]);
+
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => {
+      verifiedTokenRef.current = null;
+      setStudent(null);
+      setIsAdmin(false);
+      setFaceAuthEnabled(false);
+      setNetworkError(null);
+      clearStoredSession();
+      queryClient.clear();
+      if (!isPublicPath(window.location.pathname)) {
+        router.replace(buildLoginHref(getCurrentPathWithSearch()));
+      }
+    });
+    return () => {
+      api.setUnauthorizedHandler(null);
+    };
+  }, [queryClient, router]);
 
   const verifySession = useCallback(
     async (force = false): Promise<boolean> => {
@@ -189,12 +210,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     verifiedTokenRef.current = null;
     await authApi.logout();
+    queryClient.clear();
     setStudent(null);
     setIsAdmin(false);
     setFaceAuthEnabled(false);
     setNetworkError(null);
     router.replace("/login");
-  }, [router]);
+  }, [queryClient, router]);
 
   const refreshAdminStatus = useCallback(async (): Promise<boolean> => {
     return verifySession(true);

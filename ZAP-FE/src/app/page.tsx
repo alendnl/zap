@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Zap } from "lucide-react";
 import { AppTopNav } from "@/components/layout/AppTopNav";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -16,6 +17,7 @@ import type { QuestionData } from "@/features/workspace/QuestionPane";
 import { StudentWorkspace } from "@/features/workspace/StudentWorkspace";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { cn } from "@/lib/cn";
+import { queryKeys } from "@/lib/queryKeys";
 import { activityApi } from "@/services/activityApi";
 import { contestApi } from "@/services/contestApi";
 import { ENVIRONMENT_CHANGE_EVENT } from "@/services/environment";
@@ -66,31 +68,81 @@ function WorkspaceLoadingScreen({ message }: { message: string }) {
 export default function Home() {
   const { student, isAdmin, logout, authInitializing } = useAuthSession();
   const toast = useToast();
+  const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<NavigationTopic>(DEFAULT_TAB);
-  const [questions, setQuestions] = useState<QuestionSummary[]>([]);
-  const [loadingQuestions, setLoadingQuestions] = useState(true);
-  const [questionsError, setQuestionsError] = useState<string | null>(null);
-  const [solvedIds, setSolvedIds] = useState<string[]>([]);
-  const [attemptedIds, setAttemptedIds] = useState<string[]>([]);
   const [selectedQuestion, setSelectedQuestion] = useState<QuestionData | null>(null);
   const [loadingProblemId, setLoadingProblemId] = useState<string | null>(null);
   const [intendedProblem, setIntendedProblem] = useState<string | null>(null);
 
-  const [contests, setContests] = useState<ContestSummary[]>([]);
-  const [loadingContests, setLoadingContests] = useState(false);
-  const [contestsError, setContestsError] = useState<string | null>(null);
   const [enteringContestId, setEnteringContestId] = useState<string | null>(null);
   const [deepLinkedContest, setDeepLinkedContest] = useState<ContestSummary | null>(null);
   const [activeContestSession, setActiveContestSession] = useState<ContestStartResponse | null>(null);
 
-  const [quizzes, setQuizzes] = useState<LiveQuizSummary[]>([]);
-  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
-  const [quizzesError, setQuizzesError] = useState<string | null>(null);
   const [joiningQuizId, setJoiningQuizId] = useState<string | null>(null);
   const [activeQuizState, setActiveQuizState] = useState<LiveQuizStudentStateResponse | null>(null);
 
   const inFlightProblemRef = useRef<string | null>(null);
+  const userIdent = student?.id || student?._id || student?.email || "";
+  const contestStudentId = student?.id || student?._id || student?.studentId;
+  const contestStatusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
+
+  const questionsQuery = useQuery({
+    queryKey: queryKeys.questions.list({ status: "PUBLISHED", summary: true }),
+    queryFn: ({ signal }) => questionsApi.list("PUBLISHED", true, undefined, undefined, undefined, undefined, signal),
+    enabled: Boolean(student),
+  });
+  const questions = questionsQuery.data ?? [];
+  const loadingQuestions = questionsQuery.isLoading;
+  const questionsError =
+    questionsQuery.error instanceof Error
+      ? questionsQuery.error.message
+      : questionsQuery.error
+      ? "Could not load problems catalog."
+      : null;
+
+  const activityQuery = useQuery({
+    queryKey: queryKeys.activity.summary(userIdent),
+    queryFn: ({ signal }) => activityApi.getSummary(userIdent, signal),
+    enabled: Boolean(student && userIdent),
+  });
+  const solvedIds = activityQuery.data?.solvedQuestionIds ?? [];
+  const attemptedIds = activityQuery.data?.attemptedQuestionIds ?? [];
+
+  const contestsQuery = useQuery({
+    queryKey: queryKeys.contests.list({
+      status: contestStatusQuery,
+      summary: true,
+      studentId: contestStudentId,
+      studentEmail: student?.email,
+      studentCollege: student?.collegeName,
+    }),
+    queryFn: ({ signal }) =>
+      contestApi.list(contestStatusQuery, true, contestStudentId, student?.email, student?.collegeName, signal),
+    enabled: Boolean(student),
+  });
+  const contests = contestsQuery.data ?? [];
+  const loadingContests = contestsQuery.isLoading;
+  const contestsError =
+    contestsQuery.error instanceof Error
+      ? contestsQuery.error.message
+      : contestsQuery.error
+      ? "Could not load contests."
+      : null;
+
+  const quizzesQuery = useQuery({
+    queryKey: queryKeys.quizzes.studentList,
+    queryFn: ({ signal }) => quizApi.listStudentQuizzes(signal),
+    enabled: Boolean(student) && isTabEnabled("quiz"),
+  });
+  const quizzes = quizzesQuery.data ?? [];
+  const loadingQuizzes = quizzesQuery.isLoading;
+  const quizzesError =
+    quizzesQuery.error instanceof Error
+      ? quizzesQuery.error.message
+      : quizzesQuery.error
+      ? "Failed to load live quizzes."
+      : null;
 
   const openQuestion = useCallback(async (idOrSlug: string, pushUrl = true) => {
     if (inFlightProblemRef.current === idOrSlug) return;
@@ -113,51 +165,22 @@ export default function Home() {
   }, [toast]);
 
   const loadUserActivity = useCallback(async () => {
-    const userIdent = student?.id || student?._id || student?.email;
-    if (!userIdent) { setSolvedIds([]); setAttemptedIds([]); return; }
-    try {
-      const summary = await activityApi.getSummary(userIdent);
-      setSolvedIds(summary?.solvedQuestionIds ?? []);
-      setAttemptedIds(summary?.attemptedQuestionIds ?? []);
-    } catch { setSolvedIds([]); setAttemptedIds([]); }
-  }, [student]);
+    if (!userIdent) return;
+    await queryClient.invalidateQueries({ queryKey: queryKeys.activity.summary(userIdent) });
+  }, [queryClient, userIdent]);
 
   const loadQuizzes = useCallback(async () => {
     if (!isTabEnabled("quiz")) return;
-    setLoadingQuizzes(true);
-    setQuizzesError(null);
-    try {
-      const list = await quizApi.listStudentQuizzes();
-      setQuizzes(list);
-    } catch (err: unknown) {
-      setQuizzesError(err instanceof Error ? err.message : "Failed to load live quizzes.");
-    } finally {
-      setLoadingQuizzes(false);
-    }
-  }, []);
+    await quizzesQuery.refetch();
+  }, [quizzesQuery]);
 
   const loadQuestions = useCallback(async () => {
-    setLoadingQuestions(true);
-    setQuestionsError(null);
-    try {
-      const list = await questionsApi.list("PUBLISHED", true);
-      setQuestions(list || []);
-    } catch (err: unknown) {
-      setQuestionsError(err instanceof Error ? err.message : "Could not load problems catalog.");
-    } finally {
-      setLoadingQuestions(false);
-    }
-  }, []);
+    await questionsQuery.refetch();
+  }, [questionsQuery]);
 
   const loadContests = useCallback(async () => {
-    setLoadingContests(true);
-    setContestsError(null);
-    const sid = student?.id || student?._id || student?.studentId;
-    const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
-    try { setContests((await contestApi.list(statusQuery, true, sid, student?.email, student?.collegeName)) || []); }
-    catch (err: unknown) { setContests([]); setContestsError(err instanceof Error ? err.message : "Could not load contests."); }
-    finally { setLoadingContests(false); }
-  }, [student]);
+    await contestsQuery.refetch();
+  }, [contestsQuery]);
 
   const syncFromUrl = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -213,14 +236,13 @@ export default function Home() {
 
   useEffect(() => {
     syncFromUrlRef.current();
-    void loadContests();
     const onPopState = () => syncFromUrlRef.current();
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [loadContests]);
+  }, []);
 
   useEffect(() => {
-    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); setSolvedIds([]); setAttemptedIds([]); return; }
+    if (!student) { setSelectedQuestion(null); setActiveContestSession(null); setActiveQuizState(null); return; }
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const problemParam = params.get("problem") || params.get("id");
@@ -229,14 +251,14 @@ export default function Home() {
         void openQuestion(problemParam, false);
       }
     }
-    void loadQuestions();
-    void loadUserActivity();
-    void loadContests();
-    void loadQuizzes();
-    const onEnvChange = () => { void loadQuestions(); void loadContests(); void loadQuizzes(); };
+    const onEnvChange = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.questions.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.contests.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.quizzes.all });
+    };
     window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
-  }, [student, openQuestion, loadQuestions, loadUserActivity, loadContests, loadQuizzes]);
+  }, [student, openQuestion, queryClient]);
 
   const handleTabChange = useCallback((newTab: NavigationTopic) => {
     if (!isTabEnabled(newTab)) return;

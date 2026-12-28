@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { ContestArena } from "@/components/ContestArena";
 import { AppTopNav } from "@/components/layout/AppTopNav";
@@ -10,6 +11,7 @@ import { AuthModal } from "@/features/auth/AuthModal";
 import { ContestCatalog } from "@/features/catalog/ContestCatalog";
 import { ContestOverviewModal } from "@/features/catalog/ContestOverviewModal";
 import { useAuthSession } from "@/hooks/useAuthSession";
+import { queryKeys } from "@/lib/queryKeys";
 import { contestApi } from "@/services/contestApi";
 import { ENVIRONMENT_CHANGE_EVENT } from "@/services/environment";
 import type { Student } from "@/types/auth";
@@ -21,9 +23,30 @@ function ContestsPageContent() {
   const { student, logout } = useAuthSession();
   const toast = useToast();
 
-  const [contests, setContests] = useState<ContestSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const sid = student?.id || student?._id || student?.studentId;
+  const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
+
+  const contestsQuery = useQuery({
+    queryKey: queryKeys.contests.list({
+      status: statusQuery,
+      summary: true,
+      studentId: sid,
+      studentEmail: student?.email,
+      studentCollege: student?.collegeName,
+    }),
+    queryFn: ({ signal }) =>
+      contestApi.list(statusQuery, true, sid, student?.email, student?.collegeName, signal),
+    enabled: Boolean(student),
+  });
+  const contests = contestsQuery.data ?? [];
+  const loading = contestsQuery.isLoading;
+  const error =
+    contestsQuery.error instanceof Error
+      ? contestsQuery.error.message
+      : contestsQuery.error
+      ? "Failed to load published contests."
+      : null;
+
   const [enteringContestId, setEnteringContestId] = useState<string | null>(
     null
   );
@@ -38,30 +61,16 @@ function ContestsPageContent() {
   );
 
   const loadContests = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const sid = student?.id || student?._id || student?.studentId;
-    const statusQuery = student ? "PUBLISHED,COMPLETED" : "PUBLISHED";
-    try {
-      const data = await contestApi.list(statusQuery, true, sid, student?.email, student?.collegeName);
-      setContests(data || []);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load published contests."
-      );
-      setContests([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [student]);
+    await contestsQuery.refetch();
+  }, [contestsQuery]);
 
   useEffect(() => {
-    void loadContests();
-    window.addEventListener(ENVIRONMENT_CHANGE_EVENT, loadContests);
+    const onEnvChange = () => void contestsQuery.refetch();
+    window.addEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     return () => {
-      window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, loadContests);
+      window.removeEventListener(ENVIRONMENT_CHANGE_EVENT, onEnvChange);
     };
-  }, [loadContests]);
+  }, [contestsQuery]);
 
   useEffect(() => {
     if (!contestSlugParam) return;

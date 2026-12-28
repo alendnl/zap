@@ -1,5 +1,5 @@
 import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
-import { ENVIRONMENT_HEADER, getEnvironment } from "./environment";
+import { api } from "@/lib/apiClient";
 import type {
   AttendanceAttemptLog,
   AttendanceConfigResponse,
@@ -18,49 +18,8 @@ import type {
   VerifyQrResponse,
 } from "@/types/attendance";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
-
-const TOKEN_STORAGE_KEY = "zap.student.token";
-
-function extractErrorDetail(err: unknown, fallback: string): string {
-  if (typeof err === "object" && err !== null && "detail" in err) {
-    const detail = (err as { detail?: unknown }).detail;
-    if (typeof detail === "string" && detail.trim()) return detail;
-  }
-  return fallback;
-}
-
-async function attendanceFetch<T>(
-  path: string,
-  init?: RequestInit,
-  adminEmail?: string
-): Promise<T> {
-  if (!API_BASE) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
-  const headers = new Headers(init?.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  headers.set(ENVIRONMENT_HEADER, getEnvironment());
-  if (adminEmail) headers.set("X-Admin-Email", adminEmail);
-
-  const token =
-    typeof localStorage !== "undefined" ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
-
-  if (!res.ok) {
-    const err: unknown = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(extractErrorDetail(err, `Attendance API error: ${res.status}`));
-  }
-
-  return res.json() as Promise<T>;
+function adminHeaders(adminEmail?: string): Record<string, string> {
+  return adminEmail ? { "X-Admin-Email": adminEmail } : {};
 }
 
 function escapeCsvCell(value: string): string {
@@ -138,22 +97,21 @@ export const attendanceApi = {
     adminEmail: string,
     payload: CreateAttendanceSessionPayload
   ): Promise<AttendanceSessionSummary> =>
-    attendanceFetch<AttendanceSessionSummary>(
+    api.post<AttendanceSessionSummary>(
       `/api/v1/admin/attendance/sessions?email=${encodeURIComponent(adminEmail)}`,
-      { method: "POST", body: JSON.stringify(payload) },
-      adminEmail
+      { body: payload, headers: adminHeaders(adminEmail) }
     ),
 
   listSessions: (
     adminEmail: string,
-    status?: string
+    status?: string,
+    signal?: AbortSignal
   ): Promise<AttendanceSessionSummary[]> => {
     const params = new URLSearchParams({ email: adminEmail });
     if (status && status !== "ALL") params.set("status", status);
-    return attendanceFetch<AttendanceSessionSummary[]>(
+    return api.get<AttendanceSessionSummary[]>(
       `/api/v1/admin/attendance/sessions?${params.toString()}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail), signal }
     );
   },
 
@@ -161,59 +119,56 @@ export const attendanceApi = {
     adminEmail: string,
     sessionId: string
   ): Promise<RollingQrPayload> =>
-    attendanceFetch<RollingQrPayload>(
+    api.get<RollingQrPayload>(
       `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/qr?email=${encodeURIComponent(adminEmail)}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail) }
     ),
 
   closeSession: (
     adminEmail: string,
     sessionId: string
   ): Promise<AttendanceSessionSummary> =>
-    attendanceFetch<AttendanceSessionSummary>(
+    api.post<AttendanceSessionSummary>(
       `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/close?email=${encodeURIComponent(adminEmail)}`,
-      { method: "POST" },
-      adminEmail
+      { headers: adminHeaders(adminEmail) }
     ),
 
-  getOverview: (adminEmail: string): Promise<AttendanceDashboardOverview> =>
-    attendanceFetch<AttendanceDashboardOverview>(
+  getOverview: (adminEmail: string, signal?: AbortSignal): Promise<AttendanceDashboardOverview> =>
+    api.get<AttendanceDashboardOverview>(
       `/api/v1/admin/attendance/overview?email=${encodeURIComponent(adminEmail)}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail), signal }
     ),
 
   listRecords: (
     adminEmail: string,
-    query: AttendanceRecordsQuery
+    query: AttendanceRecordsQuery,
+    signal?: AbortSignal
   ): Promise<AttendanceRecordsPage> =>
-    attendanceFetch<AttendanceRecordsPage>(
+    api.get<AttendanceRecordsPage>(
       `/api/v1/admin/attendance/records?${buildRecordsParams(adminEmail, query)}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail), signal }
     ),
 
   getStudentReports: (
     adminEmail: string,
-    query: AttendanceRecordsQuery
+    query: AttendanceRecordsQuery,
+    signal?: AbortSignal
   ): Promise<StudentReportsResponse> =>
-    attendanceFetch<StudentReportsResponse>(
+    api.get<StudentReportsResponse>(
       `/api/v1/admin/attendance/reports?${buildRecordsParams(adminEmail, query)}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail), signal }
     ),
 
   listAttempts: (
     adminEmail: string,
-    sessionId?: string
+    sessionId?: string,
+    signal?: AbortSignal
   ): Promise<AttendanceAttemptLog[]> => {
     const params = new URLSearchParams({ email: adminEmail });
     if (sessionId && sessionId !== "ALL") params.set("session_id", sessionId);
-    return attendanceFetch<AttendanceAttemptLog[]>(
+    return api.get<AttendanceAttemptLog[]>(
       `/api/v1/admin/attendance/attempts?${params.toString()}`,
-      undefined,
-      adminEmail
+      { headers: adminHeaders(adminEmail), signal }
     );
   },
 
@@ -222,16 +177,15 @@ export const attendanceApi = {
       return { faceAuthEnabled: false };
     }
     try {
-      return await attendanceFetch<AttendanceConfigResponse>("/api/v1/attendance/config");
+      return await api.get<AttendanceConfigResponse>("/api/v1/attendance/config");
     } catch {
       return { faceAuthEnabled: DEFAULT_FACE_AUTH_ENABLED };
     }
   },
 
   verifyQr: (payload: VerifyQrPayload): Promise<VerifyQrResponse> =>
-    attendanceFetch<VerifyQrResponse>("/api/v1/attendance/verify-qr", {
-      method: "POST",
-      body: JSON.stringify(payload),
+    api.post<VerifyQrResponse>("/api/v1/attendance/verify-qr", {
+      body: payload,
     }),
 
   cancelChallenge: (payload: {
@@ -239,15 +193,13 @@ export const attendanceApi = {
     userId?: string;
     email?: string;
   }): Promise<{ cancelled: boolean }> =>
-    attendanceFetch<{ cancelled: boolean }>("/api/v1/attendance/cancel-challenge", {
-      method: "POST",
-      body: JSON.stringify(payload),
+    api.post<{ cancelled: boolean }>("/api/v1/attendance/cancel-challenge", {
+      body: payload,
     }),
 
   markAttendance: (payload: MarkAttendancePayload): Promise<MarkAttendanceResponse> =>
-    attendanceFetch<MarkAttendanceResponse>("/api/v1/attendance/mark", {
-      method: "POST",
-      body: JSON.stringify(payload),
+    api.post<MarkAttendanceResponse>("/api/v1/attendance/mark", {
+      body: payload,
     }),
 
   getMyHistory: (params: {
@@ -263,7 +215,7 @@ export const attendanceApi = {
     if (params.subject && params.subject !== "ALL") qs.set("subject", params.subject);
     if (params.month && params.month !== "ALL") qs.set("month", params.month);
     if (params.search?.trim()) qs.set("search", params.search.trim());
-    return attendanceFetch<StudentAttendanceHistoryResponse>(
+    return api.get<StudentAttendanceHistoryResponse>(
       `/api/v1/attendance/my-history?${qs.toString()}`
     );
   },
@@ -272,10 +224,9 @@ export const attendanceApi = {
     adminEmail: string,
     recordId: string
   ): Promise<DeleteAttendanceRecordsResponse> =>
-    attendanceFetch<DeleteAttendanceRecordsResponse>(
+    api.delete<DeleteAttendanceRecordsResponse>(
       `/api/v1/admin/attendance/records/${encodeURIComponent(recordId)}?email=${encodeURIComponent(adminEmail)}`,
-      { method: "DELETE" },
-      adminEmail
+      { headers: adminHeaders(adminEmail) }
     ),
 
   deleteAllRecords: (
@@ -286,17 +237,17 @@ export const attendanceApi = {
     if (scope?.classBatch && scope.classBatch !== "ALL") params.set("class_batch", scope.classBatch);
     if (scope?.subject && scope.subject !== "ALL") params.set("subject", scope.subject);
     if (scope?.sessionId && scope.sessionId !== "ALL") params.set("session_id", scope.sessionId);
-    return attendanceFetch<DeleteAttendanceRecordsResponse>(
+    return api.delete<DeleteAttendanceRecordsResponse>(
       `/api/v1/admin/attendance/records?${params.toString()}`,
-      { method: "DELETE" },
-      adminEmail
+      { headers: adminHeaders(adminEmail) }
     );
   },
 
   resetStudentFace: (adminEmail: string, identifier: string): Promise<void> =>
-    attendanceFetch<unknown>(
-      `/api/v1/admin/attendance/users/${encodeURIComponent(identifier)}/reset-face?email=${encodeURIComponent(adminEmail)}`,
-      { method: "POST" },
-      adminEmail
-    ).then(() => undefined),
+    api
+      .post<unknown>(
+        `/api/v1/admin/attendance/users/${encodeURIComponent(identifier)}/reset-face?email=${encodeURIComponent(adminEmail)}`,
+        { headers: adminHeaders(adminEmail) }
+      )
+      .then(() => undefined),
 };

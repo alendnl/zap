@@ -28,7 +28,8 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 ## Calls to the API
 
 - Address: `NEXT_PUBLIC_API_URL`. Without it, calls fail with a clear message.
-- Every service sets `X-ZAP-ENV` from `services/environment.ts` (always `production`, except `/admin/load-test` uses `qa`) and sends `Authorization: Bearer <token>` from `zap.student.token`.
+- All services call the API through the single client `src/lib/apiClient.ts` (`api.get/post/put/delete`), which sets `X-ZAP-ENV` from `services/environment.ts` (always `production`, except `/admin/load-test` uses `qa`), sends `Authorization: Bearer <token>`, enforces a 30 s default timeout (50 s for compiler, 20 s for contest finish/result), normalizes errors to `ApiError`, and coalesces concurrent `401` responses into a single sign-out. `src/lib/__tests__/noRawFetch.test.ts` guards against new raw `fetch()` calls outside `apiClient.ts` (and the legacy load-test runner).
+- Server data caching uses `@tanstack/react-query` via `src/context/QueryProvider.tsx` (30 s stale time, no refetch on focus, up to 2 retries on `isTemporary` errors only, cleared on sign-out) with shared keys in `src/lib/queryKeys.ts`. Submission polling, contest saving/finishing, and live quiz polling intentionally manage their own timing outside React Query.
 - The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `AuthProvider` (`src/context/AuthProvider.tsx`) verifies it once on load via `GET /api/v1/auth/me` and redirects unauthenticated visitors on every route except `/login` to `/login?next=...` (validated by `lib/authRedirect.ts`). Connection errors show a retry state instead of signing out. `useAuthSession` reads the verified session and `isAdmin` from context.
 - `AdminAuthGuard` hides admin pages from others. Protection belongs on the server.
 

@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import { AuthProvider } from "@/context/AuthProvider";
+import { QueryProvider } from "@/context/QueryProvider";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 
@@ -69,7 +70,9 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <ToastProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <QueryProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </QueryProvider>
           </ToastProvider>
         </ThemeProvider>
       </body>

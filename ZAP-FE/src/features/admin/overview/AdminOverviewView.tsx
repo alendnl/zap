@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,6 +25,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import type { AdminNavItemId } from "@/config/adminNav";
 import { AdminAuthGuard } from "@/features/admin/shared/AdminAuthGuard";
 import { KpiStrip, type KpiMetricItem } from "@/features/admin/shared/KpiStrip";
+import { queryKeys } from "@/lib/queryKeys";
 import { adminApi, type AdminOverviewResponse } from "@/services/adminApi";
 import type { Student } from "@/types/auth";
 
@@ -74,28 +76,25 @@ const VISIBLE_MODULES = MODULE_ROWS.filter((row) => row.id !== "attendance" || A
 
 const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }> = ({ student, onLogout }) => {
   const toast = useToast();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [overviewRaw, setOverviewRaw] = useState<RawOverview | null>(null);
+  const {
+    data: overviewData,
+    isLoading: loading,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.admin.overview(student.email),
+    queryFn: ({ signal }) => adminApi.getOverview(student.email, signal),
+  });
+  const overviewRaw = (overviewData as RawOverview | undefined) ?? null;
+  const error = queryError instanceof Error ? queryError.message : queryError ? "Failed to load admin overview." : null;
 
   const loadOverview = useCallback(async (notifyOnError = false) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getOverview(student.email);
-      setOverviewRaw(res as RawOverview);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to load admin overview.";
-      setError(message);
-      if (notifyOnError) toast.error("Overview refresh failed", message);
-    } finally {
-      setLoading(false);
+    const result = await refetch();
+    if (result.error && notifyOnError) {
+      const message = result.error instanceof Error ? result.error.message : "Failed to load admin overview.";
+      toast.error("Overview refresh failed", message);
     }
-  }, [student.email, toast]);
-
-  useEffect(() => {
-    void loadOverview(false);
-  }, [loadOverview]);
+  }, [refetch, toast]);
 
   const m = useMemo(() => extractMetrics(overviewRaw), [overviewRaw]);
   const shellCounts = useMemo<Partial<Record<AdminNavItemId, number>>>(
