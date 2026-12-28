@@ -53,7 +53,12 @@ jobs:
   detect-changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      deployments: read
     outputs:
+      comparison: ${{ steps.set-outputs.outputs.comparison }}
       backend: ${{ steps.set-outputs.outputs.backend }}
       frontend: ${{ steps.set-outputs.outputs.frontend }}
       judge: ${{ steps.set-outputs.outputs.judge }}
@@ -77,6 +82,40 @@ jobs:
               - '.github/workflows/**'
               - '.env*'
             judge:
+              - 'ZAP-JUDGE/**'
+              - '.github/workflows/**'
+
+      # The comparison of both judges is slow, so it runs only for the code that it loads. On main
+      # "changed" means since the last deploy, not since the last push: otherwise the next push
+      # after a failed comparison would deploy the change that failed.
+      - name: Find the commit that was deployed last
+        id: live
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          API="repos/${GITHUB_REPOSITORY}/deployments"
+          for row in $(gh api "$API?environment=Production&per_page=30" --jq '.[] | "\(.id):\(.sha)"'); do
+            if gh api "$API/${row%%:*}/statuses" --jq '.[].state' | grep -qx success; then
+              echo "sha=${row#*:}" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - uses: dorny/paths-filter@v3
+        id: engine
+        with:
+          token: ${{ github.token }}
+          base: ${{ steps.live.outputs.sha }}
+          filters: |
+            comparison:
+              - 'ZAP-BE/executor/**'
+              - 'ZAP-BE/app/__init__.py'
+              - 'ZAP-BE/app/config.py'
+              - 'ZAP-BE/app/activity/**'
+              - 'ZAP-BE/app/contests/**'
+              - 'ZAP-BE/app/db/**'
+              - 'ZAP-BE/app/questions/**'
+              - 'ZAP-BE/app/submissions/**'
               - 'ZAP-JUDGE/**'
               - '.github/workflows/**'
 
@@ -119,6 +158,15 @@ jobs:
             fi
           fi
 
+          # Also when somebody starts the run by hand and asks for the backend or the judge.
+          COMPARE="${{ steps.engine.outputs.comparison }}"
+          if [ "$TARGET" = "frontend" ]; then
+            COMPARE="false"
+          elif [ "$TARGET" != "auto" ] || [ "$JD" = "true" ]; then
+            COMPARE="true"
+          fi
+
+          echo "comparison=$COMPARE" >> "$GITHUB_OUTPUT"
           echo "backend=$BE" >> "$GITHUB_OUTPUT"
           echo "frontend=$FE" >> "$GITHUB_OUTPUT"
           echo "judge=$JD" >> "$GITHUB_OUTPUT"
@@ -223,15 +271,23 @@ jobs:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.judge == 'true'
     timeout-minutes: 30
+    # Three machines at once, each with its own share of the tests.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [core, java-cpp, rest]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      # Without it, the "type=gha" caches of the build below are silently not used.
+      - uses: crazy-max/ghaction-github-runtime@v4
       - name: Build the image with the tests
         run: |
+          CACHE_TO=()
+          if [ "${{ matrix.shard }}" = "core" ]; then CACHE_TO=(--cache-to=type=gha,mode=max,scope=zap-judge-suite); fi
           docker buildx build --target suite --load -t zap-judge-suite \
             --cache-from=type=gha,scope=zap-judge-suite \
-            --cache-to=type=gha,mode=max,scope=zap-judge-suite \
-            ZAP-JUDGE
+            "${CACHE_TO[@]}" ZAP-JUDGE
       - name: Run the tests in the sandbox
         run: |
           # Like the machines on Cloud Run: 1 CPU and 2 GB. Two at a time, each on its own CPU.
@@ -239,11 +295,21 @@ jobs:
             docker run --rm --privileged --cpuset-cpus="$1" --memory=2g --memory-swap=2g -e ZAP_SERVICE_TEST=1 \
               --entrypoint "/suite/$2.test" zap-judge-suite -test.v -test.timeout 25m "${@:3}"
           }
-          first() {
-            suite 0 sandbox && suite 0 language && suite 0 service && suite 0 judge &&
-              suite 0 harness -test.run '^TestRunsLikeReference$/^(python|c)$'
-          }
-          second() { suite 1 harness -test.skip '^TestRunsLikeReference$/^(python|c)$'; }
+          # "rest" takes every test of the harness that "java-cpp" does not, also a new language.
+          case "${{ matrix.shard }}" in
+            core)
+              first() { suite 0 sandbox && suite 0 language; }
+              second() { suite 1 service && suite 1 judge; }
+              ;;
+            java-cpp)
+              first() { suite 0 harness -test.run '^TestRunsLikeReference$/^java$'; }
+              second() { suite 1 harness -test.run '^TestRunsLikeReference$/^cpp$'; }
+              ;;
+            rest)
+              first() { suite 0 harness -test.run '^TestRunsLikeReference$/^node$'; }
+              second() { suite 1 harness -test.skip '^TestRunsLikeReference$/^(java|cpp|node)$'; }
+              ;;
+          esac
           first > first.log 2>&1 & FIRST=$!
           second > second.log 2>&1 & SECOND=$!
           FAILED=0
@@ -256,16 +322,23 @@ jobs:
     name: Compare Both Judges
     runs-on: ubuntu-latest
     needs: [detect-changes]
-    if: needs.detect-changes.outputs.judge == 'true' || needs.detect-changes.outputs.backend == 'true'
+    if: needs.detect-changes.outputs.comparison == 'true'
     timeout-minutes: 30
+    # Two machines at once.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [submissions, stored-and-play]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      # Without it, the "type=gha" caches of the build below are silently not used.
+      - uses: crazy-max/ghaction-github-runtime@v4
       - name: Build the images
         run: |
           for target in suite compare; do
             CACHE_TO=()
-            if [ "$target" = "compare" ]; then CACHE_TO=(--cache-to=type=gha,mode=max,scope=zap-judge-compare); fi
+            if [ "$target" = "compare" ] && [ "${{ matrix.shard }}" = "submissions" ]; then CACHE_TO=(--cache-to=type=gha,mode=max,scope=zap-judge-compare); fi
             docker buildx build --target "$target" --load -t "zap-judge-$target" \
               --cache-from=type=gha,scope=zap-judge-suite \
               --cache-from=type=gha,scope=zap-judge-compare \
@@ -274,6 +347,7 @@ jobs:
           docker network create judge
           docker run -d --name judge-mongo --network judge --tmpfs /data/db mongo:8
       - name: Compare the built programs and the matching of answers
+        if: matrix.shard == 'submissions'
         run: |
           mkdir reference
           docker run --rm -e LANG=C.UTF-8 -e PYTHONDONTWRITEBYTECODE=1 -e ZAP_BE=/be \
@@ -291,9 +365,12 @@ jobs:
               -v "$PWD/ZAP-BE:/be:ro" -v "$PWD/ZAP-JUDGE/internal/$1/testdata:/td:ro" \
               --entrypoint python3 zap-judge-compare "/td/$2"
           }
-          compare judge side_by_side.py
-          compare judge stored_tests.py
-          compare play side_by_side.py
+          if [ "${{ matrix.shard }}" = "submissions" ]; then
+            compare judge side_by_side.py
+          else
+            compare judge stored_tests.py
+            compare play side_by_side.py
+          fi
 
   deploy:
     name: Deploy Backend
@@ -361,6 +438,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      # Without it, the "type=gha" caches of the build below are silently not used.
+      - uses: crazy-max/ghaction-github-runtime@v4
 
       # Before the API, which may need the new version. If it fails, nothing else is deployed.
       - name: Deploy the judge

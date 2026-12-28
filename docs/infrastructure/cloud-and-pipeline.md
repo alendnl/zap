@@ -75,7 +75,7 @@ Changes only in `docs/`, `.agents/`, `.claude/`, `.issues/`, `*.md`, `.gitignore
 
 | Changed | Tests | Deployed |
 |---|---|---|
-| `ZAP-BE`, `pytest.ini` | `backend-tests`, `judge-comparison` | API and executor |
+| `ZAP-BE`, `pytest.ini` | `backend-tests`, and `judge-comparison` for engine code (§3.4) | API and executor |
 | `ZAP-JUDGE` | `judge-go-tests`, `judge-sandbox-tests`, `judge-comparison` | The judge |
 | `ZAP-FE`, `package*.json` | `frontend-tests` | Nothing here: Vercel deploys the website |
 | `.github/workflows`, `.env*` | All | API and executor, and the judge if it changed |
@@ -103,8 +103,12 @@ The run fails unless the API answers `/health`, a browser request from the websi
 | Job | Runs when | What it does |
 |---|---|---|
 | `judge-go-tests` | judge changed | `gofmt`, `go vet`, and the Go tests with the race detector and a real MongoDB |
-| `judge-sandbox-tests` | judge changed | All tests in the sandbox, in the `suite` image: 1 CPU and 2 GB, as on Cloud Run |
-| `judge-comparison` | judge or backend changed | The old and the new judge must give the same: built programs, matching of answers, saved submissions, big tests, plain compiler |
+| `judge-sandbox-tests` | judge changed | All tests in the sandbox, in the `suite` image: 1 CPU and 2 GB, as on Cloud Run. Split over three machines that run at once |
+| `judge-comparison` | judge or engine code changed | The old and the new judge must give the same: built programs, matching of answers, saved submissions, big tests, plain compiler. Split over two machines that run at once |
+
+A new test binary must be added to a shard of `judge-sandbox-tests`; a new test or language of the harness runs in `rest` by itself. A `run:` step that builds with a `type=gha` cache needs `crazy-max/ghaction-github-runtime` before it, or the cache is silently not used.
+
+**Engine code** is what the comparison loads: `ZAP-BE/executor`, `app/config.py` and `app/{activity,contests,db,questions,submissions}`, listed in the step `engine` of `detect-changes`. If the comparison starts to load another folder, add it there. On `main`, "changed" means since the last successful deploy.
 
 `backend-tests` has a MongoDB too, so its race tests run. A pull request runs the tests and deploys nothing.
 

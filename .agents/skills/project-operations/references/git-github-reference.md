@@ -33,7 +33,7 @@ flowchart TD
     DEPLOY_GATE -- No --> HALT[Halt / Skip Deploy]
 ```
 
-A change of `ZAP-JUDGE/**` runs `judge-go-tests`, `judge-sandbox-tests` and `judge-comparison`, and a change of the backend runs `judge-comparison` too. `deploy` waits for them and deploys the judge first. Details: `docs/infrastructure/cloud-and-pipeline.md` §3.4.
+A change of `ZAP-JUDGE/**` runs `judge-go-tests`, `judge-sandbox-tests` and `judge-comparison`, and a change of the engine code of the backend runs `judge-comparison` too. `deploy` waits for them and deploys the judge first. Details: `docs/infrastructure/cloud-and-pipeline.md` §3.4.
 
 ### Path Filtering Logic
 - **Docs & Skills ignored**: Pushes modifying only `docs/**`, `.agents/**`, `.issues/**`, or `*.md` skip test and deployment pipelines automatically.
