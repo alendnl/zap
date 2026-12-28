@@ -12,7 +12,11 @@ from app.auth.password_reset import (
     request_reset_code,
     reset_password_with_code,
 )
-from app.auth.rate_limiter import login_rate_limiter
+from app.auth.rate_limiter import (
+    login_rate_limiter,
+    reset_code_rate_limiter,
+    reset_confirm_rate_limiter,
+)
 from app.compiler.rate_limiter import client_address
 from app.config import get_settings
 from app.db.mongodb import get_database
@@ -59,9 +63,11 @@ def login(
     request: Request,
     service: AuthService = Depends(get_auth_service),
 ):
-    login_rate_limiter.check(payload.email, client_address(request))
+    addr = client_address(request)
+    login_rate_limiter.check(payload.email, addr)
     try:
         profile, token = service.login(payload)
+        login_rate_limiter.clear_identifier(payload.email)
         return AuthResponse(token=token, student=profile)
     except AmbiguousStudentIdError as err:
         raise HTTPException(
@@ -69,6 +75,7 @@ def login(
             detail=str(err),
         )
     except ValueError as err:
+        login_rate_limiter.record_failure(payload.email, addr)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(err),
@@ -91,8 +98,10 @@ def logout(
 @router.post("/password/code", response_model=PasswordCodeResponse)
 def send_password_reset_code(
     payload: PasswordCodeRequest,
+    request: Request,
     db=Depends(get_database),
 ):
+    reset_code_rate_limiter.check(client_address(request))
     try:
         return request_reset_code(db, payload.email)
     except MailDisabledError as err:
@@ -112,8 +121,10 @@ def send_password_reset_code(
 @router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
 def confirm_password_reset(
     payload: PasswordResetRequest,
+    request: Request,
     db=Depends(get_database),
 ):
+    reset_confirm_rate_limiter.check(client_address(request))
     try:
         reset_password_with_code(db, payload.email, payload.code, payload.newPassword)
     except ResetValidationError as err:

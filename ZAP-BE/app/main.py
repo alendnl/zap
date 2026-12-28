@@ -38,7 +38,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Total-Count", "X-Page", "X-Total-Pages"],
+    expose_headers=["X-Total-Count", "X-Page", "X-Total-Pages", "Retry-After"],
     max_age=7200,
 )
 

@@ -19,19 +19,10 @@ def get_admin_service(request: Request, db=Depends(get_database)) -> AdminServic
 
 
 def is_authorized_admin(service: AdminService, target_email: str) -> bool:
-    """Verifies admin access in current DB or falls back across production and QA databases."""
+    """Verifies admin access in the current request's database only."""
     if not target_email:
         return False
-    if service.is_admin(target_email):
-        return True
-    try:
-        prod_db = get_database_for_env("production")
-        qa_db = get_database_for_env("qa")
-        if AdminService(prod_db).is_admin(target_email) or AdminService(qa_db).is_admin(target_email):
-            return True
-    except Exception:
-        pass
-    return False
+    return service.is_admin(target_email)
 
 
 @router.get("/check-access", response_model=AdminCheckResponse)

@@ -18,14 +18,7 @@ from app.admin.overview import (
 from app.admin.user_detail import get_user_details as _get_user_details
 from app.admin.users import get_users_dashboard as _get_users_dashboard
 
-DEFAULT_ADMIN_EMAILS: set[str] = {
-    "alendnl@gmail.com",
-    "admin@codezap.in",
-    "admin@codezap.test",
-    "admin@zap.dev",
-    "superadmin@zap.dev",
-    "admin@test.com",
-}
+DEFAULT_ADMIN_EMAILS: set[str] = set()
 
 __all__ = [
     "AdminService",
@@ -53,12 +46,7 @@ class AdminService:
         if not clean_email:
             return False
 
-        if (
-            clean_email in self._memory_admins
-            or clean_email in DEFAULT_ADMIN_EMAILS
-            or clean_email == "alendnl@gmail.com"
-            or clean_email.startswith("admin@")
-        ):
+        if clean_email in self._memory_admins:
             return True
 
         if self.db is None:

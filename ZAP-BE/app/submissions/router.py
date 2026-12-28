@@ -82,7 +82,7 @@ def list_submissions(
     questionId: Optional[str] = None,
     mode: Optional[SubmissionMode] = None,
     contestId: Optional[str] = None,
-    limit: int = Query(20, ge=1, le=50),
+    limit: int = Query(20, ge=1),
     skip: int = Query(0, ge=0),
     user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
@@ -91,6 +91,8 @@ def list_submissions(
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
+    # Clamp instead of returning 422 so already-open pre-deploy tabs sending limit=200 keep working.
+    effective_limit = min(limit, 50)
     if userId and user_matches_identifier(user, userId):
         effective_user_id = user.id
     else:
@@ -101,7 +103,7 @@ def list_submissions(
         question_id=questionId,
         mode=mode,
         contest_id=contestId,
-        limit=limit,
+        limit=effective_limit,
         skip=skip,
         user=user,
     )

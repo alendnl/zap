@@ -68,7 +68,7 @@ def list_contests(
             summary=summary,
             is_admin=True,
         )
-    return service.list_contests(
+    contests = service.list_contests(
         status=status,
         summary=summary,
         student_id=user.id,
@@ -76,6 +76,7 @@ def list_contests(
         student_college=user.collegeName,
         is_admin=False,
     )
+    return [c.model_copy(update={"targetEmails": []}) for c in contests]
 
 
 @router.get("/contests/{contest_id_or_slug}", response_model=Contest)
@@ -92,11 +93,18 @@ def get_contest(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Contest '{contest_id_or_slug}' not found"
         )
-    if _is_draft(contest) and not is_authorized_admin(AdminService(db), user.email):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Contest '{contest_id_or_slug}' not found"
-        )
+    is_admin = is_authorized_admin(AdminService(db), user.email)
+    if not is_admin:
+        if (
+            _is_draft(contest)
+            or not service._colleges_match(contest.targetCollege, user.collegeName)
+            or not service._emails_match(contest.targetEmails, user.email)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Contest '{contest_id_or_slug}' not found"
+            )
+        return contest.model_copy(update={"targetEmails": []})
     return contest
 
 

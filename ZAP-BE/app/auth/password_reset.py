@@ -232,7 +232,7 @@ def reset_password_with_code(db: Any, raw_email: str, raw_code: str, new_passwor
     try:
         first = _first_name(str(user_doc.get("name") or ""))
         text, body_html = _render_template("password_changed", first_name=first)
-        if not send_mail(email, "Your ZAP password was changed", text, body_html):
+        if not send_mail(email, "Your ZAP password was changed", text, body_html, max_attempts=1):
             logger.warning("Password changed confirmation mail was not sent")
     except Exception as exc:
         logger.warning("Password changed confirmation mail failed (%s)", type(exc).__name__)

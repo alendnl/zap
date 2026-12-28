@@ -269,10 +269,10 @@ class SubmissionService:
         if coll is not None:
             if include_hidden:
                 projection = None if include_code else {"sourceCode": 0}
-                doc = coll.find_one({"$or": [{"_id": submission_id}, {"id": submission_id}]}, projection)
+                doc = coll.find_one({"_id": submission_id}, projection)
             else:
                 pipeline: list[dict[str, Any]] = [
-                    {"$match": {"$or": [{"_id": submission_id}, {"id": submission_id}]}},
+                    {"$match": {"_id": submission_id}},
                     _SANITIZE_HIDDEN_STAGE,
                 ]
                 if not include_code:
@@ -530,7 +530,7 @@ class SubmissionService:
         if coll is not None:
             changed = coll.update_one(
                 {
-                    "$or": [{"_id": submission_id}, {"id": submission_id}],
+                    "_id": submission_id,
                     "status": {"$in": _UNFINISHED},
                     **(only_if or {}),
                 },

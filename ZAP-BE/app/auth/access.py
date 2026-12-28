@@ -18,7 +18,7 @@ SESSION_CACHE_MAX_ENTRIES = 5000
 SIGN_IN_DETAIL = "Please sign in again."
 
 AUTH_USER_PROJECTION = {
-    "_id": 0,
+    "_id": 1,
     "id": 1,
     "name": 1,
     "email": 1,
@@ -159,11 +159,15 @@ def current_user(request: Request, db=Depends(get_database)) -> StudentProfile:
         {"$or": [{"id": user_id}, {"_id": user_id}]},
         AUTH_USER_PROJECTION,
     )
-    if not user_doc or not user_doc.get("id") or not user_doc.get("email"):
+    user_id_value = str(user_doc.get("id") or user_doc.get("_id") or "")
+    if not user_id_value or not user_doc.get("email"):
         raise _unauthorized()
+    normalized_doc = dict(user_doc)
+    normalized_doc["id"] = user_id_value
+    normalized_doc.pop("_id", None)
 
-    _set_cached(env, token_h, expires_at, dict(user_doc))
-    return _profile_from_auth_dict(user_doc)
+    _set_cached(env, token_h, expires_at, normalized_doc)
+    return _profile_from_auth_dict(normalized_doc)
 
 
 def require_admin(
@@ -185,8 +189,8 @@ def user_matches_identifier(user: StudentProfile, identifier: str) -> bool:
     raw = (identifier or "").strip()
     if not raw:
         return False
+    # Do not match studentId: it is not unique in users (duplicate studentIds exist in prod).
     return (
         raw == user.id
         or raw.lower() == user.email.lower()
-        or raw == user.studentId
     )

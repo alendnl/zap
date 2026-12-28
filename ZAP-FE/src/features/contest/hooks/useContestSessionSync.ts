@@ -210,7 +210,7 @@ export function useContestSessionSync({
     saveQueueRef.current = new SaveQueue({
       send: async (batch: SyncBatch, options?: { keepalive?: boolean }) => {
         await sendSyncRef.current({ isDelta: true, ...batch }, options);
-        if (!options?.keepalive) {
+        if (!options?.keepalive && !saveQueueRef.current?.hasPendingAnswers()) {
           persistCacheRef.current({ pendingMcqSync: false });
         }
       },
@@ -223,16 +223,17 @@ export function useContestSessionSync({
 
   useEffect(() => {
     const queue = saveQueueRef.current;
+    queue?.reactivate();
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") queue?.flushKeepalive();
+      if (document.visibilityState === "hidden") queue?.flushKeepalive({ includeProctoring: false });
     };
-    const onPageHide = () => queue?.flushKeepalive();
+    const onPageHide = () => queue?.flushKeepalive({ includeProctoring: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
-      if (!activeRef.current) queue?.dispose();
+      queue?.dispose();
     };
   }, [isSubmitted]);
 
@@ -264,6 +265,8 @@ export function useContestSessionSync({
   const flushQueue = useCallback(async () => {
     await saveQueueRef.current?.flushNow();
   }, []);
+
+  const hasPending = useCallback(() => Boolean(saveQueueRef.current?.hasPending()), []);
 
   const syncMcqDelta = useCallback((next: Record<string, string>, mcqDelta: MCQDelta) => {
     const nextTimes = { ...snapshotRef.current.mcqSubmittedAt };
@@ -314,7 +317,7 @@ export function useContestSessionSync({
 
   return {
     mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, setCodingSubmissions,
-    proctoring, saveStatus, snapshotRef, runInitialSync, flushQueue, syncMcqDelta, syncReviewDelta, updateCodingDraft,
+    proctoring, saveStatus, snapshotRef, runInitialSync, flushQueue, hasPending, syncMcqDelta, syncReviewDelta, updateCodingDraft,
     syncCodingDelta, syncProctoringDelta, clearCache,
   };
 }

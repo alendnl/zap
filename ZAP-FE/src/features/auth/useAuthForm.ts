@@ -135,8 +135,8 @@ export function useAuthForm({
           if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
             throw new Error("Please enter a valid email address.");
           }
-          if (password.length < 4) {
-            throw new Error("Password must be at least 4 characters long.");
+          if (password.length < 8) {
+            throw new Error("Password must be at least 8 characters long.");
           }
 
           const res = await authApi.signUp({

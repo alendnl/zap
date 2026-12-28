@@ -143,6 +143,13 @@ export function ContestArena({
       const { mcqAnswers, mcqSubmittedAt, codingState, proctoring: telemetry } = sessionSync.snapshotRef.current;
       return { mcqAnswers, mcqSubmittedAt, codingState, proctoring: telemetry, timeSpentSeconds: timeSpentRef.current };
     };
+    // Flush queued MCQ/review/code changes (including clears) even when no coding submit is in flight.
+    if (sessionSync.hasPending()) {
+      await Promise.race([
+        sessionSync.flushQueue(),
+        new Promise((resolve) => { setTimeout(resolve, isTimeUp ? 3_000 : 10_000); }),
+      ]);
+    }
     const outcome = await finishContest({
       sending: openSubmits.sending(),
       save: async () => {
@@ -220,8 +227,10 @@ export function ContestArena({
     if (timer.isTimeUp || isSubmitting) return;
     const q = codingQuestions[currentCodingIdx];
     if (!q) return;
+    const existingStatus = sessionSync.snapshotRef.current.codingState[q.id]?.status;
+    const nextStatus = existingStatus === "ACCEPTED" || existingStatus === "SUBMITTED" ? existingStatus : "ATTEMPTED";
     sessionSync.syncCodingDelta({
-      questionId: q.id, language, code, lastLanguage: language, status: "ATTEMPTED",
+      questionId: q.id, language, code, lastLanguage: language, status: nextStatus,
       submittedAt: submittedAt || new Date().toISOString(), timeSpentSeconds: spent ?? timeSpentRef.current,
     });
     if (mode === "SUBMIT") {
@@ -232,6 +241,7 @@ export function ContestArena({
   const handleCodingSubmissionComplete = useCallback((sub: Submission) => {
     if (timer.isTimeUp || isSubmitting) return;
     closeOpenSubmit(sub.id);
+    if (sub.mode !== "SUBMIT" || sub.verdict === "CANCELLED") return;
     // Not the question on screen: the student may have moved on.
     const q = codingQuestions.find((item) => item.id === sub.questionId);
     if (!q || !sub.id) return;

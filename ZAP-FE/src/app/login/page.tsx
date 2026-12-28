@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { StudentAuthView } from "@/components/StudentAuthView";
 import { sanitizeNextPath } from "@/lib/authRedirect";
-import { getStoredStudent, getStoredToken } from "@/services/authApi";
+import { authApi, clearStoredSession, getStoredStudent, getStoredToken } from "@/services/authApi";
 
 function buildPostLoginUrl(searchParams: URLSearchParams): string {
   const nextParam = searchParams.get("next") ?? searchParams.get("redirect");
@@ -55,9 +55,22 @@ function LoginContent() {
   useEffect(() => {
     const token = getStoredToken();
     const student = getStoredStudent();
-    if (token && student) {
-      router.replace(destination);
-    }
+    if (!token || !student) return;
+    const controller = new AbortController();
+    authApi
+      .me(controller.signal)
+      .then(() => {
+        if (!controller.signal.aborted) {
+          router.replace(destination);
+        }
+      })
+      .catch((err: { status?: number }) => {
+        if (controller.signal.aborted) return;
+        if (err?.status === 401) {
+          clearStoredSession();
+        }
+      });
+    return () => controller.abort();
   }, [router, destination]);
 
   return (

@@ -48,6 +48,8 @@ unset MAIL_ADDR
 
 Future deploys in `.github/workflows/ci.yml` use `--update-secrets` and `--update-env-vars`, so they keep these mail settings and do not fail when the secret does not exist yet.
 
+Before enabling `MAIL_MODE=smtp`, make sure the `password_resets` TTL index exists on both databases (`db.password_resets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })`). Deploys do not run `ensure_indexes`.
+
 ## 4. Test it with your own account
 
 1. Open `https://codezap.in/forgot-password`.

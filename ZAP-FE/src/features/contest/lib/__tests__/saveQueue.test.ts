@@ -182,3 +182,61 @@ test("flushKeepalive prioritizes answers first within 64 KB and flushNow sends i
   assert.equal(calls.length, 2);
   assert.equal(calls[1].batch.codingDeltas?.[0].code.length, 70_000);
 });
+
+test("hasPendingAnswers ignores coding-only deltas and reactivate recovers after dispose", async () => {
+  const clock = createFakeClock();
+  const calls: SyncBatch[] = [];
+  const queue = new SaveQueue({
+    send: async (batch) => { calls.push(batch); },
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  queue.enqueueCoding({ questionId: "c1", language: "python", code: "print(1)" });
+  assert.equal(queue.hasPending(), true);
+  assert.equal(queue.hasPendingAnswers(), false);
+
+  queue.enqueueMcq({ questionId: "q1", selectedOptionId: "b" });
+  assert.equal(queue.hasPendingAnswers(), true);
+
+  // StrictMode cleanup calls dispose(), remount calls reactivate().
+  queue.dispose();
+  queue.reactivate();
+  await queue.flushNow();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].mcqDeltas?.[0].selectedOptionId, "b");
+  assert.equal(queue.hasPendingAnswers(), false);
+});
+
+test("flushKeepalive keeps timers, skips oversized items, reserves headroom, and deduplicates proctoring", async () => {
+  const clock = createFakeClock();
+  const calls: Array<{ batch: SyncBatch; keepalive?: boolean }> = [];
+  const queue = new SaveQueue({
+    send: async (batch, opts) => { calls.push({ batch, keepalive: opts?.keepalive }); },
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+
+  queue.enqueueCoding({ questionId: "big", language: "python", code: "a".repeat(63_500) });
+  queue.enqueueCoding({ questionId: "small", language: "python", code: "print(2)" });
+  queue.enqueueProctoring({ tabSwitchCount: 1, newViolation: { type: "TAB_SWITCH", timestamp: "t1" } });
+
+  // visibilitychange: no proctoring, keeps timer alive, skips big but includes small.
+  queue.flushKeepalive({ includeProctoring: false });
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].batch.proctoringDeltas, undefined);
+  assert.deepEqual(calls[0].batch.codingDeltas?.map((d) => d.questionId), ["small"]);
+
+  // Repeated pagehide sends proctoring once.
+  queue.flushKeepalive({ includeProctoring: true });
+  queue.flushKeepalive({ includeProctoring: true });
+  await Promise.resolve();
+  assert.equal(calls[1].batch.proctoringDeltas?.length, 1);
+  assert.equal(calls[2].batch.proctoringDeltas, undefined);
+
+  // Pending debounce timer still fires so the oversized draft is saved.
+  await clock.advance(3_000);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].batch.codingDeltas?.length, 2);
+});

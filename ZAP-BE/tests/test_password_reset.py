@@ -231,7 +231,7 @@ def test_mail_modes_file_cloud_guard_smtp_retries_send_failure_and_daily_cap(res
     assert mail.send_mail("carol@example.com", "Subj", "txt", "<p>html</p>") is False
     mail.reset_daily_mail_counter()
 
-    # smtp mode uses STARTTLS, timeout=10, and retries twice on transient failure.
+    # smtp mode uses STARTTLS, timeout=6, and retries twice on transient failure.
     monkeypatch.setenv("MAIL_MODE", "smtp")
     get_settings.cache_clear()
     fake_smtp = MagicMock()
@@ -240,7 +240,7 @@ def test_mail_modes_file_cloud_guard_smtp_retries_send_failure_and_daily_cap(res
     smtp_ctx.__exit__.return_value = False
     with patch("app.mail.smtplib.SMTP", return_value=smtp_ctx) as mock_smtp:
         assert mail.send_mail("carol@example.com", "Subj", "txt", "<p>html</p>") is True
-        mock_smtp.assert_called_once_with("smtp.gmail.com", 587, timeout=10)
+        mock_smtp.assert_called_once_with("smtp.gmail.com", 587, timeout=6)
         fake_smtp.starttls.assert_called_once()
         fake_smtp.login.assert_called_once()
         fake_smtp.send_message.assert_called_once()

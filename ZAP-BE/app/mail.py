@@ -3,7 +3,7 @@
 Supports three modes via MAIL_MODE:
 - "off"  (default): refuses sending; callers return 503.
 - "file": writes .html and .txt files into MAIL_DIR (refused on Google Cloud).
-- "smtp": sends via smtplib with STARTTLS, 10 s timeout, and 2 tries.
+- "smtp": sends via smtplib with STARTTLS, 6 s timeout, and up to 2 tries.
 
 Never logs recipient addresses, subjects containing secrets, codes, or passwords.
 """
@@ -22,7 +22,7 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-SMTP_TIMEOUT_SECONDS = 10
+SMTP_TIMEOUT_SECONDS = 6
 SMTP_MAX_ATTEMPTS = 2
 DAILY_MAIL_LIMIT = 400
 
@@ -77,6 +77,7 @@ def _send_via_smtp(
     subject: str,
     text: str,
     html: str,
+    max_attempts: int = SMTP_MAX_ATTEMPTS,
 ) -> None:
     msg = EmailMessage()
     msg["From"] = f"{from_name} <{address}>" if from_name else address
@@ -85,8 +86,9 @@ def _send_via_smtp(
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
 
+    attempts = max(1, max_attempts)
     last_exc: Exception | None = None
-    for attempt in range(1, SMTP_MAX_ATTEMPTS + 1):
+    for attempt in range(1, attempts + 1):
         try:
             with smtplib.SMTP(host, port, timeout=SMTP_TIMEOUT_SECONDS) as client:
                 client.ehlo()
@@ -97,12 +99,12 @@ def _send_via_smtp(
             return
         except Exception as exc:
             last_exc = exc
-            logger.warning("SMTP send attempt %d/%d failed (%s)", attempt, SMTP_MAX_ATTEMPTS, type(exc).__name__)
+            logger.warning("SMTP send attempt %d/%d failed (%s)", attempt, attempts, type(exc).__name__)
     assert last_exc is not None
     raise last_exc
 
 
-def send_mail(to: str, subject: str, text: str, html: str) -> bool:
+def send_mail(to: str, subject: str, text: str, html: str, *, max_attempts: int = SMTP_MAX_ATTEMPTS) -> bool:
     """Send one email using the configured MAIL_MODE. Returns True on success."""
     settings = get_settings()
     mode = (settings.MAIL_MODE or "off").strip().lower()
@@ -143,6 +145,7 @@ def send_mail(to: str, subject: str, text: str, html: str) -> bool:
                 subject=subject,
                 text=text,
                 html=html,
+                max_attempts=max_attempts,
             )
             return True
         except Exception as exc:

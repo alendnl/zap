@@ -13,7 +13,11 @@ Settings.model_config["env_file"] = None
 
 from app.admin.overview import clear_admin_caches
 from app.auth.access import clear_session_cache
-from app.auth.rate_limiter import login_rate_limiter
+from app.auth.rate_limiter import (
+    login_rate_limiter,
+    reset_code_rate_limiter,
+    reset_confirm_rate_limiter,
+)
 from app.auth.service import AuthService, hash_password
 from app.compiler.rate_limiter import compiler_rate_limiter
 from app.contests.papers import clear_contest_paper_cache
@@ -28,6 +32,8 @@ def reset_rate_limiter():
     get_submission_rate_limiter().reset()
     compiler_rate_limiter.reset()
     login_rate_limiter.reset()
+    reset_code_rate_limiter.reset()
+    reset_confirm_rate_limiter.reset()
     clear_session_cache()
     clear_question_cache()
     clear_contest_paper_cache()
@@ -38,6 +44,8 @@ def reset_rate_limiter():
     get_submission_rate_limiter().reset()
     compiler_rate_limiter.reset()
     login_rate_limiter.reset()
+    reset_code_rate_limiter.reset()
+    reset_confirm_rate_limiter.reset()
     clear_session_cache()
     clear_question_cache()
     clear_contest_paper_cache()

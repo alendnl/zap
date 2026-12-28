@@ -193,7 +193,7 @@ class AuthService:
         if not verify_password(req.password, user_doc.get("passwordHash", "")):
             raise ValueError("Invalid email/ID or password.")
 
-        user_id = str(user_doc.get("id", user_doc.get("_id")))
+        user_id = str(user_doc.get("id") or user_doc.get("_id") or "")
         token = self.create_session(user_id)
         profile = self._doc_to_profile(user_doc)
         return profile, token
@@ -203,7 +203,7 @@ class AuthService:
         sig = user_doc.get("faceSignature")
         has_sig = isinstance(sig, list) and len(sig) >= 64
         return StudentProfile(
-            id=user_doc.get("id", user_doc.get("_id")),
+            id=str(user_doc.get("id") or user_doc.get("_id") or ""),
             name=user_doc["name"],
             studentId=user_doc["studentId"],
             collegeName=user_doc["collegeName"],

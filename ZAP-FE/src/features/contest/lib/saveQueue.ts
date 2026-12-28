@@ -30,6 +30,8 @@ const DEFAULT_DEBOUNCE_MS = 3_000;
 const DEFAULT_MAX_WAIT_MS = 10_000;
 const DEFAULT_RETRY_DELAYS_MS = [5_000, 10_000, 15_000] as const;
 const DEFAULT_MAX_KEEPALIVE_BYTES = 64 * 1024;
+// Reserve room for envelope fields (studentId, studentEmail, studentName, timeSpentSeconds, isDelta).
+const KEEPALIVE_ENVELOPE_RESERVE_BYTES = 2 * 1024;
 
 function defaultIsTemporary(error: unknown): boolean {
   const status = (error as { status?: number } | null)?.status;
@@ -71,6 +73,7 @@ export class SaveQueue {
   private inFlight = false;
   private activePromise: Promise<void> | null = null;
   private disposed = false;
+  private keepaliveSentProctoring = new WeakSet<ProctoringDelta>();
 
   constructor(options: SaveQueueOptions) {
     this.sendFn = options.send;
@@ -86,6 +89,14 @@ export class SaveQueue {
 
   hasPending(): boolean {
     return this.mcq.size > 0 || this.review.size > 0 || this.coding.size > 0 || this.proctoring.length > 0;
+  }
+
+  hasPendingAnswers(): boolean {
+    return this.mcq.size > 0 || this.review.size > 0;
+  }
+
+  reactivate(): void {
+    this.disposed = false;
   }
 
   enqueueMcq(delta: MCQDelta): void {
@@ -124,14 +135,25 @@ export class SaveQueue {
     }
   }
 
-  /** Sends remaining changes with keepalive, prioritizing answers first within 64 KB. */
-  flushKeepalive(): void {
+  /** Sends remaining changes with keepalive, prioritizing answers first within 64 KB.
+   * Keeps pending timers intact so retries still run if the page stays alive or keepalive fails. */
+  flushKeepalive(options?: { includeProctoring?: boolean }): void {
     if (this.disposed || !this.hasPending()) return;
-    this.clearTimers();
-    const batch = this.buildKeepaliveBatch();
+    const includeProctoring = options?.includeProctoring ?? false;
+    const batch = this.buildKeepaliveBatch(includeProctoring);
     if (!batch) return;
+    if (includeProctoring && batch.proctoringDeltas) {
+      for (const delta of batch.proctoringDeltas) {
+        this.keepaliveSentProctoring.add(delta);
+      }
+    }
     void this.sendFn(batch, { keepalive: true }).catch(() => {
-      // Keep items in localStorage if page is unloading during an error.
+      // Allow retry on a subsequent pagehide if keepalive failed.
+      if (includeProctoring && batch.proctoringDeltas) {
+        for (const delta of batch.proctoringDeltas) {
+          this.keepaliveSentProctoring.delete(delta);
+        }
+      }
     });
   }
 
@@ -211,17 +233,16 @@ export class SaveQueue {
     if (snapProc.length > 0) this.proctoring = [...snapProc, ...this.proctoring];
   }
 
-  private buildKeepaliveBatch(): SyncBatch | null {
+  private buildKeepaliveBatch(includeProctoring: boolean): SyncBatch | null {
+    const budget = Math.max(0, this.maxKeepaliveBytes - KEEPALIVE_ENVELOPE_RESERVE_BYTES);
     const batch: SyncBatch = {};
     const tryAdd = <K extends keyof SyncBatch>(key: K, items: NonNullable<SyncBatch[K]>) => {
       if (items.length === 0) return;
       const accepted: unknown[] = [];
       for (const item of items) {
         const candidate = { ...batch, [key]: [...accepted, item] };
-        if (byteLength(candidate) <= this.maxKeepaliveBytes) {
+        if (byteLength(candidate) <= budget) {
           accepted.push(item);
-        } else {
-          break;
         }
       }
       if (accepted.length > 0) {
@@ -231,7 +252,9 @@ export class SaveQueue {
     // Answers first so MCQ/review selections survive tab close before large code drafts.
     tryAdd("mcqDeltas", Array.from(this.mcq.values()));
     tryAdd("reviewDeltas", Array.from(this.review.values()));
-    tryAdd("proctoringDeltas", this.proctoring);
+    if (includeProctoring) {
+      tryAdd("proctoringDeltas", this.proctoring.filter((d) => !this.keepaliveSentProctoring.has(d)));
+    }
     tryAdd("codingDeltas", Array.from(this.coding.values()));
     if (Object.keys(batch).length === 0) return null;
     return batch;

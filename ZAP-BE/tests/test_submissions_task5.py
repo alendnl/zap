@@ -120,7 +120,10 @@ def test_include_code_false_omits_source_code_in_db_query(env_db):
 
 def test_list_submissions_defaults_and_caps_at_50_and_omits_heavy_fields(env_db):
     db, client, _ = env_db
-    assert client.get("/api/v1/submissions", params={"limit": 51}).status_code == 422
+    # Old open FE tabs send limit=200; server clamps to 50 instead of returning 422.
+    assert client.get("/api/v1/submissions", params={"limit": 51}).status_code == 200
+    assert client.get("/api/v1/submissions", params={"limit": 200}).status_code == 200
+    assert client.get("/api/v1/submissions", params={"limit": 0}).status_code == 422
 
     # Insert 25 practice submits
     now = datetime.now(timezone.utc)

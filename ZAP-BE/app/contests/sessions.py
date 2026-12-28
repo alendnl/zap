@@ -257,8 +257,26 @@ def _coalesce_deltas(sync_data: ContestSessionSyncRequest) -> Tuple[list, list, 
     return mcqs, reviews, codings, procs
 
 
+_CODING_STATUS_RANK: Dict[str, int] = {
+    "UNATTEMPTED": 0,
+    "ATTEMPTED": 1,
+    "SUBMITTED": 2,
+    "ACCEPTED": 3,
+}
+
+
+def _should_update_coding_status(current: Optional[str], incoming: str) -> bool:
+    if not current:
+        return True
+    cur_rank = _CODING_STATUS_RANK.get(str(current).upper(), -1)
+    new_rank = _CODING_STATUS_RANK.get(str(incoming).upper(), -1)
+    return new_rank >= cur_rank
+
+
 def _build_mongo_sync_updates(
-    sync_data: ContestSessionSyncRequest, now: str
+    sync_data: ContestSessionSyncRequest,
+    now: str,
+    existing_coding_statuses: Optional[Dict[str, str]] = None,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """Build MongoDB update dict (and optional follow-up $pull if reviews both add and remove)."""
     set_fields: Dict[str, Any] = {"updatedAt": now}
@@ -285,7 +303,8 @@ def _build_mongo_sync_updates(
     review_adds = [qid for qid, val in review_by_q.items() if val]
     review_pulls = [qid for qid, val in review_by_q.items() if not val]
 
-    # Newest coding delta wins per (questionId, language)
+    # Newest coding delta wins per (questionId, language); never downgrade status rank.
+    known_statuses = dict(existing_coding_statuses or {})
     coding_by_key = {(d.questionId, d.language): d for d in codings}
     for (qid, lang), cd in coding_by_key.items():
         set_fields[f"codingState.{qid}.code.{lang}"] = cd.code
@@ -295,8 +314,13 @@ def _build_mongo_sync_updates(
             "totalTestCases", "passPercentage", "submittedAt", "timeSpentSeconds",
         ):
             val = getattr(cd, field_name, None)
-            if val is not None:
-                set_fields[f"codingState.{qid}.{field_name}"] = val
+            if val is None:
+                continue
+            if field_name == "status":
+                if not _should_update_coding_status(known_statuses.get(qid), str(val)):
+                    continue
+                known_statuses[qid] = str(val)
+            set_fields[f"codingState.{qid}.{field_name}"] = val
 
     # Proctoring deltas: keep max counts and append violations
     max_tab = max_copy = max_fs = None
@@ -479,8 +503,21 @@ def sync_contest_session(
     query = _student_query(contest.id, sync_data.studentId, sync_data.studentEmail)
 
     existing = None
+    existing_coding_statuses: Dict[str, str] = {}
     if coll is not None:
-        existing = coll.find_one(query, {"status": 1, "startedAt": 1, "timeSpentSeconds": 1})
+        proj: Dict[str, Any] = {"status": 1, "startedAt": 1, "timeSpentSeconds": 1}
+        coding_qids = {
+            d.questionId
+            for d in list(sync_data.codingDeltas or []) + ([sync_data.codingDelta] if sync_data.codingDelta else [])
+            if getattr(d, "questionId", None)
+        }
+        for qid in coding_qids:
+            proj[f"codingState.{qid}.status"] = 1
+        existing = coll.find_one(query, proj)
+        if existing and isinstance(existing.get("codingState"), dict):
+            for qid, st in existing["codingState"].items():
+                if isinstance(st, dict) and st.get("status"):
+                    existing_coding_statuses[qid] = str(st["status"])
         if existing and existing.get("status") == "SUBMITTED":
             return _already_submitted(service, query)
         if existing and finish.is_session_expired(contest, existing):
@@ -496,7 +533,7 @@ def sync_contest_session(
         raise PermissionError("This contest has been completed and is no longer accepting updates.")
 
     if coll is not None:
-        mongo_update, follow_up = _build_mongo_sync_updates(sync_data, now)
+        mongo_update, follow_up = _build_mongo_sync_updates(sync_data, now, existing_coding_statuses)
         res = coll.update_one({**query, "status": "IN_PROGRESS"}, mongo_update)
         if res.matched_count > 0 and follow_up is not None:
             coll.update_one({**query, "status": "IN_PROGRESS"}, follow_up)
@@ -517,9 +554,11 @@ def sync_contest_session(
             try:
                 coll.insert_one(new_doc)
             except DuplicateKeyError:
-                coll.update_one({**query, "status": "IN_PROGRESS"}, mongo_update)
-                if follow_up is not None:
+                retry = coll.update_one({**query, "status": "IN_PROGRESS"}, mongo_update)
+                if retry.matched_count > 0 and follow_up is not None:
                     coll.update_one({**query, "status": "IN_PROGRESS"}, follow_up)
+                elif retry.matched_count == 0 and coll.find_one({**query, "status": "SUBMITTED"}, {"_id": 1}):
+                    return _already_submitted(service, query)
     else:
         mem = _find_memory_session(service, contest.id, sync_data.studentId, sync_data.studentEmail)
         if mem:
