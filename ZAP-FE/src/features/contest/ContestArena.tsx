@@ -145,7 +145,10 @@ export function ContestArena({
     };
     const outcome = await finishContest({
       sending: openSubmits.sending(),
-      save: () => contestApi.sync(idOrSlug, { ...student, ...work(), isDelta: false }),
+      save: async () => {
+        await sessionSync.flushQueue();
+        return contestApi.sync(idOrSlug, { ...student, ...work(), isDelta: false });
+      },
       finish: () => contestApi.submit(idOrSlug, {
         ...student, ...work(), codingSubmissions: sessionSync.snapshotRef.current.codingSubmissions,
         isAutoSubmitted: isTimeUp, onlyIfEnded: isTimeUp,
@@ -213,7 +216,7 @@ export function ContestArena({
     });
   }, [codingQuestions, currentCodingIdx, isSubmitting, sessionSync, timer.isTimeUp]);
 
-  const handleCodingExecute = useCallback((_mode: SubmissionMode, language: string, code: string, submittedAt?: string, spent?: number) => {
+  const handleCodingExecute = useCallback((mode: SubmissionMode, language: string, code: string, submittedAt?: string, spent?: number) => {
     if (timer.isTimeUp || isSubmitting) return;
     const q = codingQuestions[currentCodingIdx];
     if (!q) return;
@@ -221,6 +224,9 @@ export function ContestArena({
       questionId: q.id, language, code, lastLanguage: language, status: "ATTEMPTED",
       submittedAt: submittedAt || new Date().toISOString(), timeSpentSeconds: spent ?? timeSpentRef.current,
     });
+    if (mode === "SUBMIT") {
+      void sessionSync.flushQueue();
+    }
   }, [codingQuestions, currentCodingIdx, isSubmitting, sessionSync, timer.isTimeUp]);
 
   const handleCodingSubmissionComplete = useCallback((sub: Submission) => {
@@ -281,6 +287,11 @@ export function ContestArena({
         codingAccepted={codingAcceptedCount} secondsRemaining={timer.secondsRemaining}
         isTimeUp={timer.isTimeUp} isSubmitting={isSubmitting} onOpenSubmit={() => setSubmitModalOpen(true)}
       />
+      {sessionSync.saveStatus === "retrying" && (
+        <div role="status" className="bg-[var(--medium-bg)] border-b border-[var(--medium)]/30 px-4 py-1.5 text-center text-xs font-medium text-[var(--medium)]">
+          Not saved yet, trying again
+        </div>
+      )}
       {activeSection === "mcq" ? (
         <ContestMcqPanel
           questions={mcqQuestions} currentIdx={currentMcqIdx} onSelectIdx={setCurrentMcqIdx}

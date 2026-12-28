@@ -78,6 +78,9 @@ def ensure_indexes(db) -> None:
             db.contest_submissions.create_index([("contestId", 1), ("studentId", 1)])
             db.contest_submissions.create_index([("contestId", 1), ("studentEmail", 1)], sparse=True)
             db.contest_submissions.create_index([("submittedAt", -1)])
+        # contest_papers indexes:
+        if hasattr(db, "contest_papers"):
+            db.contest_papers.create_index([("contestId", 1)])
         # attendance_sessions indexes:
         if hasattr(db, "attendance_sessions"):
             db.attendance_sessions.create_index([("id", 1)], unique=True)

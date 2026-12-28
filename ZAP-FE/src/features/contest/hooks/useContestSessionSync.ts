@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTemporary } from "@/lib/submissionPolling";
 import { contestApi } from "@/services/contestApi";
+import { SaveQueue, type SaveQueueStatus, type SyncBatch } from "../lib/saveQueue";
 import type {
   ContestClock, CodingDelta, CodingProblemState, ContestCodingQuestion, ContestSessionSyncRequest,
   ContestStartResponse, ContestSubmitResponse, MCQDelta, ProctoringDelta, ProctoringTelemetry, ReviewDelta,
@@ -140,6 +141,7 @@ export function useContestSessionSync({
   const [proctoring, setProctoring] = useState<ProctoringTelemetry>(() =>
     mergeProctoring(initialSession?.proctoring, validCache?.proctoring)
   );
+  const [saveStatus, setSaveStatus] = useState<SaveQueueStatus>("idle");
 
   const activeRef = useRef(true);
   const initialSyncDoneRef = useRef(false);
@@ -183,31 +185,74 @@ export function useContestSessionSync({
   const saveAllRef = useRef<() => void>(() => {});
   useEffect(() => () => { if (resendTimerRef.current) clearTimeout(resendTimerRef.current); }, []);
 
-  const sendSync = useCallback((
+  const sendSync = useCallback(async (
     payload: Omit<ContestSessionSyncRequest, "studentId" | "studentEmail" | "studentName" | "timeSpentSeconds">,
-    onSuccess?: () => void
+    options?: { keepalive?: boolean }
   ) => {
     if (!activeRef.current) return;
-    void contestApi.sync(contestIdOrSlug, { studentId, studentEmail, studentName, timeSpentSeconds: getTimeSpentRef.current(), ...payload })
-      .then((res) => {
-        if (!activeRef.current) return;
-        onSuccess?.();
-        if (res?.endsAt && res.serverNow) onClockRef.current({ endsAt: res.endsAt, serverNow: res.serverNow, receivedAt: Date.now() });
-        if (res?.alreadySubmitted || res?.timeExpired || res?.status === "SUBMITTED") onFinalizedRef.current(res.submission ?? null);
-      })
-      .catch((err) => {
-        if (!activeRef.current) return;
-        console.warn("Contest session sync warning:", err);
-        // The server takes nothing after the end, so what got lost must arrive before.
-        if (!isTemporary(err) || resendTimerRef.current) return;
-        resendTimerRef.current = setTimeout(() => { resendTimerRef.current = null; saveAllRef.current(); }, RESEND_AFTER_MS);
-      });
+    const res = await contestApi.sync(
+      contestIdOrSlug,
+      { studentId, studentEmail, studentName, timeSpentSeconds: getTimeSpentRef.current(), ...payload },
+      options
+    );
+    if (!activeRef.current) return;
+    if (res?.endsAt && res.serverNow) onClockRef.current({ endsAt: res.endsAt, serverNow: res.serverNow, receivedAt: Date.now() });
+    if (res?.alreadySubmitted || res?.timeExpired || res?.status === "SUBMITTED") onFinalizedRef.current(res.submission ?? null);
   }, [contestIdOrSlug, studentEmail, studentId, studentName]);
+
+  const sendSyncRef = useRef(sendSync);
+  sendSyncRef.current = sendSync;
+  const persistCacheRef = useRef(persistCache);
+  persistCacheRef.current = persistCache;
+
+  const saveQueueRef = useRef<SaveQueue | null>(null);
+  if (!saveQueueRef.current) {
+    saveQueueRef.current = new SaveQueue({
+      send: async (batch: SyncBatch, options?: { keepalive?: boolean }) => {
+        await sendSyncRef.current({ isDelta: true, ...batch }, options);
+        if (!options?.keepalive) {
+          persistCacheRef.current({ pendingMcqSync: false });
+        }
+      },
+      isTemporaryError: isTemporary,
+      onStatusChange: (status) => {
+        if (activeRef.current) setSaveStatus(status);
+      },
+    });
+  }
+
+  useEffect(() => {
+    const queue = saveQueueRef.current;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") queue?.flushKeepalive();
+    };
+    const onPageHide = () => queue?.flushKeepalive();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      if (!activeRef.current) queue?.dispose();
+    };
+  }, [isSubmitted]);
 
   const saveAll = useCallback(() => {
     const snap = snapshotRef.current;
-    sendSync({ isDelta: false, mcqAnswers: snap.mcqAnswers, mcqSubmittedAt: snap.mcqSubmittedAt, reviewedQuestionIds: Array.from(snap.reviewedQuestionIds), codingState: snap.codingState, proctoring: snap.proctoring }, () => persistCache({ pendingMcqSync: false }));
-  }, [persistCache, sendSync]);
+    void sendSyncRef.current({
+      isDelta: false,
+      mcqAnswers: snap.mcqAnswers,
+      mcqSubmittedAt: snap.mcqSubmittedAt,
+      reviewedQuestionIds: Array.from(snap.reviewedQuestionIds),
+      codingState: snap.codingState,
+      proctoring: snap.proctoring,
+    })
+      .then(() => persistCacheRef.current({ pendingMcqSync: false }))
+      .catch((err) => {
+        console.warn("Contest initial sync warning:", err);
+        if (!isTemporary(err) || resendTimerRef.current) return;
+        resendTimerRef.current = setTimeout(() => { resendTimerRef.current = null; saveAllRef.current(); }, RESEND_AFTER_MS);
+      });
+  }, []);
   saveAllRef.current = saveAll;
 
   const runInitialSync = useCallback(() => {
@@ -215,6 +260,10 @@ export function useContestSessionSync({
     initialSyncDoneRef.current = true;
     saveAll();
   }, [isSubmitted, saveAll]);
+
+  const flushQueue = useCallback(async () => {
+    await saveQueueRef.current?.flushNow();
+  }, []);
 
   const syncMcqDelta = useCallback((next: Record<string, string>, mcqDelta: MCQDelta) => {
     const nextTimes = { ...snapshotRef.current.mcqSubmittedAt };
@@ -230,14 +279,15 @@ export function useContestSessionSync({
     snapshotRef.current.mcqAnswers = next;
     snapshotRef.current.mcqSubmittedAt = nextTimes;
     persistCache({ mcqAnswers: next, mcqSubmittedAt: nextTimes, pendingMcqSync: true });
-    sendSync({ isDelta: true, mcqDelta: deltaWithTime }, () => persistCache({ pendingMcqSync: false }));
-  }, [persistCache, sendSync]);
+    saveQueueRef.current?.enqueueMcq(deltaWithTime);
+  }, [persistCache]);
 
   const syncReviewDelta = useCallback((next: Set<string>, reviewDelta: ReviewDelta) => {
-    setReviewedQuestionIds(next); snapshotRef.current.reviewedQuestionIds = next;
+    setReviewedQuestionIds(next);
+    snapshotRef.current.reviewedQuestionIds = next;
     persistCache({ reviewedQuestionIds: Array.from(next), pendingMcqSync: true });
-    sendSync({ isDelta: true, reviewDelta }, () => persistCache({ pendingMcqSync: false }));
-  }, [persistCache, sendSync]);
+    saveQueueRef.current?.enqueueReview(reviewDelta);
+  }, [persistCache]);
 
   const updateCodingDraft = useCallback((updater: (prev: Record<string, CodingProblemState>) => Record<string, CodingProblemState>) => {
     setCodingState((prev) => {
@@ -248,21 +298,23 @@ export function useContestSessionSync({
     });
   }, [persistCache]);
 
-  const syncCodingDelta = useCallback((codingDelta: CodingDelta) => { sendSync({ isDelta: true, codingDelta }); }, [sendSync]);
+  const syncCodingDelta = useCallback((codingDelta: CodingDelta) => {
+    saveQueueRef.current?.enqueueCoding(codingDelta);
+  }, []);
 
   const syncProctoringDelta = useCallback((updater: (prev: ProctoringTelemetry) => { next: ProctoringTelemetry; delta: ProctoringDelta }) => {
     setProctoring((prev) => {
       const { next, delta } = updater(prev);
       snapshotRef.current.proctoring = next;
       persistCache({ proctoring: next });
-      sendSync({ isDelta: true, proctoringDelta: delta });
+      saveQueueRef.current?.enqueueProctoring(delta);
       return next;
     });
-  }, [persistCache, sendSync]);
+  }, [persistCache]);
 
   return {
     mcqAnswers, mcqSubmittedAt, reviewedQuestionIds, codingState, codingSubmissions, setCodingSubmissions,
-    proctoring, snapshotRef, runInitialSync, syncMcqDelta, syncReviewDelta, updateCodingDraft,
+    proctoring, saveStatus, snapshotRef, runInitialSync, flushQueue, syncMcqDelta, syncReviewDelta, updateCodingDraft,
     syncCodingDelta, syncProctoringDelta, clearCache,
   };
 }

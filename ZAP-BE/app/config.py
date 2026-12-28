@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # The website has its own switch, NEXT_PUBLIC_ENABLE_FACE_AUTH.
     ENABLE_FACE_AUTH: bool = False
 
+    # Store contest questions once in contest_papers instead of copying into every attempt.
+    # Reading always supports both forms; turn on only after verifying the release.
+    CONTEST_PAPERS_ENABLED: bool = False
+
     # Isolated Live Quiz feature flag (toggleable on/off without affecting other modules)
     ENABLE_LIVE_QUIZ: bool = True
 

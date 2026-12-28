@@ -38,7 +38,7 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 | Part | Where | Why |
 |---|---|---|
 | Waiting for a result | `lib/submissionPolling.ts`, `hooks/useSubmissionPolling.ts`, `lib/submissionHistory.ts` | One request at a time with `?include_code=false`. Merges finished submits into the history list and updates the React Query activity summary locally without refetching. Submissions tab loads lazily, 20 at a time with "Load more". Part of the [submission flow](../architecture/compiler-request-lifecycle.md) |
-| Saving and finishing a contest | `features/contest/hooks/`, `lib/contestFinish.ts` | No answer may be lost, also without a connection |
+| Saving and finishing a contest | `features/contest/hooks/`, `features/contest/lib/saveQueue.ts`, `lib/contestFinish.ts` | Batches edits via `SaveQueue` (3 s debounce, 10 s max wait, 1 in flight, retries at 5/10/15 s showing `"Not saved yet, trying again"`, `keepalive` <= 64 KB answers-first on tab hide). Flushes before Submit and finish |
 | Contest clock | `features/contest/hooks/useContestTimer.ts` | The server decides when an attempt ends |
 | Proctoring | `features/contest/hooks/useContestProctoring.ts` | Browsers differ in full screen and focus |
 | Face check | `lib/faceRecognition.ts`, `features/attendance/` | Turned off (`config/attendance.ts`). Runs in the browser, with the models in `public/` |

@@ -93,6 +93,7 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   cache?: RequestCache;
+  keepalive?: boolean;
   env?: string;
   skipAuthRedirect?: boolean;
   /** Skip attaching the stored Bearer token when calling public endpoints. */
@@ -196,6 +197,9 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
       };
       if (options.cache !== undefined) {
         init.cache = options.cache;
+      }
+      if (options.keepalive) {
+        init.keepalive = true;
       }
       if (options.body !== undefined) {
         init.body =

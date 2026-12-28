@@ -246,6 +246,10 @@ export interface ContestSessionSyncRequest {
   reviewDelta?: ReviewDelta;
   codingDelta?: CodingDelta;
   proctoringDelta?: ProctoringDelta;
+  mcqDeltas?: MCQDelta[];
+  reviewDeltas?: ReviewDelta[];
+  codingDeltas?: CodingDelta[];
+  proctoringDeltas?: ProctoringDelta[];
   mcqAnswers?: Record<string, string>;
   mcqSubmittedAt?: Record<string, string>;
   reviewedQuestionIds?: string[];

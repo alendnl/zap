@@ -307,6 +307,12 @@ class ContestSessionSyncRequest(BaseModel):
     codingDelta: Optional[CodingDelta] = None
     proctoringDelta: Optional[ProctoringDelta] = None
 
+    # Batched delta lists (newest entry wins per question)
+    mcqDeltas: Optional[List[MCQDelta]] = None
+    reviewDeltas: Optional[List[ReviewDelta]] = None
+    codingDeltas: Optional[List[CodingDelta]] = None
+    proctoringDeltas: Optional[List[ProctoringDelta]] = None
+
     # Full/bulk fields (for first-time initial sync & backward compatibility)
     mcqAnswers: Optional[Dict[str, str]] = None
     mcqSubmittedAt: Optional[Dict[str, str]] = None

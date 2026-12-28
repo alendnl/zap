@@ -1,0 +1,3884 @@
+{
+  "analytics": {
+    "averagePercentage": 41.7,
+    "averageScore": 41.7,
+    "averageTimeSpentSeconds": 1575,
+    "checkingCount": 2,
+    "codingStats": {
+      "problems": [
+        {
+          "acceptanceRate": 34.6,
+          "acceptedCount": 9,
+          "attemptedCount": 26,
+          "difficulty": "EASY",
+          "languagesUsed": {
+            "java": 12,
+            "python": 12
+          },
+          "questionId": "sn-code-id-0",
+          "title": "Code 0"
+        },
+        {
+          "acceptanceRate": 19.2,
+          "acceptedCount": 5,
+          "attemptedCount": 26,
+          "difficulty": "HARD",
+          "languagesUsed": {
+            "java": 10,
+            "python": 10
+          },
+          "questionId": "sn-code-id-1",
+          "title": "Code 1"
+        }
+      ],
+      "totalProblems": 2
+    },
+    "completedCount": 26,
+    "completionRate": 81.2,
+    "contest": {
+      "codingMode": "MANUAL",
+      "codingQuestionsCount": 2,
+      "description": "Varied attempts for regression check",
+      "durationMinutes": 60,
+      "endTime": null,
+      "hasCoding": true,
+      "hasMcq": true,
+      "id": "sn-contest",
+      "mcqMode": "MANUAL",
+      "mcqQuestionsCount": 3,
+      "proctoringConfig": {
+        "copyPasteInterceptionEnabled": true,
+        "fullscreenExitEnabled": true,
+        "onScreenKeyboardEnabled": false,
+        "syntaxHelperEnabled": false,
+        "tabSwitchEnabled": true
+      },
+      "revealPoolAfterCompletion": false,
+      "slug": "safety-net-contest",
+      "startTime": null,
+      "status": "PUBLISHED",
+      "targetCollege": null,
+      "targetEmails": [],
+      "title": "Safety Net Contest",
+      "totalPoints": 100
+    },
+    "highestScore": 87.5,
+    "inProgressCount": 6,
+    "limit": 10,
+    "lowestScore": 0.0,
+    "mcqStats": {
+      "questions": [
+        {
+          "accuracyRate": 65.4,
+          "category": "DSA",
+          "correctCount": 17,
+          "difficulty": "EASY",
+          "questionId": "sn-mcq-id-0",
+          "title": "MCQ 0",
+          "totalAttempts": 26
+        },
+        {
+          "accuracyRate": 38.5,
+          "category": "DSA",
+          "correctCount": 10,
+          "difficulty": "MEDIUM",
+          "questionId": "sn-mcq-id-1",
+          "title": "MCQ 1",
+          "totalAttempts": 26
+        },
+        {
+          "accuracyRate": 19.2,
+          "category": "OS",
+          "correctCount": 5,
+          "difficulty": "MEDIUM",
+          "questionId": "sn-mcq-id-2",
+          "title": "MCQ 2",
+          "totalAttempts": 26
+        }
+      ],
+      "totalQuestions": 3
+    },
+    "medianScore": 39.5,
+    "page": 1,
+    "proctoringStats": {
+      "cleanCandidatesCount": 24,
+      "cleanRate": 75.0,
+      "flaggedCandidatesCount": 8,
+      "highRiskCandidatesCount": 4,
+      "totalCopyPasteAttempts": 4,
+      "totalFullscreenExits": 8,
+      "totalInfractions": 28,
+      "totalTabSwitches": 16
+    },
+    "scoreDistribution": [
+      {
+        "count": 5,
+        "percentage": 19.2,
+        "range": "0-20%"
+      },
+      {
+        "count": 8,
+        "percentage": 30.8,
+        "range": "21-40%"
+      },
+      {
+        "count": 8,
+        "percentage": 30.8,
+        "range": "41-60%"
+      },
+      {
+        "count": 3,
+        "percentage": 11.5,
+        "range": "61-80%"
+      },
+      {
+        "count": 2,
+        "percentage": 7.7,
+        "range": "81-100%"
+      }
+    ],
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-03",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 1,
+        "status": "SUBMITTED",
+        "studentEmail": "stu03@example.com",
+        "studentId": "sn-stu-03",
+        "studentName": "Student 03",
+        "submissionId": "sn-sess-03",
+        "submittedAt": "2026-12-20T10:23:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1290,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-15",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 2,
+        "status": "SUBMITTED",
+        "studentEmail": "stu15@example.com",
+        "studentId": "sn-stu-15",
+        "studentName": "Student 15",
+        "submissionId": "sn-sess-15",
+        "submittedAt": "2026-12-20T10:35:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1650,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-11",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 75.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 3,
+        "status": "SUBMITTED",
+        "studentEmail": "stu11@example.com",
+        "studentId": "sn-stu-11",
+        "studentName": "Student 11",
+        "submissionId": "sn-sess-11",
+        "submittedAt": "2026-12-20T10:31:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1530,
+        "totalScore": 75.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-06",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 70.8,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 4,
+        "status": "SUBMITTED",
+        "studentEmail": "stu06@example.com",
+        "studentId": "sn-stu-06",
+        "studentName": "Student 06",
+        "submissionId": "sn-sess-06",
+        "submittedAt": "2026-12-20T10:26:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1380,
+        "totalScore": 70.8
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-07",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 62.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 5,
+        "status": "SUBMITTED",
+        "studentEmail": "stu07@example.com",
+        "studentId": "sn-stu-07",
+        "studentName": "Student 07",
+        "submissionId": "sn-sess-07",
+        "submittedAt": "2026-12-20T10:27:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1410,
+        "totalScore": 62.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-02",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 6,
+        "status": "SUBMITTED",
+        "studentEmail": "stu02@example.com",
+        "studentId": "sn-stu-02",
+        "studentName": "Student 02",
+        "submissionId": "sn-sess-02",
+        "submittedAt": "2026-12-20T10:22:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1260,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-14",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 7,
+        "status": "SUBMITTED",
+        "studentEmail": "stu14@example.com",
+        "studentId": "sn-stu-14",
+        "studentName": "Student 14",
+        "submissionId": "sn-sess-14",
+        "submittedAt": "2026-12-20T10:34:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1620,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-09",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 1,
+        "mcqScore": 33.3,
+        "mcqTotalCount": 3,
+        "percentage": 54.1,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 8,
+        "status": "SUBMITTED",
+        "studentEmail": "stu09@example.com",
+        "studentId": "sn-stu-09",
+        "studentName": "Student 09",
+        "submissionId": "sn-sess-09",
+        "submittedAt": "2026-12-20T10:29:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1470,
+        "totalScore": 54.1
+      },
+      {
+        "checking": true,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-23",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 50.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 9,
+        "status": "SUBMITTED",
+        "studentEmail": "stu23@example.com",
+        "studentId": "sn-stu-23",
+        "studentName": "Student 23",
+        "submissionId": "sn-sess-23",
+        "submittedAt": "2026-12-20T10:43:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1890,
+        "totalScore": 50.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-10",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 45.9,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 10,
+        "status": "SUBMITTED",
+        "studentEmail": "stu10@example.com",
+        "studentId": "sn-stu-10",
+        "studentName": "Student 10",
+        "submissionId": "sn-sess-10",
+        "submittedAt": "2026-12-20T10:30:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1500,
+        "totalScore": 45.9
+      }
+    ],
+    "totalCandidates": 32,
+    "totalPages": 4,
+    "totalSubmissions": 32
+  },
+  "candidate_00": {
+    "codingBreakdown": [
+      {
+        "difficulty": "EASY",
+        "passedTestCases": 2,
+        "percentage": 100.0,
+        "questionId": "sn-code-id-0",
+        "score": 100.0,
+        "status": "ACCEPTED",
+        "submissionId": "sub-00-0",
+        "title": "Code 0",
+        "totalTestCases": 2
+      },
+      {
+        "difficulty": "HARD",
+        "passedTestCases": 1,
+        "percentage": 50.0,
+        "questionId": "sn-code-id-1",
+        "score": 50.0,
+        "status": "PARTIAL",
+        "submissionId": "sub-00-1",
+        "title": "Code 1",
+        "totalTestCases": 2
+      }
+    ],
+    "codingProblemsAttempted": 2,
+    "codingQuestions": [
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "EASY",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-0",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-0",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 0",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 0"
+      },
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "HARD",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-1",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-1",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 1",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 1"
+      }
+    ],
+    "codingScore": 75.0,
+    "codingState": {
+      "sn-code-id-0": {
+        "code": {
+          "python": "print(0)"
+        },
+        "lastLanguage": "python",
+        "lastSubmissionId": "sub-00-0",
+        "passPercentage": 100.0,
+        "passedTestCases": 2,
+        "status": "ACCEPTED",
+        "totalTestCases": 2
+      },
+      "sn-code-id-1": {
+        "code": {
+          "java": "print(0)"
+        },
+        "lastLanguage": "java",
+        "lastSubmissionId": "sub-00-1",
+        "passPercentage": 50.0,
+        "passedTestCases": 1,
+        "status": "SUBMITTED",
+        "totalTestCases": 2
+      }
+    },
+    "codingTotalCount": 2,
+    "contestId": "sn-contest",
+    "id": "sn-sess-00",
+    "isAutoSubmitted": true,
+    "maxCodingScore": 100.0,
+    "maxMcqScore": 100.0,
+    "maxTotalScore": 100.0,
+    "mcqAnswers": {
+      "sn-mcq-id-0": "o-0-b",
+      "sn-mcq-id-1": "o-1-b",
+      "sn-mcq-id-2": "o-2-b"
+    },
+    "mcqBreakdown": [
+      {
+        "category": "DSA",
+        "correctOptionId": "o-0-a",
+        "difficulty": "EASY",
+        "explanation": "Explanation 0",
+        "isCorrect": false,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-0-a",
+            "imageUrl": null,
+            "isCorrect": true,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-0-b",
+            "imageUrl": null,
+            "isCorrect": false,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "pointsAwarded": 0,
+        "questionId": "sn-mcq-id-0",
+        "selectedOptionId": "o-0-b",
+        "statement": "Choose answer 0",
+        "title": "MCQ 0"
+      },
+      {
+        "category": "DSA",
+        "correctOptionId": "o-1-a",
+        "difficulty": "MEDIUM",
+        "explanation": "Explanation 1",
+        "isCorrect": false,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-1-a",
+            "imageUrl": null,
+            "isCorrect": true,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-1-b",
+            "imageUrl": null,
+            "isCorrect": false,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "pointsAwarded": 0,
+        "questionId": "sn-mcq-id-1",
+        "selectedOptionId": "o-1-b",
+        "statement": "Choose answer 1",
+        "title": "MCQ 1"
+      },
+      {
+        "category": "OS",
+        "correctOptionId": "o-2-a",
+        "difficulty": "MEDIUM",
+        "explanation": "Explanation 2",
+        "isCorrect": false,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-2-a",
+            "imageUrl": null,
+            "isCorrect": true,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "explanation": null,
+            "id": "o-2-b",
+            "imageUrl": null,
+            "isCorrect": false,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "pointsAwarded": 0,
+        "questionId": "sn-mcq-id-2",
+        "selectedOptionId": "o-2-b",
+        "statement": "Choose answer 2",
+        "title": "MCQ 2"
+      }
+    ],
+    "mcqCorrectCount": 0,
+    "mcqPercentage": 0.0,
+    "mcqQuestions": [
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "EASY",
+        "id": "sn-mcq-id-0",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-0",
+        "statement": "Choose answer 0",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 0",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-1",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-1",
+        "statement": "Choose answer 1",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 1",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "OS",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-2",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-2",
+        "statement": "Choose answer 2",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 2",
+        "updatedBy": "admin",
+        "version": 1
+      }
+    ],
+    "mcqScore": 0.0,
+    "mcqSubmittedAt": {},
+    "mcqTotalCount": 3,
+    "percentage": 37.5,
+    "proctoring": {
+      "copyPasteAttempts": 1,
+      "fullscreenExitCount": 1,
+      "tabSwitchCount": 3,
+      "violationsLog": [
+        {
+          "timestamp": "2026-12-20T10:00:00+00:00",
+          "type": "TAB_SWITCH"
+        }
+      ]
+    },
+    "proctoringConfig": {
+      "copyPasteInterceptionEnabled": true,
+      "fullscreenExitEnabled": true,
+      "tabSwitchEnabled": true
+    },
+    "reviewedQuestionIds": [
+      "sn-mcq-id-0"
+    ],
+    "sections": {
+      "coding": true,
+      "mcq": true
+    },
+    "status": "SUBMITTED",
+    "studentEmail": "stu00@example.com",
+    "studentId": "sn-stu-00",
+    "studentName": "Student 00",
+    "submissionId": "sn-sess-00",
+    "submits": [],
+    "submittedAt": "2026-12-20T10:20:00+00:00",
+    "timeSpentSeconds": 1200,
+    "totalScore": 37.5
+  },
+  "get_contest": {
+    "codingConfig": {
+      "enabled": true,
+      "mode": "MANUAL",
+      "pointsPerQuestion": 10,
+      "questionIds": [
+        "sn-code-id-0",
+        "sn-code-id-1"
+      ],
+      "randomRules": [],
+      "totalQuestions": 2
+    },
+    "createdBy": "sn-admin@example.com",
+    "description": "Varied attempts for regression check",
+    "durationMinutes": 60,
+    "endTime": null,
+    "endedAt": null,
+    "hasCoding": true,
+    "hasMcq": true,
+    "id": "sn-contest",
+    "mcqConfig": {
+      "enabled": true,
+      "mode": "MANUAL",
+      "pointsPerQuestion": 1,
+      "questionIds": [
+        "sn-mcq-id-0",
+        "sn-mcq-id-1",
+        "sn-mcq-id-2"
+      ],
+      "randomRules": [],
+      "totalQuestions": 3
+    },
+    "proctoringConfig": {
+      "copyPasteInterceptionEnabled": true,
+      "fullscreenExitEnabled": true,
+      "onScreenKeyboardEnabled": false,
+      "syntaxHelperEnabled": false,
+      "tabSwitchEnabled": true
+    },
+    "revealPoolAfterCompletion": false,
+    "slug": "safety-net-contest",
+    "startTime": null,
+    "status": "PUBLISHED",
+    "targetCollege": null,
+    "targetEmails": [],
+    "title": "Safety Net Contest",
+    "totalPoints": 100
+  },
+  "list_admin": [
+    {
+      "codingMode": "MANUAL",
+      "codingQuestionsCount": 2,
+      "description": "Varied attempts for regression check",
+      "durationMinutes": 60,
+      "endTime": null,
+      "hasCoding": true,
+      "hasMcq": true,
+      "id": "sn-contest",
+      "mcqMode": "MANUAL",
+      "mcqQuestionsCount": 3,
+      "proctoringConfig": {
+        "copyPasteInterceptionEnabled": true,
+        "fullscreenExitEnabled": true,
+        "onScreenKeyboardEnabled": false,
+        "syntaxHelperEnabled": false,
+        "tabSwitchEnabled": true
+      },
+      "revealPoolAfterCompletion": false,
+      "slug": "safety-net-contest",
+      "startTime": null,
+      "status": "PUBLISHED",
+      "targetCollege": null,
+      "targetEmails": [],
+      "title": "Safety Net Contest",
+      "totalPoints": 100
+    }
+  ],
+  "result_00": {
+    "changed": true,
+    "submission": {
+      "codingBreakdown": [
+        {
+          "difficulty": "EASY",
+          "passedTestCases": 2,
+          "pending": false,
+          "percentage": 100.0,
+          "questionId": "sn-code-id-0",
+          "score": 100.0,
+          "status": "ACCEPTED",
+          "submissionId": "sub-00-0",
+          "submittedAt": null,
+          "systemError": false,
+          "timeSpentSeconds": null,
+          "title": "Code 0",
+          "totalTestCases": 2
+        },
+        {
+          "difficulty": "HARD",
+          "passedTestCases": 1,
+          "pending": false,
+          "percentage": 50.0,
+          "questionId": "sn-code-id-1",
+          "score": 50.0,
+          "status": "PARTIAL",
+          "submissionId": "sub-00-1",
+          "submittedAt": null,
+          "systemError": false,
+          "timeSpentSeconds": null,
+          "title": "Code 1",
+          "totalTestCases": 2
+        }
+      ],
+      "codingProblemsAttempted": 2,
+      "codingScore": 75.0,
+      "codingState": null,
+      "codingTotalCount": 2,
+      "contestId": "sn-contest",
+      "isAutoSubmitted": true,
+      "maxCodingScore": 100.0,
+      "maxMcqScore": 100.0,
+      "maxTotalScore": 100.0,
+      "mcqBreakdown": [
+        {
+          "category": "DSA",
+          "codeLanguage": null,
+          "codeSnippet": null,
+          "correctOptionId": "o-0-a",
+          "correctOptionLabel": null,
+          "correctOptionText": null,
+          "difficulty": "EASY",
+          "explanation": "Explanation 0",
+          "imageUrl": null,
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-0-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-0-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-0",
+          "selectedOptionId": "o-0-b",
+          "selectedOptionLabel": null,
+          "selectedOptionText": null,
+          "statement": "Choose answer 0",
+          "submittedAt": null,
+          "title": "MCQ 0"
+        },
+        {
+          "category": "DSA",
+          "codeLanguage": null,
+          "codeSnippet": null,
+          "correctOptionId": "o-1-a",
+          "correctOptionLabel": null,
+          "correctOptionText": null,
+          "difficulty": "MEDIUM",
+          "explanation": "Explanation 1",
+          "imageUrl": null,
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-1-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-1-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-1",
+          "selectedOptionId": "o-1-b",
+          "selectedOptionLabel": null,
+          "selectedOptionText": null,
+          "statement": "Choose answer 1",
+          "submittedAt": null,
+          "title": "MCQ 1"
+        },
+        {
+          "category": "OS",
+          "codeLanguage": null,
+          "codeSnippet": null,
+          "correctOptionId": "o-2-a",
+          "correctOptionLabel": null,
+          "correctOptionText": null,
+          "difficulty": "MEDIUM",
+          "explanation": "Explanation 2",
+          "imageUrl": null,
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-2-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-2-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-2",
+          "selectedOptionId": "o-2-b",
+          "selectedOptionLabel": null,
+          "selectedOptionText": null,
+          "statement": "Choose answer 2",
+          "submittedAt": null,
+          "title": "MCQ 2"
+        }
+      ],
+      "mcqCorrectCount": 0,
+      "mcqPercentage": 0.0,
+      "mcqScore": 0.0,
+      "mcqTotalCount": 3,
+      "pendingSubmits": [],
+      "percentage": 37.5,
+      "proctoring": {
+        "copyPasteAttempts": 1,
+        "fullscreenExitCount": 1,
+        "tabSwitchCount": 3,
+        "violationsLog": [
+          {
+            "details": null,
+            "timestamp": "2026-12-20T10:00:00+00:00",
+            "type": "TAB_SWITCH"
+          }
+        ]
+      },
+      "status": "SUBMITTED",
+      "studentEmail": "stu00@example.com",
+      "studentId": "sn-stu-00",
+      "submissionId": "sn-sess-00",
+      "submittedAt": "2026-12-20T10:20:00+00:00",
+      "timeSpentSeconds": 1200,
+      "totalScore": 37.5
+    }
+  },
+  "result_pending": {
+    "changed": false,
+    "submission": null
+  },
+  "start_finished": {
+    "alreadySubmitted": true,
+    "codingQuestionPool": [],
+    "codingQuestions": [
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "EASY",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-0",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-0",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 0",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 0"
+      },
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "HARD",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-1",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-1",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 1",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 1"
+      }
+    ],
+    "codingState": {
+      "sn-code-id-0": {
+        "bestVerdict": null,
+        "code": {
+          "python": "print(0)"
+        },
+        "lastLanguage": "python",
+        "lastSubmissionId": "sub-00-0",
+        "passPercentage": 100.0,
+        "passedTestCases": 2,
+        "status": "ACCEPTED",
+        "submittedAt": null,
+        "timeSpentSeconds": null,
+        "totalTestCases": 2
+      },
+      "sn-code-id-1": {
+        "bestVerdict": null,
+        "code": {
+          "java": "print(0)"
+        },
+        "lastLanguage": "java",
+        "lastSubmissionId": "sub-00-1",
+        "passPercentage": 50.0,
+        "passedTestCases": 1,
+        "status": "SUBMITTED",
+        "submittedAt": null,
+        "timeSpentSeconds": null,
+        "totalTestCases": 2
+      }
+    },
+    "contest": {
+      "codingConfig": {
+        "enabled": true,
+        "mode": "MANUAL",
+        "pointsPerQuestion": 10,
+        "questionIds": [
+          "sn-code-id-0",
+          "sn-code-id-1"
+        ],
+        "randomRules": [],
+        "totalQuestions": 2
+      },
+      "createdBy": "sn-admin@example.com",
+      "description": "Varied attempts for regression check",
+      "durationMinutes": 60,
+      "endTime": null,
+      "endedAt": null,
+      "hasCoding": true,
+      "hasMcq": true,
+      "id": "sn-contest",
+      "mcqConfig": {
+        "enabled": true,
+        "mode": "MANUAL",
+        "pointsPerQuestion": 1,
+        "questionIds": [
+          "sn-mcq-id-0",
+          "sn-mcq-id-1",
+          "sn-mcq-id-2"
+        ],
+        "randomRules": [],
+        "totalQuestions": 3
+      },
+      "proctoringConfig": {
+        "copyPasteInterceptionEnabled": true,
+        "fullscreenExitEnabled": true,
+        "onScreenKeyboardEnabled": false,
+        "syntaxHelperEnabled": false,
+        "tabSwitchEnabled": true
+      },
+      "revealPoolAfterCompletion": false,
+      "slug": "safety-net-contest",
+      "startTime": null,
+      "status": "PUBLISHED",
+      "targetCollege": null,
+      "targetEmails": [],
+      "title": "Safety Net Contest",
+      "totalPoints": 100
+    },
+    "mcqAnswers": {
+      "sn-mcq-id-0": "o-0-b",
+      "sn-mcq-id-1": "o-1-b",
+      "sn-mcq-id-2": "o-2-b"
+    },
+    "mcqQuestions": [
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "EASY",
+        "id": "sn-mcq-id-0",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-0",
+        "statement": "Choose answer 0",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 0",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-1",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-1",
+        "statement": "Choose answer 1",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 1",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "OS",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-2",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-2",
+        "statement": "Choose answer 2",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 2",
+        "updatedBy": "admin",
+        "version": 1
+      }
+    ],
+    "mcqSubmittedAt": {},
+    "proctoring": {
+      "copyPasteAttempts": 1,
+      "fullscreenExitCount": 1,
+      "tabSwitchCount": 3,
+      "violationsLog": [
+        {
+          "details": null,
+          "timestamp": "2026-12-20T10:00:00+00:00",
+          "type": "TAB_SWITCH"
+        }
+      ]
+    },
+    "proctoringConfig": {
+      "copyPasteInterceptionEnabled": true,
+      "fullscreenExitEnabled": true,
+      "onScreenKeyboardEnabled": false,
+      "syntaxHelperEnabled": false,
+      "tabSwitchEnabled": true
+    },
+    "reviewedQuestionIds": [
+      "sn-mcq-id-0"
+    ],
+    "sessionId": "sn-sess-00",
+    "submission": {
+      "codingBreakdown": [
+        {
+          "difficulty": "EASY",
+          "passedTestCases": 2,
+          "percentage": 100.0,
+          "questionId": "sn-code-id-0",
+          "score": 100.0,
+          "status": "ACCEPTED",
+          "submissionId": "sub-00-0",
+          "title": "Code 0",
+          "totalTestCases": 2
+        },
+        {
+          "difficulty": "HARD",
+          "passedTestCases": 1,
+          "percentage": 50.0,
+          "questionId": "sn-code-id-1",
+          "score": 50.0,
+          "status": "PARTIAL",
+          "submissionId": "sub-00-1",
+          "title": "Code 1",
+          "totalTestCases": 2
+        }
+      ],
+      "codingProblemsAttempted": 2,
+      "codingQuestions": [
+        {
+          "constraints": [
+            "n >= 1"
+          ],
+          "difficulty": "EASY",
+          "examples": [
+            {
+              "explanation": null,
+              "image": null,
+              "input": "1",
+              "output": "1"
+            }
+          ],
+          "executionLimits": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 2000
+          },
+          "id": "sn-code-id-0",
+          "languageLimits": {
+            "c": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "cpp": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "java": {
+              "memoryMb": 512,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "node": {
+              "memoryMb": 512,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "python": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            }
+          },
+          "points": 10,
+          "slug": "sn-code-0",
+          "starterCode": {
+            "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+            "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+            "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+            "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+            "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+          },
+          "statement": "Solve code 0",
+          "supportedLanguages": [
+            "python",
+            "c",
+            "cpp",
+            "java",
+            "node"
+          ],
+          "tags": [],
+          "title": "Code 0"
+        },
+        {
+          "constraints": [
+            "n >= 1"
+          ],
+          "difficulty": "HARD",
+          "examples": [
+            {
+              "explanation": null,
+              "image": null,
+              "input": "1",
+              "output": "1"
+            }
+          ],
+          "executionLimits": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 2000
+          },
+          "id": "sn-code-id-1",
+          "languageLimits": {
+            "c": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "cpp": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "java": {
+              "memoryMb": 512,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "node": {
+              "memoryMb": 512,
+              "outputKb": 1024,
+              "timeMs": 1000
+            },
+            "python": {
+              "memoryMb": 256,
+              "outputKb": 1024,
+              "timeMs": 1000
+            }
+          },
+          "points": 10,
+          "slug": "sn-code-1",
+          "starterCode": {
+            "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+            "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+            "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+            "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+            "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+          },
+          "statement": "Solve code 1",
+          "supportedLanguages": [
+            "python",
+            "c",
+            "cpp",
+            "java",
+            "node"
+          ],
+          "tags": [],
+          "title": "Code 1"
+        }
+      ],
+      "codingScore": 75.0,
+      "codingState": {
+        "sn-code-id-0": {
+          "code": {
+            "python": "print(0)"
+          },
+          "lastLanguage": "python",
+          "lastSubmissionId": "sub-00-0",
+          "passPercentage": 100.0,
+          "passedTestCases": 2,
+          "status": "ACCEPTED",
+          "totalTestCases": 2
+        },
+        "sn-code-id-1": {
+          "code": {
+            "java": "print(0)"
+          },
+          "lastLanguage": "java",
+          "lastSubmissionId": "sub-00-1",
+          "passPercentage": 50.0,
+          "passedTestCases": 1,
+          "status": "SUBMITTED",
+          "totalTestCases": 2
+        }
+      },
+      "codingTotalCount": 2,
+      "contestId": "sn-contest",
+      "id": "sn-sess-00",
+      "isAutoSubmitted": true,
+      "maxCodingScore": 100.0,
+      "maxMcqScore": 100.0,
+      "maxTotalScore": 100.0,
+      "mcqAnswers": {
+        "sn-mcq-id-0": "o-0-b",
+        "sn-mcq-id-1": "o-1-b",
+        "sn-mcq-id-2": "o-2-b"
+      },
+      "mcqBreakdown": [
+        {
+          "category": "DSA",
+          "correctOptionId": "o-0-a",
+          "difficulty": "EASY",
+          "explanation": "Explanation 0",
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-0-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-0-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-0",
+          "selectedOptionId": "o-0-b",
+          "statement": "Choose answer 0",
+          "title": "MCQ 0"
+        },
+        {
+          "category": "DSA",
+          "correctOptionId": "o-1-a",
+          "difficulty": "MEDIUM",
+          "explanation": "Explanation 1",
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-1-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-1-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-1",
+          "selectedOptionId": "o-1-b",
+          "statement": "Choose answer 1",
+          "title": "MCQ 1"
+        },
+        {
+          "category": "OS",
+          "correctOptionId": "o-2-a",
+          "difficulty": "MEDIUM",
+          "explanation": "Explanation 2",
+          "isCorrect": false,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-2-a",
+              "imageUrl": null,
+              "isCorrect": true,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "explanation": null,
+              "id": "o-2-b",
+              "imageUrl": null,
+              "isCorrect": false,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "pointsAwarded": 0,
+          "questionId": "sn-mcq-id-2",
+          "selectedOptionId": "o-2-b",
+          "statement": "Choose answer 2",
+          "title": "MCQ 2"
+        }
+      ],
+      "mcqCorrectCount": 0,
+      "mcqPercentage": 0.0,
+      "mcqQuestions": [
+        {
+          "category": "DSA",
+          "codeLanguage": "python",
+          "codeSnippet": null,
+          "createdBy": "admin",
+          "difficulty": "EASY",
+          "id": "sn-mcq-id-0",
+          "imageUrl": null,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-0-a",
+              "imageUrl": null,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-0-b",
+              "imageUrl": null,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "points": 1,
+          "questionType": "text",
+          "slug": "sn-mcq-0",
+          "statement": "Choose answer 0",
+          "status": "PUBLISHED",
+          "tags": [],
+          "title": "MCQ 0",
+          "updatedBy": "admin",
+          "version": 1
+        },
+        {
+          "category": "DSA",
+          "codeLanguage": "python",
+          "codeSnippet": null,
+          "createdBy": "admin",
+          "difficulty": "MEDIUM",
+          "id": "sn-mcq-id-1",
+          "imageUrl": null,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-1-a",
+              "imageUrl": null,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-1-b",
+              "imageUrl": null,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "points": 1,
+          "questionType": "text",
+          "slug": "sn-mcq-1",
+          "statement": "Choose answer 1",
+          "status": "PUBLISHED",
+          "tags": [],
+          "title": "MCQ 1",
+          "updatedBy": "admin",
+          "version": 1
+        },
+        {
+          "category": "OS",
+          "codeLanguage": "python",
+          "codeSnippet": null,
+          "createdBy": "admin",
+          "difficulty": "MEDIUM",
+          "id": "sn-mcq-id-2",
+          "imageUrl": null,
+          "options": [
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-2-a",
+              "imageUrl": null,
+              "text": "Right",
+              "type": "text"
+            },
+            {
+              "code": null,
+              "codeLanguage": "python",
+              "id": "o-2-b",
+              "imageUrl": null,
+              "text": "Wrong",
+              "type": "text"
+            }
+          ],
+          "points": 1,
+          "questionType": "text",
+          "slug": "sn-mcq-2",
+          "statement": "Choose answer 2",
+          "status": "PUBLISHED",
+          "tags": [],
+          "title": "MCQ 2",
+          "updatedBy": "admin",
+          "version": 1
+        }
+      ],
+      "mcqScore": 0.0,
+      "mcqSubmittedAt": {},
+      "mcqTotalCount": 3,
+      "percentage": 37.5,
+      "proctoring": {
+        "copyPasteAttempts": 1,
+        "fullscreenExitCount": 1,
+        "tabSwitchCount": 3,
+        "violationsLog": [
+          {
+            "timestamp": "2026-12-20T10:00:00+00:00",
+            "type": "TAB_SWITCH"
+          }
+        ]
+      },
+      "proctoringConfig": {
+        "copyPasteInterceptionEnabled": true,
+        "fullscreenExitEnabled": true,
+        "tabSwitchEnabled": true
+      },
+      "reviewedQuestionIds": [
+        "sn-mcq-id-0"
+      ],
+      "sections": {
+        "coding": true,
+        "mcq": true
+      },
+      "status": "SUBMITTED",
+      "studentEmail": "stu00@example.com",
+      "studentId": "sn-stu-00",
+      "studentName": "Student 00",
+      "submissionId": "sn-sess-00",
+      "submits": [],
+      "submittedAt": "2026-12-20T10:20:00+00:00",
+      "timeSpentSeconds": 1200,
+      "totalScore": 37.5
+    },
+    "timeSpentSeconds": 1200
+  },
+  "start_running": {
+    "alreadySubmitted": false,
+    "codingQuestionPool": [],
+    "codingQuestions": [
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "EASY",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-0",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-0",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 0",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 0"
+      },
+      {
+        "constraints": [
+          "n >= 1"
+        ],
+        "difficulty": "HARD",
+        "examples": [
+          {
+            "explanation": null,
+            "image": null,
+            "input": "1",
+            "output": "1"
+          }
+        ],
+        "executionLimits": {
+          "memoryMb": 256,
+          "outputKb": 1024,
+          "timeMs": 2000
+        },
+        "id": "sn-code-id-1",
+        "languageLimits": {
+          "c": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "cpp": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "java": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "node": {
+            "memoryMb": 512,
+            "outputKb": 1024,
+            "timeMs": 1000
+          },
+          "python": {
+            "memoryMb": 256,
+            "outputKb": 1024,
+            "timeMs": 1000
+          }
+        },
+        "points": 10,
+        "slug": "sn-code-1",
+        "starterCode": {
+          "c": "#include <stdio.h>\n\nvoid solve(void) {\n    // Write your solution here\n}\n",
+          "cpp": "#include <iostream>\nusing namespace std;\n\nclass Solution {\npublic:\n    void solve() {\n        // Write your solution here\n    }\n};\n",
+          "java": "import java.util.*;\n\nclass Solution {\n    public void solve() {\n        // Write your solution here\n    }\n}\n",
+          "node": "class Solution {\n    solve() {\n        // Write your solution here\n    }\n}\n",
+          "python": "class Solution:\n    def solve(self) -> None:\n        # Write your solution here\n        pass\n"
+        },
+        "statement": "Solve code 1",
+        "supportedLanguages": [
+          "python",
+          "c",
+          "cpp",
+          "java",
+          "node"
+        ],
+        "tags": [],
+        "title": "Code 1"
+      }
+    ],
+    "codingState": {
+      "sn-code-id-0": {
+        "bestVerdict": null,
+        "code": {
+          "python": "print(26)"
+        },
+        "lastLanguage": "python",
+        "lastSubmissionId": "sub-26-0",
+        "passPercentage": 0.0,
+        "passedTestCases": 0,
+        "status": "SUBMITTED",
+        "submittedAt": null,
+        "timeSpentSeconds": null,
+        "totalTestCases": 2
+      },
+      "sn-code-id-1": {
+        "bestVerdict": null,
+        "code": {
+          "java": "print(26)"
+        },
+        "lastLanguage": "java",
+        "lastSubmissionId": "sub-26-1",
+        "passPercentage": 100.0,
+        "passedTestCases": 2,
+        "status": "ACCEPTED",
+        "submittedAt": null,
+        "timeSpentSeconds": null,
+        "totalTestCases": 2
+      }
+    },
+    "contest": {
+      "codingConfig": {
+        "enabled": true,
+        "mode": "MANUAL",
+        "pointsPerQuestion": 10,
+        "questionIds": [
+          "sn-code-id-0",
+          "sn-code-id-1"
+        ],
+        "randomRules": [],
+        "totalQuestions": 2
+      },
+      "createdBy": "sn-admin@example.com",
+      "description": "Varied attempts for regression check",
+      "durationMinutes": 60,
+      "endTime": null,
+      "endedAt": null,
+      "hasCoding": true,
+      "hasMcq": true,
+      "id": "sn-contest",
+      "mcqConfig": {
+        "enabled": true,
+        "mode": "MANUAL",
+        "pointsPerQuestion": 1,
+        "questionIds": [
+          "sn-mcq-id-0",
+          "sn-mcq-id-1",
+          "sn-mcq-id-2"
+        ],
+        "randomRules": [],
+        "totalQuestions": 3
+      },
+      "proctoringConfig": {
+        "copyPasteInterceptionEnabled": true,
+        "fullscreenExitEnabled": true,
+        "onScreenKeyboardEnabled": false,
+        "syntaxHelperEnabled": false,
+        "tabSwitchEnabled": true
+      },
+      "revealPoolAfterCompletion": false,
+      "slug": "safety-net-contest",
+      "startTime": null,
+      "status": "PUBLISHED",
+      "targetCollege": null,
+      "targetEmails": [],
+      "title": "Safety Net Contest",
+      "totalPoints": 100
+    },
+    "mcqAnswers": {
+      "sn-mcq-id-0": "o-0-a",
+      "sn-mcq-id-1": "o-1-a",
+      "sn-mcq-id-2": "o-2-b"
+    },
+    "mcqQuestions": [
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "EASY",
+        "id": "sn-mcq-id-0",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-0-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-0",
+        "statement": "Choose answer 0",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 0",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "DSA",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-1",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-1-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-1",
+        "statement": "Choose answer 1",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 1",
+        "updatedBy": "admin",
+        "version": 1
+      },
+      {
+        "category": "OS",
+        "codeLanguage": "python",
+        "codeSnippet": null,
+        "createdBy": "admin",
+        "difficulty": "MEDIUM",
+        "id": "sn-mcq-id-2",
+        "imageUrl": null,
+        "options": [
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-a",
+            "imageUrl": null,
+            "text": "Right",
+            "type": "text"
+          },
+          {
+            "code": null,
+            "codeLanguage": "python",
+            "id": "o-2-b",
+            "imageUrl": null,
+            "text": "Wrong",
+            "type": "text"
+          }
+        ],
+        "points": 1,
+        "questionType": "text",
+        "slug": "sn-mcq-2",
+        "statement": "Choose answer 2",
+        "status": "PUBLISHED",
+        "tags": [],
+        "title": "MCQ 2",
+        "updatedBy": "admin",
+        "version": 1
+      }
+    ],
+    "mcqSubmittedAt": {},
+    "proctoring": {
+      "copyPasteAttempts": 0,
+      "fullscreenExitCount": 0,
+      "tabSwitchCount": 0,
+      "violationsLog": []
+    },
+    "proctoringConfig": {
+      "copyPasteInterceptionEnabled": true,
+      "fullscreenExitEnabled": true,
+      "onScreenKeyboardEnabled": false,
+      "syntaxHelperEnabled": false,
+      "tabSwitchEnabled": true
+    },
+    "reviewedQuestionIds": [],
+    "sessionId": "sn-sess-26",
+    "submission": null,
+    "timeSpentSeconds": 600
+  },
+  "subs_clean": {
+    "checkingCount": 2,
+    "limit": 10,
+    "page": 1,
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-03",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 1,
+        "status": "SUBMITTED",
+        "studentEmail": "stu03@example.com",
+        "studentId": "sn-stu-03",
+        "studentName": "Student 03",
+        "submissionId": "sn-sess-03",
+        "submittedAt": "2026-12-20T10:23:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1290,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-15",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 2,
+        "status": "SUBMITTED",
+        "studentEmail": "stu15@example.com",
+        "studentId": "sn-stu-15",
+        "studentName": "Student 15",
+        "submissionId": "sn-sess-15",
+        "submittedAt": "2026-12-20T10:35:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1650,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-11",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 75.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 3,
+        "status": "SUBMITTED",
+        "studentEmail": "stu11@example.com",
+        "studentId": "sn-stu-11",
+        "studentName": "Student 11",
+        "submissionId": "sn-sess-11",
+        "submittedAt": "2026-12-20T10:31:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1530,
+        "totalScore": 75.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-06",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 70.8,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 4,
+        "status": "SUBMITTED",
+        "studentEmail": "stu06@example.com",
+        "studentId": "sn-stu-06",
+        "studentName": "Student 06",
+        "submissionId": "sn-sess-06",
+        "submittedAt": "2026-12-20T10:26:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1380,
+        "totalScore": 70.8
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-07",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 62.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 5,
+        "status": "SUBMITTED",
+        "studentEmail": "stu07@example.com",
+        "studentId": "sn-stu-07",
+        "studentName": "Student 07",
+        "submissionId": "sn-sess-07",
+        "submittedAt": "2026-12-20T10:27:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1410,
+        "totalScore": 62.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-02",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 6,
+        "status": "SUBMITTED",
+        "studentEmail": "stu02@example.com",
+        "studentId": "sn-stu-02",
+        "studentName": "Student 02",
+        "submissionId": "sn-sess-02",
+        "submittedAt": "2026-12-20T10:22:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1260,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-14",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 7,
+        "status": "SUBMITTED",
+        "studentEmail": "stu14@example.com",
+        "studentId": "sn-stu-14",
+        "studentName": "Student 14",
+        "submissionId": "sn-sess-14",
+        "submittedAt": "2026-12-20T10:34:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1620,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-09",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 1,
+        "mcqScore": 33.3,
+        "mcqTotalCount": 3,
+        "percentage": 54.1,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 8,
+        "status": "SUBMITTED",
+        "studentEmail": "stu09@example.com",
+        "studentId": "sn-stu-09",
+        "studentName": "Student 09",
+        "submissionId": "sn-sess-09",
+        "submittedAt": "2026-12-20T10:29:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1470,
+        "totalScore": 54.1
+      },
+      {
+        "checking": true,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-23",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 50.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 9,
+        "status": "SUBMITTED",
+        "studentEmail": "stu23@example.com",
+        "studentId": "sn-stu-23",
+        "studentName": "Student 23",
+        "submissionId": "sn-sess-23",
+        "submittedAt": "2026-12-20T10:43:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1890,
+        "totalScore": 50.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-10",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 45.9,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 10,
+        "status": "SUBMITTED",
+        "studentEmail": "stu10@example.com",
+        "studentId": "sn-stu-10",
+        "studentName": "Student 10",
+        "submissionId": "sn-sess-10",
+        "submittedAt": "2026-12-20T10:30:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1500,
+        "totalScore": 45.9
+      }
+    ],
+    "totalPages": 3,
+    "totalSubmissions": 24
+  },
+  "subs_flagged": {
+    "checkingCount": 2,
+    "limit": 10,
+    "page": 1,
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-00",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 14,
+        "status": "SUBMITTED",
+        "studentEmail": "stu00@example.com",
+        "studentId": "sn-stu-00",
+        "studentName": "Student 00",
+        "submissionId": "sn-sess-00",
+        "submittedAt": "2026-12-20T10:20:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1200,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-12",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 15,
+        "status": "SUBMITTED",
+        "studentEmail": "stu12@example.com",
+        "studentId": "sn-stu-12",
+        "studentName": "Student 12",
+        "submissionId": "sn-sess-12",
+        "submittedAt": "2026-12-20T10:32:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1560,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-24",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 17,
+        "status": "SUBMITTED",
+        "studentEmail": "stu24@example.com",
+        "studentId": "sn-stu-24",
+        "studentName": "Student 24",
+        "submissionId": "sn-sess-24",
+        "submittedAt": "2026-12-20T10:44:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1920,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-08",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 25.0,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 21,
+        "status": "SUBMITTED",
+        "studentEmail": "stu08@example.com",
+        "studentId": "sn-stu-08",
+        "studentName": "Student 08",
+        "submissionId": "sn-sess-08",
+        "submittedAt": "2026-12-20T10:28:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1440,
+        "totalScore": 25.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-04",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 12.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 23,
+        "status": "SUBMITTED",
+        "studentEmail": "stu04@example.com",
+        "studentId": "sn-stu-04",
+        "studentName": "Student 04",
+        "submissionId": "sn-sess-04",
+        "submittedAt": "2026-12-20T10:24:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1320,
+        "totalScore": 12.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 0,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-28",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 27,
+        "status": "IN_PROGRESS",
+        "studentEmail": "stu28@example.com",
+        "studentId": "sn-stu-28",
+        "studentName": "Student 28",
+        "submissionId": "sn-sess-28",
+        "submittedAt": null,
+        "systemErrors": [],
+        "timeSpentSeconds": 600,
+        "totalScore": 0.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 0,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-16",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 31,
+        "status": "SUBMITTED",
+        "studentEmail": "stu16@example.com",
+        "studentId": "sn-stu-16",
+        "studentName": "Student 16",
+        "submissionId": "sn-sess-16",
+        "submittedAt": "2026-12-20T10:36:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1680,
+        "totalScore": 0.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-20",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 32,
+        "status": "SUBMITTED",
+        "studentEmail": "stu20@example.com",
+        "studentId": "sn-stu-20",
+        "studentName": "Student 20",
+        "submissionId": "sn-sess-20",
+        "submittedAt": "2026-12-20T10:40:00+00:00",
+        "systemErrors": [
+          "sn-code-id-1"
+        ],
+        "timeSpentSeconds": 1800,
+        "totalScore": 0.0
+      }
+    ],
+    "totalPages": 1,
+    "totalSubmissions": 8
+  },
+  "subs_infractions": {
+    "checkingCount": 2,
+    "limit": 10,
+    "page": 1,
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-00",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 14,
+        "status": "SUBMITTED",
+        "studentEmail": "stu00@example.com",
+        "studentId": "sn-stu-00",
+        "studentName": "Student 00",
+        "submissionId": "sn-sess-00",
+        "submittedAt": "2026-12-20T10:20:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1200,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-24",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 17,
+        "status": "SUBMITTED",
+        "studentEmail": "stu24@example.com",
+        "studentId": "sn-stu-24",
+        "studentName": "Student 24",
+        "submissionId": "sn-sess-24",
+        "submittedAt": "2026-12-20T10:44:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1920,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-08",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 25.0,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 21,
+        "status": "SUBMITTED",
+        "studentEmail": "stu08@example.com",
+        "studentId": "sn-stu-08",
+        "studentName": "Student 08",
+        "submissionId": "sn-sess-08",
+        "submittedAt": "2026-12-20T10:28:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1440,
+        "totalScore": 25.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 0,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-16",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 1,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 3,
+          "violationsLog": []
+        },
+        "rank": 31,
+        "status": "SUBMITTED",
+        "studentEmail": "stu16@example.com",
+        "studentId": "sn-stu-16",
+        "studentName": "Student 16",
+        "submissionId": "sn-sess-16",
+        "submittedAt": "2026-12-20T10:36:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1680,
+        "totalScore": 0.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-12",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 37.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 15,
+        "status": "SUBMITTED",
+        "studentEmail": "stu12@example.com",
+        "studentId": "sn-stu-12",
+        "studentName": "Student 12",
+        "submissionId": "sn-sess-12",
+        "submittedAt": "2026-12-20T10:32:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1560,
+        "totalScore": 37.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-04",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 12.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 23,
+        "status": "SUBMITTED",
+        "studentEmail": "stu04@example.com",
+        "studentId": "sn-stu-04",
+        "studentName": "Student 04",
+        "submissionId": "sn-sess-04",
+        "submittedAt": "2026-12-20T10:24:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1320,
+        "totalScore": 12.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 0,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-28",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 27,
+        "status": "IN_PROGRESS",
+        "studentEmail": "stu28@example.com",
+        "studentId": "sn-stu-28",
+        "studentName": "Student 28",
+        "submissionId": "sn-sess-28",
+        "submittedAt": null,
+        "systemErrors": [],
+        "timeSpentSeconds": 600,
+        "totalScore": 0.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-20",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 32,
+        "status": "SUBMITTED",
+        "studentEmail": "stu20@example.com",
+        "studentId": "sn-stu-20",
+        "studentName": "Student 20",
+        "submissionId": "sn-sess-20",
+        "submittedAt": "2026-12-20T10:40:00+00:00",
+        "systemErrors": [
+          "sn-code-id-1"
+        ],
+        "timeSpentSeconds": 1800,
+        "totalScore": 0.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-03",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 1,
+        "status": "SUBMITTED",
+        "studentEmail": "stu03@example.com",
+        "studentId": "sn-stu-03",
+        "studentName": "Student 03",
+        "submissionId": "sn-sess-03",
+        "submittedAt": "2026-12-20T10:23:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1290,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-15",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 2,
+        "status": "SUBMITTED",
+        "studentEmail": "stu15@example.com",
+        "studentId": "sn-stu-15",
+        "studentName": "Student 15",
+        "submissionId": "sn-sess-15",
+        "submittedAt": "2026-12-20T10:35:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1650,
+        "totalScore": 87.5
+      }
+    ],
+    "totalPages": 4,
+    "totalSubmissions": 32
+  },
+  "subs_rank": {
+    "checkingCount": 2,
+    "limit": 10,
+    "page": 1,
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-03",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 1,
+        "status": "SUBMITTED",
+        "studentEmail": "stu03@example.com",
+        "studentId": "sn-stu-03",
+        "studentName": "Student 03",
+        "submissionId": "sn-sess-03",
+        "submittedAt": "2026-12-20T10:23:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1290,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-15",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 87.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 2,
+        "status": "SUBMITTED",
+        "studentEmail": "stu15@example.com",
+        "studentId": "sn-stu-15",
+        "studentName": "Student 15",
+        "submissionId": "sn-sess-15",
+        "submittedAt": "2026-12-20T10:35:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1650,
+        "totalScore": 87.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-11",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 75.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 3,
+        "status": "SUBMITTED",
+        "studentEmail": "stu11@example.com",
+        "studentId": "sn-stu-11",
+        "studentName": "Student 11",
+        "submissionId": "sn-sess-11",
+        "submittedAt": "2026-12-20T10:31:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1530,
+        "totalScore": 75.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-06",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 70.8,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 4,
+        "status": "SUBMITTED",
+        "studentEmail": "stu06@example.com",
+        "studentId": "sn-stu-06",
+        "studentName": "Student 06",
+        "submissionId": "sn-sess-06",
+        "submittedAt": "2026-12-20T10:26:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1380,
+        "totalScore": 70.8
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-07",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 62.5,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 5,
+        "status": "SUBMITTED",
+        "studentEmail": "stu07@example.com",
+        "studentId": "sn-stu-07",
+        "studentName": "Student 07",
+        "submissionId": "sn-sess-07",
+        "submittedAt": "2026-12-20T10:27:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1410,
+        "totalScore": 62.5
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-02",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 6,
+        "status": "SUBMITTED",
+        "studentEmail": "stu02@example.com",
+        "studentId": "sn-stu-02",
+        "studentName": "Student 02",
+        "submissionId": "sn-sess-02",
+        "submittedAt": "2026-12-20T10:22:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1260,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-14",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 58.4,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 7,
+        "status": "SUBMITTED",
+        "studentEmail": "stu14@example.com",
+        "studentId": "sn-stu-14",
+        "studentName": "Student 14",
+        "submissionId": "sn-sess-14",
+        "submittedAt": "2026-12-20T10:34:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1620,
+        "totalScore": 58.4
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 75.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-09",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 1,
+        "mcqScore": 33.3,
+        "mcqTotalCount": 3,
+        "percentage": 54.1,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 8,
+        "status": "SUBMITTED",
+        "studentEmail": "stu09@example.com",
+        "studentId": "sn-stu-09",
+        "studentName": "Student 09",
+        "submissionId": "sn-sess-09",
+        "submittedAt": "2026-12-20T10:29:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1470,
+        "totalScore": 54.1
+      },
+      {
+        "checking": true,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-23",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 3,
+        "mcqScore": 100.0,
+        "mcqTotalCount": 3,
+        "percentage": 50.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 9,
+        "status": "SUBMITTED",
+        "studentEmail": "stu23@example.com",
+        "studentId": "sn-stu-23",
+        "studentName": "Student 23",
+        "submissionId": "sn-sess-23",
+        "submittedAt": "2026-12-20T10:43:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1890,
+        "totalScore": 50.0
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 25.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-10",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 2,
+        "mcqScore": 66.7,
+        "mcqTotalCount": 3,
+        "percentage": 45.9,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 10,
+        "status": "SUBMITTED",
+        "studentEmail": "stu10@example.com",
+        "studentId": "sn-stu-10",
+        "studentName": "Student 10",
+        "submissionId": "sn-sess-10",
+        "submittedAt": "2026-12-20T10:30:00+00:00",
+        "systemErrors": [],
+        "timeSpentSeconds": 1500,
+        "totalScore": 45.9
+      }
+    ],
+    "totalPages": 4,
+    "totalSubmissions": 32
+  },
+  "subs_syserr": {
+    "checkingCount": 2,
+    "limit": 10,
+    "page": 1,
+    "submissions": [
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 50.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-21",
+        "isAutoSubmitted": false,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 1,
+        "mcqScore": 33.3,
+        "mcqTotalCount": 3,
+        "percentage": 41.6,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 0,
+          "tabSwitchCount": 0,
+          "violationsLog": []
+        },
+        "rank": 13,
+        "status": "SUBMITTED",
+        "studentEmail": "stu21@example.com",
+        "studentId": "sn-stu-21",
+        "studentName": "Student 21",
+        "submissionId": "sn-sess-21",
+        "submittedAt": "2026-12-20T10:41:00+00:00",
+        "systemErrors": [
+          "sn-code-id-1"
+        ],
+        "timeSpentSeconds": 1830,
+        "totalScore": 41.6
+      },
+      {
+        "checking": false,
+        "codingBreakdown": null,
+        "codingProblemsAttempted": 2,
+        "codingScore": 0.0,
+        "codingState": null,
+        "codingTotalCount": 2,
+        "contestId": "sn-contest",
+        "id": "sn-sess-20",
+        "isAutoSubmitted": true,
+        "maxCodingScore": 100.0,
+        "maxMcqScore": 100.0,
+        "maxTotalScore": 100.0,
+        "mcqAnswers": null,
+        "mcqBreakdown": null,
+        "mcqCorrectCount": 0,
+        "mcqScore": 0.0,
+        "mcqTotalCount": 3,
+        "percentage": 0.0,
+        "proctoring": {
+          "copyPasteAttempts": 0,
+          "fullscreenExitCount": 1,
+          "tabSwitchCount": 1,
+          "violationsLog": []
+        },
+        "rank": 32,
+        "status": "SUBMITTED",
+        "studentEmail": "stu20@example.com",
+        "studentId": "sn-stu-20",
+        "studentName": "Student 20",
+        "submissionId": "sn-sess-20",
+        "submittedAt": "2026-12-20T10:40:00+00:00",
+        "systemErrors": [
+          "sn-code-id-1"
+        ],
+        "timeSpentSeconds": 1800,
+        "totalScore": 0.0
+      }
+    ],
+    "totalPages": 1,
+    "totalSubmissions": 2
+  }
+}

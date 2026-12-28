@@ -12,7 +12,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `questions` | `/api/v1/questions`, `/api/v1/questions/starter-code` | Question bank, limits, big tests |
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
 | `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
-| `contests` | `/api/v1/contests`, with `/start`, `/sync`, `/submit`, `/results/{session}`, `/analytics`, `/submissions` | Rules for marks in `submits.py` |
+| `contests` | `/api/v1/contests`, with `/start`, `/sync`, `/submit`, `/results/{session}`, `/analytics`, `/submissions` | Split into `service.py` (CRUD), `papers.py` (question selection + `contest_papers`), `sessions.py` (start, batched sync), `finish.py` (marks, lock, late results), `candidates.py`, `statistics.py` and `submits.py` |
 | `mcq` | `/api/v1/mcq/questions`, `/counts` | MCQ bank (no auto-seeding or seed endpoint) |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |
 | `live_quiz` | `/api/v1/live-quiz/...` for students, `/api/v1/admin/live-quiz/...` | Off with `ENABLE_LIVE_QUIZ=false` |
@@ -65,6 +65,9 @@ Allowed: `timeMs` 100 to 30000, `memoryMb` 16 to 1536, `outputKb` 1 to 16384. A 
 
 - A contest is `DRAFT`, `PUBLISHED`, `COMPLETED` or `ARCHIVED`. Students see a completed one only if they took it. `targetCollege` and `targetEmails` limit who sees it.
 - **Marks**: MCQs are counted against all MCQs of the attempt. A coding question gives the share of hidden tests passed by its best Submit. With both sections, each counts half of the total.
+- `POST /api/v1/contests/{id}/sync` accepts both legacy single deltas (`mcqDelta`, `reviewDelta`, `codingDelta`, `proctoringDelta`) and batched lists (`mcqDeltas`, `reviewDeltas`, `codingDeltas`, `proctoringDeltas`). Newest entry wins per question.
+- `CONTEST_PAPERS_ENABLED` (default `false`) switches whether new attempts write `paper` references into `contest_papers` or embedded copies. Reading always understands both, and `papers.py` caches pools and paper docs for 30 s.
+- `GET /api/v1/contests/{id}/analytics` computes all statistics from one projected MongoDB read (no `sourceCode`, `statement`, tests, or full question lists).
 - `POST /api/v1/contests/{id}/start` and `/sync` also return `endsAt` and `serverNow`, the student's end and the time now by the server's clock.
 - `POST /api/v1/contests/{id}/submit` finishes the contest. With `onlyIfEnded: true` it answers 409 with `endsAt` and `serverNow` if there is time left. The result has `pendingSubmits` (ids still running; empty means final), and each question `pending` and `systemError`. New question states: `CHECKING` (nothing finished yet) and `ATTEMPTED` (code typed, no Submit).
 - `GET /api/v1/contests/{contest_id}/results/{session_id}?waiting_for=<ids>` returns `{ changed, submission }`. It costs one small read while nothing has changed.
@@ -90,8 +93,8 @@ The rules are in [Finishing a contest while code is still running](../architectu
 | `submissions` | A Run or Submit |
 | `user_activities` | A student's practice record |
 | `contests` | A contest |
-| `contest_submissions` | A student's **attempt** at a contest, despite the name. It holds a copy of its questions (`mcqQuestions`, `codingQuestions`). Finished attempts of old contests were cleaned on 28 December 2026: they have `paper` instead, lists of ids in `contest_papers`. The API does not read `paper` yet, so it returns no question texts for them |
-| `contest_papers` | The questions of cleaned contests, each version once per contest. `_id` is `<contestId>:<hash>`; `question` is the copy as the student saw it |
+| `contest_submissions` | A student's **attempt** at a contest, despite the name. New attempts use deterministic `_id` (`csub-<hash16>`) to block double-starts. With `CONTEST_PAPERS_ENABLED=true`, attempts store `paper: { mcqQuestions, codingQuestions }` (references into `contest_papers`); older attempts hold embedded copies. Reading (`papers.read_session_questions`) always supports both forms |
+| `contest_papers` | Contest questions stored once per version per contest (`_id`: `<contestId>:<sha256[:24]>`, indexed on `contestId`). Written only if missing and never overwritten; deleted when the contest is deleted |
 | `attendance_sessions`, `attendance_records`, `attendance_attempt_logs`, `attendance_challenges` | A class, a mark, a try, an open first step |
 | `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | A quiz, a participant, an answer |
 | `load_test_configs`, `load_test_runs` | Load tests, only in the lower database |

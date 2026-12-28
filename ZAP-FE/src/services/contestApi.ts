@@ -56,7 +56,8 @@ export const contestApi = {
 
   sync: (
     idOrSlug: string,
-    payload: ContestSessionSyncRequest
+    payload: ContestSessionSyncRequest,
+    options?: { keepalive?: boolean }
   ): Promise<{
     ok: boolean;
     status: string;
@@ -68,6 +69,7 @@ export const contestApi = {
   }> =>
     api.post(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/sync`, {
       body: payload,
+      keepalive: options?.keepalive,
     }),
 
   submit: (
