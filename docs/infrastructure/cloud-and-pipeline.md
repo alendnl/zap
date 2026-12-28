@@ -1,200 +1,102 @@
-# ZAP Cloud Infrastructure & CI/CD Pipeline
+# Cloud and pipeline
 
-ZAP runs entirely on managed serverless infrastructure on **Google Cloud Platform (GCP)** and **Vercel**, orchestrated by an automated **GitHub Actions** deployment pipeline.
+Everything runs on managed services: the website on Vercel, the rest on Google Cloud in Mumbai (`asia-south1`), the database on MongoDB Atlas. GitHub Actions tests and deploys.
 
----
+To look at or change the live platform, use the `project-operations` skill (`zap-ops`). In an emergency with the judge: [Turn the new judge off](turn-judge-off.md).
 
-## 1. GCP Cloud Topology
+## 1. What runs where
 
 ```mermaid
 flowchart LR
-    subgraph CI["GitHub Actions (main branch)"]
-        WIF[Workload Identity Federation]
-        Build[Docker Build & Push]
-        Deploy[gcloud run deploy]
-    end
-
-    subgraph AR["GCP Artifact Registry (asia-south1)"]
-        IMG_API[zap-be-api:sha]
-        IMG_EXEC[zap-be-executor:sha]
-    end
-
-    subgraph CR["GCP Cloud Run (asia-south1)"]
-        API["zap-api<br/>(Public, concurrency 40, CPU 2, 2Gi)"]
-        EXEC["zap-executor<br/>(Private, concurrency 8, CPU 4, 4Gi)"]
-    end
-
-    subgraph TASKS["GCP Cloud Tasks"]
-        QP[zap-submissions]
-        QQ[zap-submissions-lower]
-    end
-
-    subgraph SEC["GCP Secret Manager"]
-        MDB[zap-mongodb-uri]
-    end
-
-    WIF --> Build --> AR
-    Deploy --> CR
-    API -->|"enqueue"| TASKS
-    TASKS -->|"OIDC HTTP Task"| EXEC
-    SEC -->|"inject MONGODB_URI"| API
-    SEC -->|"inject MONGODB_URI"| EXEC
+    GH["GitHub Actions"] -->|images| AR["Artifact Registry<br/>zap-images"]
+    GH -->|deploys| API["zap-api, public"]
+    GH -->|deploys| J["zap-judge, private"]
+    GH -->|deploys| P["zap-judge-play, private"]
+    GH -->|deploys| E["zap-executor, private<br/>fallback"]
+    API --> Q["Cloud Tasks: zap-judge"] --> J
+    API --> P
+    API -.-> Q2["Cloud Tasks: zap-submissions"] -.-> E
+    V["Vercel"] -->|website| API
 ```
 
----
+| | Value |
+|---|---|
+| Project | `zap-platform-prod`, number `394729648143` |
+| API | `https://zap-api-394729648143.asia-south1.run.app` |
+| Website | `codezap.in`, `run.codezap.in`, `codezap-arena.vercel.app` |
+| Database password | Secret Manager, `zap-mongodb-uri`, given to the services as `MONGODB_URI` |
+| Bucket for big tests | `zap-platform-prod-question-tests`, not in use yet |
 
-## 2. Infrastructure Components Specification
+### Service accounts
 
-### 2.1 GCP Project & Identity
-- **Project ID**: `zap-platform-prod`
-- **Project Number**: `394729648143`
-- **Region**: `asia-south1`
-- **Artifact Registry**: `zap-images` (`asia-south1-docker.pkg.dev/zap-platform-prod/zap-images`)
+| Account | Used for |
+|---|---|
+| `zap-github-deployer` | The pipeline. Signs in with Workload Identity Federation, so there is no key |
+| `zap-api-runtime` | `zap-api`. May create jobs |
+| `zap-tasks-invoker` | Cloud Tasks calls the private services with it |
+| `zap-judge-runtime` | `zap-judge`. May read the database secret and the bucket |
+| `zap-judge-play-runtime` | `zap-judge-play`. No permissions at all: it needs none |
+| `zap-executor-runtime` | `zap-executor` |
 
-### 2.2 Service Accounts & IAM Roles
-| Service Account | Identifier | Responsibilities |
+`infra/scripts/create-judge.sh` created everything for the judge, once. It can run again: what exists is updated.
+
+## 2. Sizes and scaling profiles
+
+A profile is a file in `infra/profiles/`. The numbers in the files count; this table is for reading.
+
+| | `normal` | `contest` |
 |---|---|---|
-| **Deployer** | `zap-github-deployer@...` | Authenticated via Workload Identity Pool (`github-actions/providers/zap-repository`) to build, push images, and deploy services. |
-| **API Runtime** | `zap-api-runtime@...` | Runs `zap-api`. Holds `cloudtasks.enqueuer` permission on both queues. |
-| **Task Caller** | `zap-tasks-invoker@...` | Attached to Cloud Tasks HTTP tasks. Granted `roles/run.invoker` to invoke `zap-executor`. |
-| **Executor Runtime** | `zap-executor-runtime@...` | Runs `zap-executor` with sandboxed non-root user `runner` (uid 2000). |
+| For | Every day, costs nothing without visitors | Many students at once |
+| `zap-api` | 1 CPU, 1 GiB, 0 to 5 machines | 2 CPU, 2 GiB, 2 to 15 machines |
+| `zap-judge` | 1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines | The same |
+| `zap-judge-play` | 1 CPU, 2 GiB, 0 to 10 machines | The same |
+| Queue `zap-judge` | 50 jobs at once | The same |
+| `zap-executor` | 2 CPU, 2 GiB, 0 to 5 machines | 4 CPU, 4 GiB, 3 to 25 machines |
+| Queue `zap-submissions` | 5 a second, 10 at once | 10 a second, 40 at once |
 
-### 2.3 Cloud Run Services & Scaling Profiles
+- Queue `zap-judge`: 10 attempts, for at least 7200 s, with waits of 5 to 60 s. Queue `zap-submissions`: 3 attempts.
+- The project allows 100 machines in Mumbai. The contest profile adds up to 110 on paper. Google allows only 14 of the 25 for `zap-executor`, and the script then uses 14, so the sum is 99.
 
-ZAP uses a dual-profile configuration system (`infra/profiles/normal.env` and `infra/profiles/contest.env`) to easily toggle between cost-optimized day-to-day operations and high-concurrency live contests.
+Three ways to change the profile:
 
-| Dimension | Normal Profile (`normal.env`) | Contest Profile (`contest.env`) |
+1. At once, without a deploy: `./infra/scripts/switch-scaling.sh contest`, and `normal` afterwards.
+2. For good: `SCALING_PROFILE` in the `env` of the job `deploy` in `ci.yml`.
+3. For one run: start the workflow **ZAP CI** by hand and choose `scaling_profile`.
+
+A later deploy sets the profile from `ci.yml` again. So during a contest, do not deploy with `normal`.
+
+## 3. The pipeline
+
+`.github/workflows/ci.yml`. **A push to `main` tests and then deploys to live students.** A pull request only tests.
+
+### 3.1 What runs
+
+Changes only in `docs/`, `.agents/`, `.claude/`, `.issues/`, `*.md`, `.gitignore` or editor folders start nothing.
+
+| Changed | Tests | Deployed |
 |---|---|---|
-| **Use Case** | Everyday student practice, admin tasks, minimal cloud spend | Live college coding contests (150+ concurrent candidates) |
-| **Idle Cost** | **$0** (scales to 0 instances when idle) | Modest baseline for warm instances (2 API, 3 Executor) |
-| **`zap-api` CPU & RAM** | 1 vCPU, 1 GiB RAM | 2 vCPU, 2 GiB RAM |
-| **`zap-api` Scaling** | Min 0 → Max 5 instances | Min 2 → Max 15 instances |
-| **`zap-api` Concurrency** | 40 (target: 80%) | 40 (target: 80%) |
-| **`zap-executor` CPU & RAM** | 2 vCPU, 2 GiB RAM | 4 vCPU, 4 GiB RAM |
-| **`zap-executor` Scaling** | Min 0 → Max 5 instances | Min 3 → Max 25 instances (capped at 14 by GCP 56 vCPU regional quota) |
-| **`zap-executor` Concurrency** | 4 concurrent test runs | 8 concurrent test runs |
-| **`zap-submissions` Queue** | 5.0 dispatches/sec, max 10 concurrent | 10.0 dispatches/sec, max 40 concurrent |
+| `ZAP-BE`, `pytest.ini` | `backend-tests`, `judge-comparison` | API and executor |
+| `ZAP-JUDGE` | `judge-go-tests`, `judge-sandbox-tests`, `judge-comparison` | The judge |
+| `ZAP-FE`, `package*.json` | `frontend-tests` | Nothing here: Vercel deploys the website |
+| `.github/workflows`, `.env*` | All | API and executor, and the judge if it changed |
 
-- **`zap-api` Endpoint**: `https://zap-api-394729648143.asia-south1.run.app` (Public, `--allow-unauthenticated`).
-- **`zap-executor` Endpoint**: `https://zap-executor-394729648143.asia-south1.run.app` (Private, `--no-allow-unauthenticated`, invocable only by `zap-tasks-invoker`).
+**Starting it by hand** (`workflow_dispatch`), with a `target`:
 
-### 2.4 Cloud Tasks Queues
-- **Production Queue**: `zap-submissions` (configured dynamically via scaling profile, max 3 attempts, min backoff 3s, max backoff 60s)
-- **QA Queue**: `zap-submissions-lower` (Max 4.0 dispatches/sec, max 10 concurrent dispatches, min backoff 3s, max backoff 60s)
+- `auto` (default): Detects changes from commit history.
+- `all`: Forces both frontend & backend test suites and backend deployment.
+- `backend`: Runs backend tests and deployment only.
+- `frontend`: Runs frontend tests only.
+- `judge`: Runs the tests of the judge and deploys only the judge.
 
-- **New judge**: queue `zap-judge` (50 at a time, 10 attempts, 7200 s, waits of 5 to 60 s, 4 doublings), with the private services `zap-judge` (1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines) and `zap-judge-play` (the same, 0 to 10 machines). Not created yet: `infra/scripts/create-judge.sh <image>` does that once, with the accounts and permissions. Later versions come from the pipeline, see [3.4](#34-the-new-judge-in-the-pipeline). The API uses them when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on, see [the lifecycle](../architecture/compiler-request-lifecycle.md#the-switch-between-the-two-judges).
+### 3.2 The website
 
-- **Most machines of all services together** (the project allows 100 in Mumbai):
+Vercel builds and deploys `ZAP-FE` on a push to `main`, on its own. It does not wait for the tests in GitHub.
 
-| Profile | `zap-api` | `zap-executor` | `zap-judge` | `zap-judge-play` | Sum |
-|---|---|---|---|---|---|
-| Normal | 5 | 5 | 60 | 10 | 80 |
-| Contest, as in the file | 15 | 25 | 60 | 10 | **110** |
-| Contest, with the 14 that Google allows for `zap-executor` | 15 | 14 | 60 | 10 | 99 |
+So if a change needs a new API and a new website, make both work with the old version of the other: they do not go live at the same moment.
 
-### 2.5 Profile Switching Mechanism
-You can switch between Normal and Contest profiles in three ways:
+### 3.3 Checks after a deploy
 
-1. **Direct CLI Script (Instant, No CI Deploy Needed)**:
-   ```bash
-   # Switch to normal day-to-day mode (scale down to zero):
-   ./infra/scripts/switch-scaling.sh normal
-
-   # Switch to contest mode (pre-warmed, 4 CPU / 4 GiB):
-   ./infra/scripts/switch-scaling.sh contest
-   ```
-
-2. **GitHub Actions Workflow Comment / Uncomment**:
-   In `.github/workflows/ci.yml` under `deploy.env`:
-   ```yaml
-   SCALING_PROFILE: normal    # Scale-to-zero ($0 idle cost)
-   # SCALING_PROFILE: contest # Pre-warmed high capacity
-   ```
-
-3. **GitHub Actions Manual Dispatch**:
-   When triggering the **ZAP CI** workflow manually from the GitHub Actions UI (`workflow_dispatch`), select `scaling_profile` from the dropdown (`normal` or `contest`).
-
-### 2.6 Secret Management
-- Secret `zap-mongodb-uri` in GCP Secret Manager stores the MongoDB Atlas cluster connection string.
-- Bound at deployment time via `--update-secrets="MONGODB_URI=zap-mongodb-uri:latest"`.
-
----
-
-## 3. CI/CD Deployment Pipeline (`.github/workflows/ci.yml`)
-
-The deployment pipeline is optimized for efficiency and minimal resource usage using **path filtering** and **selective execution**:
-
-```mermaid
-flowchart TD
-    A[Git Push / PR] --> B{Path Filter}
-    B -- "Only docs / markdown / .agents" --> C[Workflow Skipped Completely]
-    B -- "Code or Pipeline Changes" --> D[Job: detect-changes]
-
-    D --> E{What Changed?}
-
-    E -- "Backend Changed (ZAP-BE, pytest.ini)" --> F[Job: backend-tests]
-    E -- "Frontend Changed (ZAP-FE, package*.json)" --> G[Job: frontend-tests]
-    E -- "Pipeline or Shared (workflows, env)" --> F & G
-
-    F --> H{Backend Tests Pass & Branch == main?}
-    H -- Yes --> I[Job: deploy (Cloud Run)]
-    H -- No --> J[Halt & Reject Deployment]
-
-    subgraph DeployJob["GCP Cloud Run Deploy Workflow (Parallelized)"]
-        I1[Auth via Workload Identity Federation]
-        I2[Parallel IAM User & Queue Bindings]
-        I3[Parallel Docker Buildx with GHA Layer Cache]
-        I4[Push Directly to Artifact Registry]
-        I5[Parallel Cloud Run Deploy: zap-executor & zap-api]
-        I6[Grant Task Caller run.invoker access]
-        I7[Post-Deploy Health & CORS Preflight Validation]
-    end
-
-    I --> I1 --> I2 --> I3 --> I4 --> I5 --> I6 --> I7
-```
-
-### 3.1 Path Filtering Rules
-
-1. **Skipped Files (`paths-ignore`)**:
-   - `docs/**`, `**/*.md`, `AGENTS.md`, `README.md`
-   - `.agents/**`, `.claude/**`, `.issues/**`
-   - `.gitignore`, `.vscode/**`, `.idea/**`
-   - Pushes or PRs modifying *only* these paths do not trigger GitHub Actions runs at all, consuming 0 runner minutes.
-
-2. **Selective Component Detection (`detect-changes` Job)**:
-   - **Backend (`backend: true`)**: Triggered by changes to `ZAP-BE/**`, `pytest.ini`, `.github/workflows/**`, `.env*`.
-   - **Judge (`judge: true`)**: Triggered by changes to `ZAP-JUDGE/**`, `.github/workflows/**`.
-   - **Frontend (`frontend: true`)**: Triggered by changes to `ZAP-FE/**`, root `package.json`, `package-lock.json`, `.github/workflows/**`, `.env*`.
-   - **Selective Execution**:
-     - If only Frontend changes: `frontend-tests` runs; `backend-tests` and `deploy` are skipped.
-     - If only Backend changes: `backend-tests` and `judge-comparison` run, and `deploy` runs; `frontend-tests` is skipped.
-     - If only the judge changes: its three jobs run, and `deploy` updates only the judge.
-     - If both change (or workflow / shared files change): Both test suites run and `deploy` executes.
-
-3. **Manual Trigger (`workflow_dispatch`)**:
-   - Includes a `target` selection input:
-     - `auto` (default): Detects changes from commit history.
-     - `all`: Forces both frontend & backend test suites and backend deployment.
-     - `backend`: Runs backend tests and deployment only.
-     - `frontend`: Runs frontend tests only.
-     - `judge`: Runs the tests of the judge and deploys only the judge.
-
-### 3.2 Vercel Frontend Deployment Optimization
-
-Vercel deploys the frontend web app automatically on push to `main`. To prevent Vercel from rebuilding when only backend or documentation changes:
-
-- In **Vercel Project Settings ➔ Git ➔ Ignored Build Step**, set:
-  ```bash
-  git diff --quiet HEAD^ HEAD ./ZAP-FE
-  ```
-- When the command exits with `0` (no changes in `ZAP-FE`), Vercel automatically skips the build, saving build minutes and deployment bandwidth.
-
-### 3.3 Deployment Verification Gates
-The backend deployment terminates with automated validation checks:
-1. `curl --fail $API_URL/health` ➔ validates API health.
-2. `curl -X OPTIONS $API_URL/api/v1/submissions` with Vercel Origin ➔ verifies CORS preflight returns 200 OK.
-3. `gcloud tasks queues describe` ➔ validates queues are active.
-4. `gcloud run services describe zap-executor` ➔ validates `Ready` condition is True.
+The run fails unless the API answers `/health`, a browser request from the website's address is allowed (CORS), the queues are there, and `zap-executor` is ready.
 
 ### 3.4 The New Judge in the Pipeline
 

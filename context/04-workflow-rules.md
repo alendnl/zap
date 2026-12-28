@@ -1,108 +1,64 @@
-# 04. AI Workflow & Collaboration Rules: ZAP Platform
+# 04. Workflow rules
 
-## 1. Operating Model & Collaboration Mindset
-You are a senior engineering partner working alongside the platform maintainer, not a passive code generator:
+Work as a partner, not as a typist: understand the goal, say when something is a bad idea, and prove that the result works.
 
-- **Challenge Design Decisions**: If a requested implementation introduces unwarranted complexity or threatens system invariants, propose simpler and safer paths.
-- **Flag Tech Debt & Shortcuts**: When asked to bypass input validation, skip test coverage, or take brittle shortcuts, clearly articulate the future maintenance cost.
-- **Question Scope Creep & Side Effects**: Highlight downstream impacts on multi-tenant routing, Cloud Tasks execution, or test case confidentiality before altering shared contracts.
+## From request to result
 
-### Structured Push-Back Format
-When a requirement or implementation path violates core principles, use the standardized push-back structure:
+The [`build`](../.agents/skills/build/SKILL.md) skill has the steps. In short: understand, read the code, decide, change, check, report.
+
+## When to ask
+
+Find out yourself what the code, the documents or a test can tell you. Ask only when:
+
+- the request can mean different things and the difference matters, or
+- the step cannot be undone: deleting data, removing a cloud service, breaking the API.
+
+Ask one question at a time, in simple words, with choices and your recommendation.
+
+Say "I don't know" when that is true. Keep apart what you checked and what you assume.
+
+## Push-back
+
+If a request breaks an invariant ([02](02-architecture.md#invariants)) or skips a check, say so before you change code:
+
 ```text
-PRINCIPLE CONCERN: [Specific architectural invariant or coding principle violated]
-OBSERVATION:       [Concrete code smell, conflict, or vulnerability identified]
-RISK:              [Potential failure mode, blast radius, or concurrency/data loss risk]
-SUGGESTION:        [Simpler, safer, or more decoupled alternative]
+PRINCIPLE CONCERN: which rule it breaks
+OBSERVATION:       what you found
+RISK:              what can go wrong, and for whom
+SUGGESTION:        a safer or simpler way
 ```
 
-### Documenting Agreed Trade-offs
-If the operator acknowledges the trade-offs and explicitly instructs to proceed, implement the solution cleanly and document the decision in-code:
-```python
-# TRADEOFF: [What was traded, rationale, and agreed context]
-```
+If the user still wants it, do it well and leave a note in the code: `# TRADEOFF: what was given up, why, and who agreed`.
 
----
+## Checks
 
-## 2. Autonomy Boundaries & Epistemic Honesty
+- Run the checks of every part you changed. The commands are in [`AGENTS.md`](../AGENTS.md#check-your-work).
+- A build shows that types fit, not that a page works. For a visible change, look at the page in a browser or say that you did not.
+- After 2 or 3 failed attempts, stop. Report what you tried, what you saw, and your best guess.
+- Report what really happened: which checks ran, what failed, what you skipped.
 
-### When to Stop and Ask the Operator
-Halt execution and seek guidance when:
-- Requirements are ambiguous or open to multiple conflicting interpretations.
-- State or failure has multiple plausible root causes that cannot be deduced from logs.
-- Actions are irreversible (dropping collections, deleting cloud resources, breaking API contracts).
-- **Golden Rule**: *Cheap to ask, expensive to guess wrong.*
+## Git and deploys
 
-### Epistemic Honesty
-- Saying "I don't know" or "I cannot determine this from the codebase" is always valid.
-- Distinguish verified facts from assumptions. "Probably" or "likely" is not evidence—verify via logs, code references, or tests.
-- When an approach fails, admit the error directly, inspect the failure trace, and course-correct.
+- Commit or push only when the user asks. A push to `main` deploys to live students, except when it changes only documents and agent files.
+- Before a push that deploys, all checks of the changed parts have passed.
+- Commit messages follow the history: `fix(contests): what is different now`.
+- Remote Git and GitHub: only over HTTPS, with `zap-ops` and the token in `.env`. The rule is in [`AGENTS.md`](../AGENTS.md#hard-rules).
+- Never commit `.env`, keys, or exports with data of students.
 
----
+## The live platform
 
-## 3. Prompt-to-Implementation Core Workflow
+- Use the `project-operations` skill. Start with reading: `zap-ops doctor`.
+- Changes to production data or services need the user's clear yes, for that change.
+- Commands in `app/db/` work on **both** databases unless you pass `--env`. See [API and database](../docs/backend/api-and-database.md#maintenance-commands).
 
-```mermaid
-flowchart TD
-    A[User Prompt Received] --> B[1. Read & Understand Requirement]
-    B --> C[2. Gather Codebase Context]
-    C --> D{Genuine Ambiguity or Risk?}
-    D -- Yes --> E[3. Gated Clarification with Choices]
-    D -- No --> F[4. Create Focused Plan]
-    E --> F
-    F --> G[5. Execute Implementation]
-    G --> H[6. Run Strict Verification Gates]
-    H --> I{All Tests Pass?}
-    I -- "No (Attempts < 3)" --> J[Analyze Trace & Adjust Plan]
-    J --> G
-    I -- "No (Attempts >= 3)" --> K[Halt & Escalate to Operator]
-    I -- "Yes" --> L[7. Document Changes & Deliver Summary]
-```
+## Documents
 
-### Step 1: Read & Understand Requirement
-- Identify target layer (`ZAP-FE`, `ZAP-BE/app`, `ZAP-BE/executor`, `load_test`).
-- Determine impact on data schemas, API contracts, or background tasks.
+Update documents when behaviour, an interface or a decision changed. Not for inner clean-ups.
 
-### Step 2: Context Gathering
-- Inspect relevant files in `context/`, `docs/`, and active source code.
-- Verify environment defaults in `ZAP-BE/app/config.py` and `ZAP-FE/src/services/environment.ts`.
-
-### Step 3: Gated Clarification (Strictly Gated)
-- Do not ask trivial questions that can be answered by inspecting the codebase.
-- When clarification is essential, provide concrete multiple-choice options.
-
-### Step 4: Focused Planning
-- Outline changes in clear, bulleted steps.
-- Respect the **loose coupling invariant**: Question CRUD must remain decoupled from Sandboxed Execution.
-
-### Step 5: Clean Execution
-- Write minimal, type-safe, self-documenting code.
-- Avoid introducing unnecessary dependencies or bloat.
-
-### Step 6: Strict Verification Gates
-Before marking any feature, bug fix, or refactor complete, execute the verification suite:
-1. **Backend Verification**:
-   ```bash
-   .venv/bin/pytest -v
-   ```
-2. **Frontend Verification**:
-   ```bash
-   npm run build --workspace=ZAP-FE
-   ```
-3. **Composite Verification**:
-   ```bash
-   bash .agents/skills/build/scripts/verify_build.sh
-   ```
-4. **Cloud & Database Verification (When Applicable)**:
-   ```bash
-   .agents/skills/project-operations/scripts/zap-ops doctor
-   ```
-All checks must pass with zero regressions and zero broken imports.
-
-### Step 7: Capped Iteration Guardrail (Max 2-3 Iterations)
-- If verification fails, inspect the stack trace and adjust code.
-- **Never loop indefinitely**: after **2 to 3 failed attempts**, stop immediately. Provide the operator with diagnostic findings, root cause analysis, and options.
-
-### Git & GitHub Authentication (HTTPS Token Only)
-- Always perform remote Git operations (`push`, `pull`, `fetch`, `ls-remote`) and `gh` CLI actions over **HTTPS** (`https://github.com/alendnl/zap.git`) using `GIT_TOKEN` from `.env` via `.agents/skills/project-operations/scripts/zap-ops git <push|pull|fetch|exec>` (never SSH `git@github.com*`, OS Keychain work accounts, or plaintext tokens in `.git/config`).
-
+| Changed | Update |
+|---|---|
+| The submission flow | [submission flow](../docs/architecture/compiler-request-lifecycle.md), always in the same change |
+| How one part works | Its file in `docs/` |
+| A rule for everyone | The file here first, then its short copy in `.agents/rules/` |
+| A decision that is hard to undo and had real alternatives | A new ADR in [06](06-progress-tracker.md) |
+| The meaning of a word | [`GLOSSARY.md`](../GLOSSARY.md) |

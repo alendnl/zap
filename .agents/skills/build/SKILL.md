@@ -1,116 +1,80 @@
 ---
 name: build
 description: >-
-  End-to-end engineering workflow for building features, fixing bugs, refactoring modules,
-  or modifying API, executor, frontend, or infrastructure code in the ZAP repository.
-  Guides proportional planning, architectural invariant checks, gated clarification with choices,
-  clean implementation with regression tests, full-stack verification, and doc synchronization.
-  Use this skill whenever the user asks to implement, fix, refactor, optimize, or extend ZAP
-  code — even if they don't mention "build" explicitly. Pair with `design-taste-frontend` or
-  `universal-website-operator` for visual redesigns/browser QA, and defer pure live cloud/DB/CI
-  diagnostics to `project-operations`.
+  Workflow for changing ZAP's code: building features, fixing bugs, refactoring, optimizing,
+  or editing the API, judge, website, tests, infrastructure or pipeline. Use it whenever the user
+  asks to implement, add, fix, change, refactor, optimize or extend ZAP code, even if they do not
+  say "build". For a bug whose cause is unknown, start with `diagnosing-bugs`. For the state of the
+  live platform (logs, database, queue, deploys), use `project-operations`.
 ---
 
-# Build Skill (Prompt-to-Implementation)
+# Build
 
-Use this workflow to take any ZAP coding requirement—feature, bug fix, refactor, or infra change—from initial prompt to verified, cleanly documented completion.
+Take a request to a checked change. The rules are in `AGENTS.md` and `context/`; this skill is the order of work.
 
----
+## 1. Choose the size
 
-## Proportional Sizing (Match Ceremony to Risk)
-
-Not every task needs the same overhead. Treating a 3-line bug fix like a new subsystem wastes turns, while skipping contract checks on a cross-layer feature risks breaking production invariants. Choose the lightest track that still protects safety:
-
-| Track | When It Applies | Workflow |
+| Size | When | Do |
 |---|---|---|
-| **Fast Path** | Isolated bug fix, small UI tweak, or single-module change with no schema, API, or sandbox impact | Inspect affected files & tests -> fix + add regression test -> run targeted `pytest` / `next build` -> brief summary |
-| **Standard Flow** | Multi-file feature, new endpoint/UI view, or behavior change across modules | Full Steps 1–7 below, including `references/zap-invariants.md` check and `verify_build.sh` |
-| **High-Risk / Cross-Boundary** | Schema changes, breaking API contracts, Cloud Tasks/executor lifecycle, hidden-test masking, or scaling infra | Full Steps 1–7 + trace second-order effects across `ZAP-BE`, `ZAP-FE`, and `docs/` + explicit push-back/clarification before editing |
+| **Small** | One place. No change to an API, a stored shape, the submission flow or the cloud | Steps 2, 4, 5, 6. Read only the files you change and their tests |
+| **Normal** | Several files, a new endpoint or page, new behaviour | All steps |
+| **Risky** | A stored shape, an API that others call, the submission flow, the judge, hidden tests, contest marks, scaling, the pipeline | All steps. **Tell the user the plan and the risk before you edit** |
 
----
+If a small change turns out bigger, move up a size.
 
-## Core Workflow
+## 2. Look first
 
-```mermaid
-flowchart TD
-    A[Prompt Received] --> B[1. Understand Intent & Map Layers]
-    B --> C[2. Gather Context & Trace Effects]
-    C --> D{Ambiguity or Invariant Risk?}
-    D -- "Genuine Ambiguity" --> E[3a. Ask User with Multiple Choices]
-    D -- "Violates Invariant" --> F[3b. Structured Push-Back]
-    D -- "Clear & Safe" --> G[4. Plan & Check Sibling Skills]
-    E --> G
-    F -- "Proceed with Trade-off" --> G
-    G --> H[5. Implement & Author Tests]
-    H --> I[6. Verify Affected Layers]
-    I --> J{Verification Passes?}
-    J -- "No (Attempt < 3)" --> H
-    J -- "No (Attempt >= 3)" --> K[Stop & Escalate with Diagnostics]
-    J -- "Yes" --> L[7. Sync Docs if Needed & Summarize]
+1. Find the code and its tests. [System design](../../../docs/architecture/system-design.md) shows where things are, and which places must change together.
+2. Read the document of that part, from the [index](../../../docs/README.md).
+3. For normal and risky: read [the invariants checklist](references/zap-invariants.md).
+4. Find who uses what you change: callers, the website's types, tests, the other engine.
+
+You are done looking when you can say which files change, who is affected, and how you will prove it works.
+
+## 3. Decide, ask or push back
+
+- **The code or documents answer it**: decide, and go on.
+- **Two readings lead to different work, or it cannot be undone**: ask one question with 2 to 4 choices, your pick first.
+- **It breaks an invariant**: do not edit. Answer in this form, and wait:
+
+  ```text
+  PRINCIPLE CONCERN: which rule breaks
+  OBSERVATION:       where, in this request
+  RISK:              what can go wrong, and for whom
+  SUGGESTION:        a safer way to the same goal
+  ```
+
+  If the user still wants it, build it and leave a comment `TRADEOFF: <why>`. The [hard rules](../../../AGENTS.md#hard-rules) need a clear yes to that exact risk.
+
+## 4. Build
+
+- Follow [code standards](../../../context/03-code-standards.md). Change only what the request needs.
+- **Bug**: first a test that fails because of the bug, then the fix.
+- **Feature**: tests for the result, the edges and the failure. Test what comes out, not which functions were called.
+- **Stored data**: only add fields, with a default. Old records and an old website must keep working.
+- **API and website together**: they go live at different moments, so each must work with the old version of the other.
+
+Other skills for a part of the work: `design-taste-frontend` for how a page looks, `codebase-design` for the shape of a module, `zap-question-author` for questions.
+
+## 5. Check
+
+While you work, run the one test file you need. After the last edit, run:
+
+```bash
+bash .agents/skills/build/scripts/verify_build.sh
 ```
 
----
+It finds the changed parts and checks them at the same time. `--all` checks everything, `--help` lists the rest.
 
-## Step-by-Step Guide
+Two things it does not prove:
 
-### Step 1: Understand Intent & Map Affected Layers
-Pinpoint what needs to change and which subsystems are involved:
-- **Frontend (`ZAP-FE`)**: Next.js 15 App Router pages (`src/app/`), UI components (`src/components/`), API clients (`src/services/`), navigation config (`src/config/tabs.ts`), shared types (`src/types/`), in-browser load-test runner (`src/lib/load-test/`).
-- **Backend API (`ZAP-BE/app`)**: FastAPI domain packages (`questions`, `submissions`, `contests`, `mcq`, `admin`, `activity`, `auth`, `compiler`, `db`, `config.py`).
-- **Compiler & Execution (`ZAP-BE/executor`)**: Sandboxed language runners, auto-harness, judge engine, and Cloud Tasks worker (`core`, `judge`, `languages`, `sandbox`, `tasks`, `worker`).
-- **Infrastructure & CI (`infra/`, `.github/workflows/`)**: Scaling profiles (`infra/profiles/*.env`), switcher script (`infra/scripts/switch-scaling.sh`), and `ci.yml`.
-- **Tests (`ZAP-BE/tests`)** & **Docs (`context/`, `docs/`)**.
+- **How a page behaves.** After a visible change, look at it with `universal-website-operator`, or say that you did not.
+- **The sandbox and the comparison of both engines.** They need Docker and run in the pipeline. After a change to `ZAP-JUDGE/internal/sandbox`, `language` or `harness`, run them as [the judge's README](../../../ZAP-JUDGE/README.md#tests) says, or say that you did not.
 
-### Step 2: Gather Context & Trace Second-Order Effects
-Before editing, inspect the code and contracts you touch so you understand *why* existing logic exists (Chesterton's Fence) and what downstream consumers depend on it:
-1. Read only the relevant files in `context/` (index at `context/README.md`: architecture `02`, code standards `03`, workflow rules `04`, UI tokens `05`, ADRs `06`) and `docs/` (`docs/README.md`).
-2. Whenever touching backend endpoints, MongoDB projections/schemas, submissions, contests, executor code, frontend API services, or scaling profiles, read [`references/zap-invariants.md`](references/zap-invariants.md) so hard-won production guardrails (loose coupling, DB-level hidden test sanitization, `X-ZAP-ENV` routing, 5s polling latch, 4/min rate limit, 10-item pagination) stay intact.
-3. Trace callers, Pydantic/TypeScript schemas, existing tests, and runtime config (`ZAP-BE/app/config.py`, `ZAP-FE/src/services/environment.ts`).
+**After 2 to 3 failed attempts at the same problem, stop.** Tell the user the error, what you tried, and your best guess. Never weaken a test to make it pass.
 
-### Step 3: Gated Clarification & Principled Push-Back
-Guessing wrong on ambiguous requirements or irreversible changes costs far more than pausing to confirm, whereas asking trivial questions that can be read from the codebase slows the user down:
-- **Clarify only when genuinely needed**: Ask only when requirements have conflicting interpretations, significant UX/architectural trade-offs, or irreversible effects (dropping/mutating persisted data, breaking public APIs). Always present concrete multiple-choice options (e.g., via `ask_question`).
-- **Push back on invariant violations**: If a requested approach threatens a core invariant, breaks backward compatibility, bypasses validation/masking, or skips test coverage, present the trade-off clearly using `context/04-workflow-rules.md`'s format:
-  ```text
-  PRINCIPLE CONCERN: [Specific invariant or engineering standard violated]
-  OBSERVATION:       [Concrete conflict, smell, or coupling identified]
-  RISK:              [Failure mode, security exposure, or blast radius]
-  SUGGESTION:        [Simpler or safer decoupled alternative]
-  ```
-  If the operator acknowledges the risk and asks to proceed anyway, implement cleanly and document why with `# TRADEOFF: ...` (Python) or `// TRADEOFF: ...` (TypeScript).
+## 6. Finish
 
-### Step 4: Formulate Plan & Coordinate Sibling Skills
-Outline a concise plan covering affected files, schema/contract impact, new or updated tests, and exact verification commands. Where another installed skill specializes in part of the task, combine them rather than improvising:
-- **`design-taste-frontend`**: Pair with `build` for major visual polish, landing pages, or aesthetic overhauls in `ZAP-FE`.
-- **`universal-website-operator`**: Use alongside `build` after `ZAP-FE` changes that alter UI/UX or client state, to verify live rendering, console/network logs, and responsive viewports (routing test sessions via `X-ZAP-ENV: qa`).
-- **`project-operations` (`zap-ops`)**: Use when debugging or validating live MongoDB Atlas state, Cloud Run logs, Cloud Tasks queues, GitHub CI runs, or running HTTPS `GIT_TOKEN`-authenticated remote `git` commands (`zap-ops git push/pull/fetch/exec` — never SSH).
-
-### Step 5: Implement & Author Tests
-Write minimal, explicit, type-safe changes adhering to `context/03-code-standards.md`:
-- **Defend boundaries**: Validate inputs with Pydantic v2 / TypeScript interfaces, fail fast with actionable errors (no silent `except: pass` or `catch {}`), use context managers and explicit timeouts, and keep MongoDB changes additive.
-- **Avoid premature abstraction**: Follow the Rule of Three before extracting shared wrappers; keep presentation components clean and business logic in domain services.
-- **Comment the why, preserve context**: Explain non-obvious rationale or constraints in comments, and preserve unrelated existing comments and docstrings.
-- **Write tests with the code**:
-  - *Bug fixes*: Add a regression test that reproduces the root failure mode and verifies the fix.
-  - *Features/refactors*: Cover critical invariants, boundary inputs, and failure modes—testing observable outputs, state transitions, and API payloads rather than internal mock call order.
-
-### Step 6: Verify & Capped Recovery
-Run fast targeted checks while iterating, then run full verification for every affected layer after your final edit:
-- **Composite verification** (runs backend `pytest`, frontend `next build`, and merge-conflict check):
-  ```bash
-  bash .agents/skills/build/scripts/verify_build.sh
-  ```
-  Useful flags: `--backend` (pytest only), `--frontend` (`next build` only), `--lint` (adds frontend lint/typecheck), `--fast` (`pytest -q --tb=short`).
-- **Direct layer commands**:
-  - Backend: `.venv/bin/pytest -v` (or `.venv/bin/pytest -v ZAP-BE/tests/<file>.py` during iteration)
-  - Frontend: `npm run build --workspace=ZAP-FE`
-- **Live UI note**: `next build` proves TypeScript types and bundling, not runtime DOM behavior. For interactive `ZAP-FE` changes, verify in a live browser (`universal-website-operator`) or note explicitly if browser verification wasn't run.
-
-**Capped Iteration Guardrail (Max 2–3 Attempts)**:
-If verification fails repeatedly, blindly looping wastes context and risks compounding errors. After **2 to 3 failed fix-and-verify cycles**, stop editing, document the exact error traces, root-cause hypotheses, and modified files, and ask the user for guidance.
-
-### Step 7: Sync Documentation & Deliver Summary
-- **Update docs only when behavior, contracts, or milestones changed** (skip doc churn for internal-only bug fixes):
-  - Changes to submission flow, polling latches, Cloud Tasks, atomic leases, or sandbox execution -> update `docs/architecture/compiler-request-lifecycle.md` (required by `AGENTS.md`).
-  - Schema, API, setup, or scaling profile changes -> update the matching doc under `docs/` and record significant architectural decisions in `context/06-progress-tracker.md`.
-- **Report truthfully**: Summarize modified files, key behavioral changes, any doc updates, and the exact verification commands/outcomes observed after the final edit.
+1. Update a document only if what it says is no longer true. Submission flow: [its document](../../../docs/architecture/compiler-request-lifecycle.md), always, in the same change. A decision that is hard to undo: an ADR in [the tracker](../../../context/06-progress-tracker.md).
+2. Tell the user, in short: what changed, what you ran and its result, and what you did not check.
+3. Commit or push only when the user asks. A push to `main` goes live.

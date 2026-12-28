@@ -1,59 +1,43 @@
-# 06. Progress Tracker & Decision Log: ZAP Platform
+# 06. Progress and decisions
 
-## 1. Development Roadmap & Phase Status
+Last checked against the code: 28 December 2026.
 
-| Phase | Description | Status | Key Deliverables |
-|---|---|---|---|
-| **Phase 1: Foundation & Monorepo** | Core monorepo setup, basic FastAPI backend, Next.js frontend, MongoDB models, initial runners. | ✅ Completed | FastAPI REST API, basic Monaco editor, MongoDB connection. |
-| **Phase 2: Compiler & Cloud Tasks** | Decoupled sandboxed executor, Google Cloud Tasks queue, multi-language auto-harness, hidden test masking. | ✅ Completed | `zap-executor`, Cloud Tasks worker, LeetCode auto-harness for 5 languages. |
-| **Phase 3: Multi-Tenancy & Load Testing** | `X-ZAP-ENV` header routing, isolated QA database, headless Locust load testing suite, burst validation. | 🚀 Active | Locust suite (`load_test`), db sync scripts, dynamic header injection. |
-| **New Judge (Go)** | One sandbox for each test, one submission on a machine, fair marks at the finish of a contest. | ✅ Live since 28 December 2026 | `ZAP-JUDGE`, `zap-judge`, `zap-judge-play`, `docs/architecture/judge-build-plan.md`. |
-| **Phase 4: Platform Polish & Contest Engine** | Timed contest modes, interview live-pairing, faculty analytics dashboard, contest leaderboards. | ⏳ Planned | WebSockets / Live pairing, contest scoring engine, batch user invites. |
+## 1. Where we are
 
----
+| Part | State |
+|---|---|
+| Practice, playground, question bank | Live |
+| Contests with proctoring, analytics and late results | Live |
+| MCQ bank, live quiz, attendance with QR and face | Live |
+| Load test page on the lower database | Live |
+| New judge in Go | Live for everyone since 28 December 2026 |
+| Old Python executor | Still deployed as the fallback |
 
-## 2. Completed Milestones Breakdown
+## 2. Open work
 
-- [x] **Monorepo Architecture**: Clean separation between `ZAP-BE` (FastAPI + Executor) and `ZAP-FE` (Next.js 15).
-- [x] **Sandboxed Language Runners**:
-  - Python 3.14 runner with resource limits.
-  - Node.js (JavaScript) runner with V8 execution.
-  - Java 21 runner with single-source execution.
-  - C++23 runner with GCC `-O2 -std=c++23`.
-  - C runner with GCC `-O2`.
-- [x] **Automated Harness Generator**: Auto-generates drivers, parses JSON/array inputs, and handles standard I/O formatters.
-- [x] **Asynchronous Execution Pipeline**: Google Cloud Tasks (`zap-submissions`) to prevent HTTP request timeouts during complex evaluations.
-- [x] **Dynamic Multi-Tenant Environment Routing**: Single deployment on GCP Cloud Run supporting `production` and `qa` via `X-ZAP-ENV` header.
-- [x] **Student Coding Arena**: Monaco editor with language switcher, split-screen layout, Run/Submit workflows, and real-time output terminal.
-- [x] **Faculty Question Management**: CRUD operations for questions, starter templates, and test cases with visibility toggling (`PUBLIC` vs `HIDDEN`).
-- [x] **Admin Question Management Console**: Dedicated `/admin/questions` portal with admin authentication gating, full question CRUD (create, update, delete), live search, multi-filter, test cases editor, starter code management, and JSON import/export.
-- [x] **MCQ Question Subsystem & Admin Portal**: Dedicated MongoDB collection `mcq_questions` with 10 curated seed questions (DSA, DBMS, Networks, OOPS), FastAPI CRUD endpoints (`/api/v1/mcq/questions`), and full-featured Admin MCQ Manager portal at `/admin/mcq` with rich support for text, code snippet, and diagram image questions and options.
-- [x] **Contest Engine & Anti-Cheat Proctoring**: Dedicated timed assessment environment with isolated contest sessions, auto-sync, client proctoring guards (fullscreen enforcement, clipboard copy/paste interception, tab switch detection), and isolated submission pipeline.
-- [x] **Contest Timeout Auto-Submission & Control Locking**: Guaranteed assessment auto-submission upon duration timeout, immediate locking of all candidate inputs (full-screen blocking modal, disabled MCQ/coding controls), server-side evaluation coalescing existing synced database state, and automatic finalization of expired sessions across session resumption, delta sync, and admin analytics queries.
-- [x] **Contest Finish While Code Is Still Running**: A Submit accepted before the end always counts and the best one per question gives the marks. Late results are added when the scorecard, leaderboard or analytics is opened. See ADR-017.
-- [x] **Contest Submissions Analytics Dashboard**: Executive telemetry dashboard at `/admin/contests/analytics` featuring cohort metrics (completion rate, score distribution histogram, MCQ accuracy, coding acceptance), proctoring infraction analytics, candidate submissions leaderboard, and individual candidate inspection modal with chronological proctoring violation timeline and full source code viewer.
-- [x] **Unified Cloud & Repository Operations Skill (`project-operations`)**: Dedicated operational agent skill and zero-setup CLI tool (`zap-ops`) unifying MongoDB Atlas queries/schema inspection/aggregations/writes/backups, GCP Cloud Run/Tasks/Logs/Scaling management, and Git/GitHub CI/CD monitoring with cross-system intelligence and production safety guardrails. (Superseded `cloud-ops`).
-- [x] **In-Browser Admin Load Testing Studio (`/admin/load-test`)**: Replaced unmaintainable local CLI load testing scripts with a full-featured, zero-setup in-browser load testing studio. Features dual target subsystems (ZAP API & ZAP Executor), configurable concurrency, linear vs instant spike ramp-up schedules, multi-language compiler stress (C++, Java, Python, C, JavaScript) across Light/Medium/Heavy workloads, live telemetry streaming, response time percentiles (p50, p75, p90, p95, p99), historical run recording in `zap_platform_lower`, and strict environment isolation with an automated lower DB synthetic data cleanup modal.
-- [x] **Universal Full Test Case Breakdown & DB-Level Sanitization**: In SUBMIT mode, all test cases (both public and hidden) are evaluated and returned in `testResults`. Hidden test case data (`input`, `expectedOutput`, `actualOutput`, `error`) is sanitized at the MongoDB query level via `$map`/`$cond` projection to avoid heavy I/O network transfers. In the frontend (`StudentWorkspace`), both practice and contest areas display all test case tabs (with hidden lock badges), clear sentence feedback on hidden test pass/fail counts, and privacy lock notices that protect confidential evaluation data while delivering full transparency.
-- [x] **Complete Frontend Redesign & Modularization (`ZAP-FE` + Lightweight `ZAP-BE` Projections)**: Redesigned all student, contest, auth, and admin surfaces under the **Soft Dusk + Mint** (dark) and **Warm Alabaster Paper** (light) theme system (`IBM Plex Sans` + `JetBrains Mono`), replaced the 3-tier `AdminHeader` with a collapsible `AdminShell` sidebar, collapsed `ContestArena` to a single `52px` header, decomposed 900–2,400 LOC monoliths into focused `<250`-line modules under `src/features/`, `src/components/{ui,layout,editor}/`, and `src/hooks/`, consolidated `/faculty/questions*` to `/admin/questions`, and added low-load MongoDB projections (`GET /api/v1/admin/overview`, `GET /api/v1/mcq/counts`, `ContestSummary` schedule/proctoring fields, `QuestionSummary` public/hidden test counts & limits, `AdminUsersResponse.collegeCounts`, and CORS `expose_headers`).
+| What | Where |
+|---|---|
+| Remove the old executor | Task 15 of the [build plan](../docs/architecture/judge-build-plan.md) |
+| Turn on file storage for big tests (`TEST_STORAGE_ENABLED`, off today) and move the existing ones | Task 16 of the same plan, [API and database](../docs/backend/api-and-database.md#big-tests) |
+| Decide what happens with `PROGRAM` mode and `LINES` output, which the judge ignores | [`ZAP-JUDGE/README.md`](../ZAP-JUDGE/README.md) |
 
----
+## 3. Known gaps
 
-## 3. Active Work & Current Focus Areas
+These are true today. Do not describe them as solved, and do not build on them.
 
-- [ ] **Load Testing Verification**: Run burst scenarios (`burst_worst_case` and `ramp_up_realistic`) to verify Cloud Run auto-scaling latency under load.
-- [ ] **Test Case Authoring UX Improvements**: Enhance faculty form for bulk importing LeetCode-format test cases.
-- [ ] **Submission History & Diff Viewer**: Allow candidates to view previous submission code and visual diffs against failing test cases.
-
----
+- The database is on the free plan: 512 MB and about 100 operations a second.
+- `app/contests/service.py` has about 2,700 lines and mixes several jobs.
 
 ## 4. Architectural Decision Records (ADR Log)
+
+Old records keep their words. Lines that start with **Changed by** or **Today** say what is different now. The format is in the `domain-modeling` skill.
 
 ### ADR-001: Strict Separation of Question Management and Sandboxed Executor
 - **Status**: Accepted
 - **Context**: Tightly coupling problem metadata with execution leads to brittle compilers and security risks.
 - **Decision**: Keep `ZAP-BE/app` (Question CRUD, DB) strictly decoupled from `ZAP-BE/executor` (domain-agnostic compiler engine).
 - **Consequences**: Executor is reusable across contests, homework, and playgrounds with zero domain leak.
+- **Changed by ADR-018**: the engine is now `ZAP-JUDGE`. The rule is the same.
 
 ### ADR-002: Dynamic Multi-Tenant Routing via `X-ZAP-ENV` Header
 - **Status**: Accepted
@@ -66,6 +50,7 @@
 - **Context**: Coding platforms experience extreme burstiness (coding contests, homework deadlines) followed by prolonged idle periods.
 - **Decision**: Deploy both `zap-api` and `zap-executor` as autoscaling Cloud Run services behind Google Cloud Tasks.
 - **Consequences**: Zero compute spend when idle; elastic scaling up to 100+ concurrent executions during spikes.
+- **Changed by ADR-018**: student code runs on `zap-judge`. `zap-executor` is only the fallback.
 
 ### ADR-004: LeetCode-Style Auto-Harness and Hidden Test Masking
 - **Status**: Accepted
@@ -93,6 +78,7 @@
   2. Evaluate each coding problem independently in percentage based on test cases passed `(passed / total) * 100` (`unattempted = 0%`, `0 tests passed / error = 0%`, `partial tests passed = proportional %`, `all tests passed = 100%`).
   3. Keep MCQ and individual coding problem percentages distinct and un-cumulated on scorecards and analytics drilldowns for transparent candidate evaluation.
 - **Consequences**: Accurate, fair assessment reporting with zero phantom marks.
+- **Today**: the scorecard also has a total, in which the MCQ part and the coding part count half each (`totals` in `app/contests/submits.py`).
 
 ### ADR-008: Configurable Navigation Tabs Architecture
 - **Status**: Accepted
@@ -118,6 +104,7 @@
   3. Pre-emptively block the 5th attempt on the client and cut off requests at the API gateway with HTTP 429 (`"Too many attempts, please wait for one minute or try after one minute."`), ensuring untrusted code is never queued or executed on the server beyond 4 attempts per minute.
   4. Display an amber warning banner across the editor, workspace header, and console drawer alerting the user.
 - **Consequences**: API polling load decreased by ~80%, server compute protected from spam, and clear user warnings on excess submission frequency.
+- **Today**: the polling is in `ZAP-FE/src/lib/submissionPolling.ts` and `ZAP-FE/src/hooks/useSubmissionPolling.ts`.
 
 ### ADR-011: Contest Timeout Auto-Submission, Immediate Control Lockdown, and Backend State Coalescence
 - **Status**: Accepted
@@ -157,6 +144,7 @@
   2. **`zap-executor`**: Upgrade CPU from 2 to 4 vCPUs, memory from 2 GiB to 4 GiB, and concurrency from 4 to 8 test executions per container. Scale minimum warm instances to 3 and target maximum instances up to 25 (capped at 14 by GCP until regional 56 vCPU quota is increased).
   3. **`zap-submissions` (Cloud Tasks)**: Increase `max-dispatches-per-second` from 4.0/s to 10.0/s, `max-concurrent-dispatches` from 20 to 40, and set `max-attempts` to 3.
 - **Consequences**: Concurrent execution capacity expanded from 40 to 112+ parallel runs, queue wait time bottlenecks eliminated, memory exhaustion eliminated on the API gateway, and warm instances prevent cold-start delays at contest onset.
+- **Changed by ADR-015 and ADR-018**: the numbers are now in `infra/profiles/`, and the judge has its own machines and queue.
 
 ### ADR-015: Dual Scaling Profiles (Normal Scale-to-Zero vs High-Concurrency Contest)
 - **Status**: Accepted
@@ -177,6 +165,7 @@
   2. Standardize test case `input` values as JSON argument arrays matching `ioSchema.params`, validated on question create/update (`schema_utils.py`), with a 5-language starter code generator (`POST /api/v1/questions/starter-code`) integrated into `/admin/questions`.
   3. Replace the monolithic `harness.py` with the modular `ZAP-BE/executor/core/harness/` package (`__init__.py`, `schema.py`, `matcher.py`, `python_harness.py`, `node_harness.py`, `cpp_harness.py`, `c_harness.py`, `java_harness.py`) containing zero per-question code, and pass `question.ioSchema` from `executor/tasks/handler.py` into `JudgeEngine.judge()` while keeping `executor/` completely question-agnostic.
 - **Consequences**: Admins and AI tools can upload arbitrary new questions from the UI across all 5 languages (`python`, `node`, `cpp`, `c`, `java`) with zero future changes to the executor harness.
+- **Changed by ADR-018**: the judge has the same wrapper in Go, in `ZAP-JUDGE/internal/harness`. As long as both exist, they must give the same program.
 
 ### ADR-017: One Rule for Contest Marks, Also for Late Results
 - **Status**: Accepted
@@ -186,3 +175,14 @@
   2. Every way to finish uses the same function, with marks only from submissions in the database.
   3. Attempts keep the ids that still wait (`pendingSubmits`). Results are added when someone opens the attempt, without a background job.
 - **Consequences**: The same marks whoever finishes the contest, about 5 database operations for a finish instead of about 34. Ranks can still change while code is running, and the admin page says so. Contests finished earlier are not recalculated.
+
+### ADR-018: A New Judge in Go, One Submission on One Machine
+- **Status**: Accepted (27 December 2026), live since 28 December 2026
+- **Context**: The Python executor ran several submissions and their tests at the same time on one machine, so times depended on the neighbours. It did not enforce memory limits.
+- **Decision**:
+  1. A separate service in Go, `ZAP-JUDGE`, on Cloud Run. Each test runs in its own sandbox without network.
+  2. One submission on one machine, its tests one after another. No machine waits when nobody submits.
+  3. Cloud Tasks stays as the queue and polling stays on the website. No dead letter queue and no clean-up job.
+  4. Limits for each language. Tests above 32,000 characters can move to file storage.
+  5. The playground has its own service, so it cannot slow down submissions.
+- **Consequences**: Fair times and hard limits. The first Submit after a quiet time waits for a machine to start. Until task 15 there are two engines that must give the same results, and one switch turns back to the old one.

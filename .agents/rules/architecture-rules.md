@@ -1,17 +1,15 @@
-# Architecture Rules
+# Architecture rules
 
-> **Canonical Source**: This rule set is harmonized with [`context/02-architecture.md`](file:///Users/apilav068@apac.comcast.com/zap/context/02-architecture.md). Refer to `context/` for the complete system topology and invariants.
+Short copy of [`context/02-architecture.md`](../../context/02-architecture.md), which has the reasons. Change that file first.
 
-1. **Loose Coupling Boundary**:
-   - The question/problem system contains metadata, hints, and test cases.
-   - The compiler/execution engine accepts code, language ID, and test input payload only. It must NOT contain problem-specific domain logic or hardcoded question rules.
-
-2. **Component Separation**:
-   - `ZAP-FE`: Next.js + React + TypeScript web application for users and faculty.
-   - `ZAP-BE`: FastAPI / Python service containing API endpoints, database schemas (MongoDB), and compiler worker pool execution.
-
-3. **Incremental Execution**:
-   - Build foundational APIs first (Auth, Question CRUD, Submissions, Execution sandbox) before implementing course/learning management extensions.
-
-4. **Compiler Request Lifecycle Synchronization**:
-   - The end-to-end request flow is specified in [`docs/architecture/compiler-request-lifecycle.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/architecture/compiler-request-lifecycle.md). Any modifications to submission endpoints, sequential polling latches, Cloud Tasks queues, atomic claim leases, or execution sandboxing must be kept up-to-date in that document.
+1. Student code never runs inside `zap-api`. It runs in the sandbox of `ZAP-JUDGE`.
+2. For a hidden test, student pages get only id, passed, status and time.
+3. The judge gets code, language, limits, schema and tests. No code for single questions, contests or marks in it.
+4. Runs and Submits are asynchronous: save, create a job, answer 202, let the page ask. Only the playground is a direct call.
+5. One machine claims and judges one submission. A finished submission is never changed.
+6. Contest marks come from Submits saved in the database, never from what a page sends.
+7. The header `X-ZAP-ENV` chooses the database. The website calls the API only through `ZAP-FE/src/services/`.
+8. Saved data only gets new optional fields. Old documents must still load.
+9. Lists leave out source code, tests and logs, and have a limit.
+10. A change to the submission flow updates [its document](../../docs/architecture/compiler-request-lifecycle.md) in the same change.
+11. `ZAP-BE/executor` is only the fallback. It gets no new features, but must give the same results as the judge.

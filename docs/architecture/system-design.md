@@ -1,80 +1,61 @@
-# ZAP System Design & Architecture
+# System design
 
-## 1. Monorepo Structure
+Where things are and how they fit together. The rules behind it are in [`context/02-architecture.md`](../../context/02-architecture.md).
+
+## Folders
 
 ```text
 zap/
-├── .agents/                 # Antigravity IDE custom skills & rules
-│   ├── rules/               # Architecture & workflow guidelines
-│   └── skills/              # "build" & "frontend-design" skills
-├── .github/workflows/       # GitHub Actions CI/CD deployment pipeline
-├── docs/                    # Hierarchical technical documentation
-├── ZAP-BE/                  # Backend & Compiler Execution Subsystem (Python / FastAPI)
-│   ├── app/                 # FastAPI REST API (Questions, Submissions, Auth, DB)
-│   ├── executor/            # Isolated Sandboxed Execution Engine (Runners, Judge, Cloud Tasks handler)
-│   ├── tests/               # Pytest integration & unit test suite
-│   ├── Dockerfile.api       # Container definition for zap-api
-│   └── Dockerfile.executor-api # Container definition for zap-executor
-└── ZAP-FE/                  # Frontend Web Application (Next.js 15, React 19, Tailwind, Monaco)
-    └── src/
-        ├── app/             # App Router pages (Student playground, Faculty dashboard)
-        ├── components/      # UI components (Monaco Editor, QuestionView, OutputPanel)
-        ├── services/        # API clients with X-ZAP-ENV header propagation
-        └── types/           # Shared TypeScript interfaces
+├── AGENTS.md            Start here
+├── GLOSSARY.md          The words of the project
+├── context/             What every task may need: product, architecture, standards, decisions
+├── docs/                How single parts work
+├── .agents/             Rules and skills for AI agents (.claude/skills is a link to the skills)
+├── .claude/             Settings and hooks of Claude Code
+├── ZAP-FE/src/          Website
+│   ├── app/             Pages
+│   ├── features/        One folder for each area: practice, contest, admin, ...
+│   ├── components/      Shared pieces: ui, layout, editor, quiz
+│   ├── services/        All calls to the API
+│   ├── hooks/, lib/     Shared logic, with tests in lib/__tests__
+│   └── config/, types/  Tabs, languages, styles, shared types
+├── ZAP-BE/
+│   ├── app/             The API, one folder for each subject
+│   ├── executor/        Old Python engine, the fallback
+│   └── tests/           Tests of both
+├── ZAP-JUDGE/           The judge, in Go
+│   ├── cmd/             The service and its test program
+│   └── internal/        server, judge, play, sandbox, language, harness, store, teststore
+├── infra/               Scaling profiles and deploy scripts
+├── load_test/           Copies questions to the lower database. Load tests are at /admin/load-test
+└── .github/workflows/   The pipeline
 ```
 
----
+## Who talks to whom
 
-## 2. Loose Coupling Boundary
-
-The system maintains a strict architectural boundary between **Question Management** and **Compiler Execution**:
-
-- **Question Management (`app/questions`)**:
-  - Owns problem descriptions, difficulty, constraints, hints, tags, starter templates, and test case datasets.
-  - Does NOT know how code is compiled or sandboxed.
-- **Compiler Subsystem (`executor/`)**:
-  - Receives only generic execution requests: `sourceCode`, `language`, and an array of `testCases` (`input`, `expectedOutput`, `visibility`).
-  - Does NOT know question IDs, business logic, user streaks, or problem metadata.
-  - Reusable for competitive programming, interview assessments, course homework, or playground scratchpads.
-
----
-
-## 3. Submission Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> QUEUED: Student clicks Run / Submit
-    QUEUED --> RUNNING: Cloud Tasks triggers zap-executor /execute
-    RUNNING --> COMPLETED: All tests evaluated (ACCEPTED or WRONG_ANSWER)
-    RUNNING --> FAILED: Compile Error / Runtime Crash / System Error
-    QUEUED --> COMPLETED: User explicitly cancels (verdict: CANCELLED)
-```
-
-### Modes of Execution
-1. **`RUN` Mode**:
-   - Executes code only against visible public sample test cases (or custom stdin).
-   - Fast turnaround for interactive debugging.
-2. **`SUBMIT` Mode**:
-   - Executes code against the complete test case suite (both `PUBLIC` and `HIDDEN`).
-   - Masks hidden test case inputs and expected outputs in API responses to prevent cheating.
-   - Computes formal verdict and test pass count (`X / Y passed`).
-
-### Verdict Hierarchy
-When multiple tests fail, the final verdict reflects the highest severity status:
-`ACCEPTED` < `WRONG_ANSWER` < `OUTPUT_LIMIT_EXCEEDED` < `TIME_LIMIT_EXCEEDED` < `RUNTIME_ERROR` < `COMPILE_ERROR`.
-
----
-
-## 4. Single Deployment Multi-Tenant Architecture
-
-Instead of duplicating cloud deployments per branch, ZAP uses a **single deployment with runtime context switching**:
-
-| Component | Production | QA |
+| From | To | How |
 |---|---|---|
-| **Frontend UI Switcher** | Default | Toggle in header (`localStorage.setItem('zap.environment', 'qa')`) |
-| **HTTP Request Header** | `X-ZAP-ENV: production` | `X-ZAP-ENV: qa` |
-| **MongoDB Database** | `zap_platform_prod` | `zap_platform_lower` |
-| **Cloud Tasks Queue** | `zap-submissions` | `zap-submissions-lower` |
-| **Cloud Run Services** | `zap-api` & `zap-executor` (Shared) | `zap-api` & `zap-executor` (Shared) |
+| Website | `zap-api` | HTTPS with the header `X-ZAP-ENV`. The website never calls the judge |
+| `zap-api` | `zap-judge` | A job in Cloud Tasks. The judge reads the rest from the database |
+| `zap-api` | `zap-judge-play` | A direct call, with a signed token |
+| `zap-judge` | MongoDB | Reads submission and question, saves the result and the activity record |
 
-The executor receives `payload.environment` in the Cloud Task body, ensuring it writes execution results back to the matching environment database.
+So the judge and the API share the shape of three collections: `submissions`, `questions`, `user_activities`. A change to one of these shapes needs a look at `ZAP-JUDGE/internal/store`.
+
+## Places that are tied together
+
+Change one, check the other:
+
+| This | And this | Because |
+|---|---|---|
+| `ZAP-BE/app/questions/limits.py` | `ZAP-JUDGE/internal/judge/judge.go` | The same limits rule |
+| `ZAP-JUDGE/internal/harness` | `ZAP-BE/executor/core/harness` | The same wrapper and matching |
+| `ZAP-BE/app/submissions` | `ZAP-BE/app/contests/submits.py` | A contest Submit is accepted in one step with its attempt |
+| `ZAP-BE/app/compiler/router.py` | `ZAP-BE/executor/compiler_runner.py` | A local API runs the playground itself |
+| `ZAP-FE/src/types` | `models.py` of each API folder | Written by hand, not generated |
+| `ZAP-FE/src/config/languages.ts` | `ZAP-JUDGE/Dockerfile` | The website shows the language versions |
+
+## More
+
+- From click to result: [submission flow](compiler-request-lifecycle.md)
+- Why the judge looks like this: [build plan](judge-build-plan.md), [design checklist](judge-design-checklist.md), [two at a time](judge-design-2-two-at-a-time.md)

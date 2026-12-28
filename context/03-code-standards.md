@@ -1,98 +1,55 @@
-# 03. Code Standards & Engineering Guidelines: ZAP Platform
+# 03. Code standards
 
-## 1. Core Engineering Meta-Principle
-> **Reduce the cost of being wrong. Reduce the cognitive load of being right.**  
-> When engineering principles conflict, use this as the primary tiebreaker.
+When two rules disagree, choose what makes a mistake cheaper and the code easier to read.
 
----
+## Everywhere
 
-## 2. Defensive Engineering Principles (Reduce Cost of Being Wrong)
+- **Fail early and say why.** Check input where it enters. An error message says what failed and what to do. No empty `except` or `catch`.
+- **Do not trust what comes from outside**, including the website: ids, marks and times can be faked. Limit sizes.
+- **Understand code before you remove it.** Look at who uses it and at its Git history.
+- **Fix the cause.** Ask why the wrong state was possible.
+- **Follow a change to its end.** Check callers, saved data, the other judge and the website.
+- **Change only what the task needs.** No clean-up on the side.
+- **Rule of Three.** Extract something shared at the third real use, not before. No interface with only one implementation.
+- **Simple over clever.** Clear names and early returns.
+- **Comments say why**, not what.
+- **Log what helps to find a problem**: the operation and the submission id. Never log source code, tests, passwords or tokens.
 
-### 2.1 Fail Fast, Recover Gracefully
-- Never swallow exceptions or use silent fallbacks (`or {}`, empty `except: pass`, empty `catch {}`).
-- Validate inputs strictly at system boundaries (HTTP request headers, query parameters, request bodies).
-- Error messages must be actionable: explain *what failed*, *why it failed*, and *how the caller can correct it*.
-- Separate detection (failing fast at the gateway/boundary) from handling (graceful state recovery).
+## Python: `ZAP-BE`
 
-### 2.2 Zero-Trust at Boundaries
-- Treat all external and upstream data as untrusted until validated through Pydantic (Backend) or Zod / TypeScript (Frontend).
-- Use parameterized queries or ORM/ODM abstractions to prevent injection attacks (MongoDB injection, command injection, XSS).
-- Never hardcode secrets, API keys, or database credentials. Access credentials through environment variables or GCP Secret Manager.
-- Enforce size bounds and payload limits on code submissions and custom test inputs.
+- Types on every function. Pydantic v2 models for requests and responses.
+- `router.py` checks and answers, `service.py` holds the rules and the database work. No queries in a router.
+- `pymongo` blocks. Routes that use it are plain `def`, so FastAPI runs them in a thread. Use `async def` only if everything inside can be awaited.
+- Code for Python 3.11, the version of `Dockerfile.api` and the pipeline.
+- Services also work without MongoDB, from memory. Keep both ways working.
+- State changes that can race are one database update with the condition in its filter, never a read and then a write.
+- Settings go through `app/config.py`, with a safe default.
 
-### 2.3 Backward Compatibility by Default
-- Schema changes in MongoDB must be additive (add optional fields with sensible defaults, never rename or drop fields without a migration strategy).
-- API changes must preserve backward compatibility for existing frontend clients and automated runners.
-- Breaking changes require explicit deprecation periods and phased rollout.
+## TypeScript: `ZAP-FE`
 
-### 2.4 Chesterton’s Fence & Root Cause Discipline
-- Never remove, disable, or alter existing code or tests without understanding *why* it was introduced in the first place.
-- Do not refactor unrelated code unless it is demonstrably broken or directly blocks the immediate task.
-- When resolving bugs, investigate root causes (*"why was this system state reachable?"*) rather than patching superficial symptoms.
+- No `any` in new code. The compiler does not enforce it (`strict` is off).
+- Shared types in `src/types/`, calls to the API in `src/services/`, features in `src/features/<name>/`, small shared pieces in `src/components/ui/`.
+- Never `fetch` the API from a component: the services set the environment header.
+- Logic worth testing goes into plain functions in `src/lib/`. In those tests, imports need the `.ts` ending.
+- To poll, wait for the answer before you plan the next request. Stop when the page closes.
+- Styles: [05](05-ui-context.md).
 
-### 2.5 Trace Second-Order Effects
-- Modifying component A impacts consumer B; consumer B affects downstream data stores C and D.
-- Inspect all callers, consumers, tests, and configuration schemas before altering interfaces or shared contracts.
+## Go: `ZAP-JUDGE`
 
----
+- `gofmt` and `go vet` are clean. Pass `context.Context` to everything that waits.
+- Every wait has a limit, every process and temporary folder an owner that cleans up.
+- What the judge saves must match the old engine as long as that exists: statuses, verdicts, texts and the wrapper code.
+- New dependencies only with a strong reason.
 
-## 3. Clarity & Maintainability Principles (Reduce Cognitive Load)
+## Database
 
-### 3.1 Simplicity over Cleverness (Principle of Least Astonishment)
-- Prefer clean, self-explanatory code over dense one-liners.
-- Favor explicit variable naming and early guard-clause returns over deeply nested branching.
-- Comments must explain **why** (rationale, business constraints, edge cases), never **what** (the code already expresses what).
+- A new filter or sort on a growing collection needs an index in `ensure_indexes` (`app/db/mongodb.py`). A deploy does not create it, see [API and database](../docs/backend/api-and-database.md#indexes).
+- Always a `limit`. Batch with `$in`, never one query for each item.
+- Read only the fields you need. Source code and tests are big.
 
-### 3.2 Convention over Configuration
-- Follow established project conventions consistently across the monorepo.
-- Make the easiest, most natural path the correct and safe path.
+## Tests
 
-### 3.3 Pit of Success
-- Design service interfaces and function signatures so that standard usage is automatically correct and secure.
-- Encapsulate internal lifecycle details inside services; consumers should not need to understand internal plumbing.
-
-### 3.4 Avoid Premature Abstraction
-- Adhere to the **Rule of Three**: do not extract an abstraction until you have three concrete, verified use cases.
-- One interface with one implementation is unnecessary indirection, not good abstraction. Keep it simple (YAGNI).
-
-### 3.5 Complete Observability
-- Emit structured logs with operation names, submission IDs, and environment tags (`production` vs `qa`).
-- Avoid flooding `DEBUG` logs with large binary/source payloads or starving `INFO`/`ERROR` logs on critical paths.
-- Ensure all background worker failures and sandbox timeouts log structured diagnostics for debugging.
-
----
-
-## 4. Stack-Specific Guidelines
-
-### 4.1 Python & FastAPI (`ZAP-BE`)
-- **Type Annotations**: All functions must declare explicit argument and return types using Python 3.12+ type hinting.
-- **Async I/O**: Use `async def` for I/O-bound endpoints (database reads, Cloud Tasks calls, HTTP requests). Use standard `def` or background threads for CPU-heavy tasks.
-- **Pydantic v2**: Define explicit request and response schemas. Use `Field(..., description=...)` for API documentation.
-- **Database Access**: Isolate MongoDB queries inside domain repositories or helper services; never write raw queries directly in router handlers.
-- **Resource Management**: Always use `with` or `async with` context managers for files, temporary directories, and network sessions.
-
-### 4.2 TypeScript & Next.js (`ZAP-FE`)
-- **Strict Typing**: No `any` types. Define clear interfaces in `src/types/` for all data structures.
-- **Component Separation**: Keep presentation components stateless where possible; encapsulate state in custom hooks or lightweight context.
-- **Tailwind CSS**: Use semantic utility classes. Respect design tokens defined in `globals.css` and `tailwind.config.js`.
-- **Environment Propagation**: Always import `apiFetch` or relevant service functions from `src/services/` to ensure `X-ZAP-ENV` header injection is preserved.
-
----
-
-## 5. Testing & Performance Standards
-
-### 5.1 Testing Mindset
-- Focus tests on critical invariants, business rules, edge cases, and failure modes.
-- Every bug fix **must** be accompanied by a regression test verifying the fix.
-- Test suites must be deterministic and run cleanly offline or with mock services.
-
-### 5.2 Anti-Patterns to Flag & Avoid
-| Anti-Pattern | Description | Correct Alternative |
-|---|---|---|
-| **Testing Implementation, Not Behavior** | Asserting on private variables or internal mock order. | Assert on public function output, state change, or API response. |
-| **Silent Exception Catching** | `except Exception: pass` or `catch (e) {}` | Log error with stack trace and re-raise or return structured failure. |
-| **N+1 Queries** | Looping over items and fetching from DB individually. | Batch queries using `$in` filters in MongoDB. |
-| **Unbounded Queries** | Querying collections without `limit()` or pagination. | Always specify `limit` and offset/cursor pagination. |
-| **Missing Timeouts** | Making network or subprocess calls without a timeout. | Always specify explicit timeouts (`timeout=5.0`). |
-| **Excessive Mocking** | Mocking everything so that only the mock framework is tested. | Use lightweight real in-memory data structures or focused integration tests. |
-
+- A bug fix comes with a test that fails without it.
+- Test what comes out: an answer, a saved document, a state. Not private details or the order of calls.
+- Cover the edges: empty, too big, twice, at the same time, too late.
+- Tests need no network and no fixed clock. Backend tests use an in-memory database; tests of races need a real MongoDB and are skipped without one.

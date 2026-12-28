@@ -1,75 +1,41 @@
-# 01. Project Overview: ZAP Platform
+# 01. Project overview
 
-## 1. Executive Summary & Vision
-**ZAP** is a high-performance, cloud-native online judge, competitive programming, and technical interview preparation platform (similar to LeetCode, Codeforces, and HackerRank). 
+ZAP is an online judge and assessment platform for college students in India. Students practise coding and are assessed; admins create the content and read the results.
 
-The platform is engineered to deliver:
-- **Instantaneous Feedback**: Low-latency code execution across multiple programming languages.
-- **Cost-Optimized Cloud Efficiency**: Scale-to-zero serverless architecture on GCP Cloud Run that eliminates permanent idle compute costs.
-- **Multi-Tenant Runtime Flexibility**: Seamless dynamic routing between Production and QA environments within a single unified deployment.
-- **Decoupled Architecture**: Complete separation of concern between pedagogical problem management and untrusted sandboxed code execution.
+## Who uses it
 
----
+| Person | What they do |
+|---|---|
+| Student | Practises, uses the playground, takes contests, joins live quizzes, marks attendance |
+| Admin | Creates questions, MCQs, contests, quizzes and attendance sessions; reads results; runs load tests |
 
-## 2. Target Audience & User Personas
+Teachers are admins. There is no separate faculty role.
 
-| Persona | Primary Needs & Jobs to Be Done | Key Experience Expectations |
+## What it does
+
+| Part | Pages | Main facts |
 |---|---|---|
-| **Student / Candidate** | Practice DSA problems, write code in preferred language, test against sample cases, submit for full evaluation. | Fast turnaround (< 2s on runs), zero lag Monaco editor, clear verdict diagnostics (WA, TLE, MLE, CE). |
-| **Faculty / Interviewer** | Author problem statements, configure starter templates, create public & hidden test cases, review candidate performance. | Intuitive authoring dashboard, multi-language template generation, secure hidden test case storage. |
-| **DevOps / Platform Admin** | Monitor platform health, manage cloud costs, inspect Cloud Tasks queues, run load testing simulations. | Complete observability, scale-to-zero efficiency, isolated lower-environment verification. |
+| Practice | `/` | Questions with a statement, limits and tests, solved in five languages. **Run** uses the public tests or the student's own input. **Submit** uses all tests |
+| Playground | `/`, compiler tab | Runs any program with typed input. Nothing is saved on the server |
+| Contests | `/contests`, `/contest/[slug]` | Timed, with MCQs, coding questions or both. Fixed or random selection, can be limited to a college or to email addresses, with proctoring |
+| Live quiz | `/`, quiz tab | An admin leads question by question. Correct answers earn 5 points, plus up to 5 for speed |
+| Attendance | Student menu, `/admin/attendance` | A QR code that changes every 5 to 20 seconds, then a face check |
+| Admin console | `/admin` | Overview, users, questions, MCQs, contests and analytics, quiz, attendance, load test |
 
----
+Languages: Python, JavaScript, Java, C++ and C. Versions: [02, Languages](02-architecture.md#languages).
 
-## 3. Core Product Flows
+The tabs of the home page are switched in `ZAP-FE/src/config/tabs.ts`. The DSA tab is off at the moment and its code stays (ADR-008).
 
-```mermaid
-flowchart LR
-    A[Browse Question List] --> B[Read Problem & Constraints]
-    B --> C[Write Solution in Monaco Editor]
-    C --> D[Run Code - Public Cases]
-    D --> E{Debugging Needed?}
-    E -- Yes --> C
-    E -- No --> F[Submit Solution - All Cases]
-    F --> G[Cloud Tasks Asynchronous Queue]
-    G --> H[Sandboxed Evaluation]
-    H --> I[Verdict & Masked Results Displayed]
-```
+## What matters most
 
-### 3.1 Interactive Coding & Playground
-- Student selects a problem from `/` (filtered by difficulty: `Easy`, `Medium`, `Hard`, or tag: `Array`, `Dynamic Programming`, etc.).
-- The student selects a language (`Python`, `JavaScript`, `Java`, `C++`, `C`).
-- Code editor loads pre-populated starter template with standardized solution class/method signatures.
-- **Run Action**: Executes solution against public sample test cases for rapid local debugging.
+1. **Fair results.** The same code gets the same verdict, and a Submit made in time always counts.
+2. **Safety.** Student code cannot reach the platform, other students or hidden tests.
+3. **Low cost.** Nothing runs when nobody uses the site.
+4. **Contest days.** Many students press Submit in the same minutes.
 
-### 3.2 Formal Solution Evaluation
-- **Submit Action**: Submits code to the asynchronous evaluation pipeline.
-- Job is dispatched via GCP Cloud Tasks to `zap-executor`.
-- Evaluated against both `PUBLIC` and `HIDDEN` test cases.
-- **Masking Security**: Hidden test inputs and expected outputs are never exposed in student API responses.
+## What it does not do
 
-### 3.3 Faculty Question Authoring
-- Accessible via `/faculty/questions` and `/faculty/questions/new`.
-- Enables defining title, slug, markdown description, constraints, starter templates, and test cases.
-- Provides test-case visibility toggling (`PUBLIC` vs `HIDDEN`).
-
----
-
-## 4. Boundaries: Explicit In-Scope vs. Out-of-Scope
-
-### ✅ In-Scope (Core Platform Capabilities)
-- Multi-language code execution: Python 3.14, Node.js (JavaScript), Java 21, C++23, C.
-- LeetCode-style automated driver harness and input parsing.
-- Asynchronous task queuing via Google Cloud Tasks.
-- Sandboxed execution with memory bounds, timeouts, and process limits.
-- Multi-tenant runtime switching via `X-ZAP-ENV` header (`production` vs `qa`).
-- Monaco Editor integration with auto-complete and dark mode.
-- Comprehensive load testing suite with headless Locust simulation.
-
-### ❌ Out-of-Scope / Non-Goals (Defending Against Scope Creep)
-- **Monolithic In-Process Code Execution**: Student code will *never* be compiled or run inside the main `zap-api` process.
-- **Heavy Distributed Microservices**: Do not split into dozens of microservices until scaling metrics mandate it. Keep the clean 2-service model (`zap-api` + `zap-executor`).
-- **Premature Blockchain / Web3 Integrations**: No crypto rewards or decentralized storage.
-- **Custom Hardware / Bare Metal Clusters**: The platform is explicitly architected for GCP Cloud Run and serverless containers.
-- **Bypassing Sandbox Security**: No raw shell access, network access, or filesystem access is granted to student code during evaluation.
-
+- Run student code inside the API, or give student code network access.
+- Interview pairing, courses or payments.
+- Its own servers or Kubernetes. ZAP uses managed services: Vercel, Cloud Run, Cloud Tasks, MongoDB Atlas.
+- More services than needed. A new one needs a reason that was measured.

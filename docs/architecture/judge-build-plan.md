@@ -1,6 +1,6 @@
 # New judge: build plan
 
-Written 27 December 2026. **Status: approved by the user on 27 December 2026, all 14 tasks, one at a time.**
+Written 27 December 2026. **Status, 28 December 2026: tasks 1 to 14 are done and the judge is live. Open: tasks 15 and 16.** Approved by the user on 27 December 2026.
 
 The decisions behind this plan are in [the checklist](judge-design-checklist.md). Measurements are in the research (kept outside the repository).
 

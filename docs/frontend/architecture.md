@@ -1,91 +1,54 @@
-# ZAP Frontend Architecture
+# Website
 
-The frontend is built with **Next.js 15 (App Router)** and **React 19**, styled using **Tailwind CSS**, and features an embedded **Monaco Code Editor**.
+`ZAP-FE`: Next.js 15 with the App Router, React 19, TypeScript, Tailwind, Monaco. Vercel hosts it. How it should look: [`context/05-ui-context.md`](../../context/05-ui-context.md).
 
----
+## Pages
 
-## 1. Directory Structure
+| Path | What it is |
+|---|---|
+| `/` | Home with the tabs from `src/config/tabs.ts`: basic concepts, compiler, contests, quiz. The DSA tab is off |
+| `/login` | Login and signup |
+| `/contests`, `/contest/[slug]` | List of contests, and one attempt |
+| `/admin` | Overview, with `/users`, `/questions`, `/mcq`, `/contests`, `/contests/analytics`, `/quiz`, `/attendance`, `/load-test` |
+| `/faculty/questions*`, `/admin/studio/*`, `/admin/dashboard/*` | Old addresses. They only redirect |
 
-```text
-ZAP-FE/src/
-├── app/
-│   ├── layout.tsx             # Root layout with ThemeProvider & font loading
-│   ├── page.tsx               # Primary Student Coding Arena & Problem Workspace
-│   ├── globals.css            # Base Tailwind styles & custom animations
-│   ├── login/page.tsx         # User login & signup page
-│   └── faculty/
-│       ├── questions/page.tsx # Faculty question management dashboard
-│       └── questions/new/page.tsx # Question authoring form with test-case builder
-├── components/                # Reusable UI components (Editor, Panels, Navigation)
-├── context/
-│   └── ThemeContext.tsx       # Dark / Light mode state provider
-├── services/
-│   ├── compilerApi.ts         # Fast interactive playground API runner
-│   ├── submissionsApi.ts      # Asynchronous submission creation & polling
-│   ├── questionsApi.ts        # Problem listing and retrieval
-│   ├── authApi.ts             # Auth session client
-│   └── environment.ts         # Multi-tenant runtime environment switcher
-└── types/                     # Shared TypeScript interfaces
-```
+## Folders in `src`
 
----
+| Folder | What belongs there |
+|---|---|
+| `app/` | Pages. Thin: they put features together |
+| `features/<area>/` | Everything of one area: `auth`, `catalog`, `workspace`, `compiler`, `contest`, `attendance`, `admin` |
+| `components/ui`, `layout`, `editor`, `quiz` | Shared pieces |
+| `services/` | All calls to the API, one file for each subject |
+| `hooks/`, `lib/` | Shared logic. Plain functions in `lib` have tests in `lib/__tests__` |
+| `config/`, `types/` | Settings of the interface, and shared types |
 
-## 2. Key Pages & Features
+Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pass on the real one from `features/`. Change the one in `features/`.
 
-### 2.1 Student Coding Arena (`/`)
-- **Problem Navigator**: Browse questions filtered by difficulty and tag.
-- **Problem Statement Panel**: Markdown description, constraints, and visible example test cases.
-- **Monaco Code Editor**: Multi-language support (Python, JS, Java, C++, C) with syntax highlighting, indentation, and starter templates.
-- **Run vs. Submit Action**:
-  - **Run Code**: Asynchronously triggers `RUN` mode on visible test cases for quick feedback.
-  - **Submit Solution**: Evaluates against hidden and public test cases, displaying detailed test results or pass/fail verdict badges.
-- **Execution Console & Output**: Real-time terminal output displaying stdout, stderr, compile errors, and timing metrics.
+## Calls to the API
 
-### 2.2 Faculty Management (`/faculty/questions`)
-- Dashboard to create, preview, edit, and delete questions.
-- Multi-language starter code generator.
-- Interactive test-case editor with `PUBLIC` vs `HIDDEN` toggles.
+- Address: `NEXT_PUBLIC_API_URL`. Without it, calls fail with a clear message.
+- Every service sets `X-ZAP-ENV` from `services/environment.ts`, which always says `production`. Only the load test page uses `qa`.
+- The session is in the browser's storage, `zap.student.user` and `zap.student.token`. `useAuthSession` reads it and follows changes.
+- `AdminAuthGuard` hides admin pages from others. Protection belongs on the server.
 
----
+## Parts that need care
 
-## 3. Services & Environment Context
-
-### 3.1 Environment Switcher (`services/environment.ts`)
-Allows toggling between **Production** and **QA** directly in the browser:
-
-- Injects the `X-ZAP-ENV` header into all outgoing HTTP calls to `zap-api`.
-- Controlled via `NEXT_PUBLIC_ENABLE_QA_ENV` environment variable.
-- Emits `zap:environment-change` event so active views re-fetch question data immediately upon toggle.
-
-```typescript
-// services/environment.ts
-export type ZAPEnvironment = "qa" | "production";
-export const ENVIRONMENT_HEADER = "X-ZAP-ENV";
-
-export function getEnvironment(): ZAPEnvironment {
-  if (!ENABLE_QA_ENVIRONMENT) return "production";
-  return localStorage.getItem("zap.environment") === "qa" ? "qa" : "production";
-}
-```
-
-### 3.2 Submission Polling & Lifecycle (`StudentWorkspace.tsx`)
-Because code execution is asynchronous:
-1. When user clicks Run or Submit:
-   - Client verifies rate limit guardrail (max 4 combined RUN/SUBMIT attempts per minute). If attempting a 5th time within the minute, the client aborts dispatch, leaves the server untouched, and displays `"Too many attempts, please wait for one minute or try after one minute."`.
-   - Run and Submit buttons are immediately disabled (`isRunning: true`).
-   - `POST /api/v1/submissions` returns `{ submissionId, status: "QUEUED" }`.
-2. Sequential polling loop:
-   - Calls `GET /api/v1/submissions/{submissionId}` and waits for the response.
-   - If response status is terminal (`COMPLETED` or `FAILED`), polling stops immediately.
-   - If not terminal, calculates elapsed time of the GET call and waits up to `Math.max(0, 5000 - elapsedMs)` before the next attempt, ensuring at least 5 seconds between attempts without overlapping requests.
-3. Submissions history is loaded on-demand only when the user clicks the "Submissions" tab. Opening the home catalog or questions avoids unnecessary background submissions calls.
-4. Clicking "View details" on a submission fetches full details on-demand (`GET /api/v1/submissions/{id}`) and displays both test case data (inputs, expected, actual, stderr) and submitted code in the details modal.
-
----
-
-## 4. Build & Environment Variables
-
-| Variable | Description | Example |
+| Part | Where | Why |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Base URL of the backend API | `https://zap-api-394729648143.asia-south1.run.app` |
-| `NEXT_PUBLIC_ENABLE_QA_ENV` | Enable or disable the QA environment switcher in UI | `true` or `false` |
+| Waiting for a result | `lib/submissionPolling.ts`, `hooks/useSubmissionPolling.ts` | One request at a time. Part of the [submission flow](../architecture/compiler-request-lifecycle.md) |
+| Saving and finishing a contest | `features/contest/hooks/`, `lib/contestFinish.ts` | No answer may be lost, also without a connection |
+| Contest clock | `features/contest/hooks/useContestTimer.ts` | The server decides when an attempt ends |
+| Proctoring | `features/contest/hooks/useContestProctoring.ts` | Browsers differ in full screen and focus |
+| Face check | `lib/faceRecognition.ts`, `features/attendance/` | Runs in the browser, with the models in `public/` |
+| Python to Java helper | `lib/pythonToJava/` | Only for admins |
+| Load test | `lib/load-test/runner.ts`, `/admin/load-test` | Must stay on the lower database |
+
+## Settings
+
+| Variable | For |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | Address of the API |
+| `NEXT_PUBLIC_ENABLE_TAB_<NAME>` | Turns a tab of the home page on or off: `DSA`, `BASIC`, `COMPILER`, `CONTEST`, `QUIZ` |
+
+`ZAP-FE/.env.local` is in Git, so never put a secret in it. Everything that starts with `NEXT_PUBLIC_` is visible to every visitor.

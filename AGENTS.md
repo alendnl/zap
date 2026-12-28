@@ -1,51 +1,70 @@
-# ZAP Project Agent Instructions & Harness
+# ZAP
 
-Welcome to **ZAP** (DSA & Technical Interview Preparation Platform).
+Online judge and assessment platform for college students in India: practice problems, a code playground, timed contests, live quizzes and attendance. Admins create the content and read the results. Live at `codezap.in`.
 
-This repository is optimized for pair programming and autonomous execution with **Antigravity IDE** powered by Gemini models, as well as modern agentic tools using the **Six-File Context Methodology**.
+## Map
 
----
+| Folder | What it is | Runs as |
+|---|---|---|
+| `ZAP-FE` | Website: Next.js 15, React 19, TypeScript, Tailwind, Monaco | Vercel |
+| `ZAP-BE/app` | API: FastAPI, MongoDB | Cloud Run `zap-api` |
+| `ZAP-JUDGE` | Judge: Go service that runs all student code | Cloud Run `zap-judge` and `zap-judge-play` |
+| `ZAP-BE/executor` | Old Python engine, kept only as the fallback | Cloud Run `zap-executor` |
+| `infra`, `.github/workflows/ci.yml` | Scaling profiles, deploy scripts, pipeline | GitHub Actions |
 
-## 🚀 Quick Start for AI Agents
+## Hard rules
 
-When assigned a task or user prompt:
+1. **Student code never runs inside `zap-api`.** It runs in the sandbox of `ZAP-JUDGE`.
+2. **Hidden tests stay hidden.** A student's page gets only pass or fail, status and time of a hidden test, never its input or output.
+3. **Questions and the judge stay loosely coupled.** The judge knows code, language, limits, schema and tests. It has no code for one question or for contests.
+4. **Pushing code to `main` deploys to live students.** Commit or push only when the user asks.
+5. **Remote Git uses HTTPS and the token only.** Use `.agents/skills/project-operations/scripts/zap-ops git <push|pull|fetch|exec>`, or `zap-ops github ...` for GitHub. It signs in to `https://github.com/alendnl/zap.git` with `GIT_TOKEN` from `.env`. Never use SSH (`git@github.com*`), cached OS Keychain credentials, or a plaintext token in `.git/config`.
+6. **Secrets live in `.env`.** Never print, copy or commit them.
+7. **A change to the submission flow updates [its document](docs/architecture/compiler-request-lifecycle.md) in the same change.** That covers submitting, polling, the queue, claiming, judging and contest marks.
 
-1. **Understand & Contextualize**: Read the prompt requirement, inspect the canonical [Six-File Context in `context/`](file:///Users/apilav068@apac.comcast.com/zap/context/README.md), review [`docs/`](file:///Users/apilav068@apac.comcast.com/zap/docs), and explore active code.
-2. **Build & Implement**: Activate the [`build`](file:///.agents/skills/build/SKILL.md) skill to plan, implement, and verify code changes while maintaining loose architectural coupling.
-3. **Frontend Design**: Use the [`frontend-design`](file:///.agents/skills/frontend-design/SKILL.md) skill and [`context/05-ui-context.md`](file:///Users/apilav068@apac.comcast.com/zap/context/05-ui-context.md) when styling or redesigning UI components in `ZAP-FE`.
-4. **Clarifications (Strictly Gated)**: Only ask questions when requirements are genuinely ambiguous or involve significant trade-offs; always provide multiple choices.
-5. **Verify & Test**: Run `.venv/bin/pytest -v` and `npm run build --workspace=ZAP-FE` (or `.agents/skills/build/scripts/verify_build.sh`) to ensure zero regressions before finishing.
+In Claude Code, the hooks in `.claude/hooks/` stop direct remote Git, reading `.env`, and `pytest` without the safe address, and say what to do instead.
 
----
+All invariants, with the reasons: [`context/02-architecture.md`](context/02-architecture.md).
 
-## 📂 Six-File Context System (`context/`)
+## Core Documentation
 
-The persistent, single source of truth for the codebase:
-- [`context/01-project-overview.md`](file:///Users/apilav068@apac.comcast.com/zap/context/01-project-overview.md): Vision, user personas, product flows, and boundaries (in-scope vs. out-of-scope).
-- [`context/02-architecture.md`](file:///Users/apilav068@apac.comcast.com/zap/context/02-architecture.md): System topology, invariants, loose coupling, sandbox isolation, and runtime routing.
-- [`context/03-code-standards.md`](file:///Users/apilav068@apac.comcast.com/zap/context/03-code-standards.md): Defensive programming, clarity principles, stack guidelines, and anti-patterns.
-- [`context/04-workflow-rules.md`](file:///Users/apilav068@apac.comcast.com/zap/context/04-workflow-rules.md): AI operating model, push-back guidelines, prompt-to-implementation loop, and verification gates.
-- [`context/05-ui-context.md`](file:///Users/apilav068@apac.comcast.com/zap/context/05-ui-context.md): Dark-mode first design tokens, typography, Monaco Editor layout, and UX standards.
-- [`context/06-progress-tracker.md`](file:///Users/apilav068@apac.comcast.com/zap/context/06-progress-tracker.md): Phase status, completed milestones, active work, and ADR decision log.
+Read only what the task needs.
 
----
+| Read | When |
+|---|---|
+| [`GLOSSARY.md`](GLOSSARY.md) | A project term is unclear, or you name something new |
+| [`context/README.md`](context/README.md) | Index of the six context files: product, architecture, code standards, workflow, UI, progress and decisions |
+| [`docs/README.md`](docs/README.md) | You need the details of one part: API, database, frontend, judge, cloud, local setup |
+| [`ZAP-JUDGE/README.md`](ZAP-JUDGE/README.md) | You touch the judge |
+| [`docs/infrastructure/turn-judge-off.md`](docs/infrastructure/turn-judge-off.md) | Emergency: the judge is broken on the live site |
 
-## 📚 Project Architecture & Rules
+## Check your work
 
-- **Core Documentation**: See [`docs/README.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/README.md) for the hierarchical documentation index.
-- **System Architecture**: High-level and low-level specifications are detailed in [`docs/architecture/`](file:///Users/apilav068@apac.comcast.com/zap/docs/architecture).
-- **Core Rule**: The question management system and code execution compiler must remain **loosely coupled**.
-- **Compiler Request Lifecycle**: See [`docs/architecture/compiler-request-lifecycle.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/architecture/compiler-request-lifecycle.md) for the end-to-end request flow (Monaco, sequential polling latches, Cloud Tasks, MongoDB states, and sandbox execution). Any changes to this flow must be updated in that document.
-- **Frontend**: Next.js + React + TypeScript + Monaco Editor (`ZAP-FE`).
-- **Backend**: FastAPI / Python backend (`ZAP-BE`).
-- **Judge**: Go service that runs all student code (`ZAP-JUDGE`), live since 28 December 2026. The older engine (`ZAP-BE/executor`) is the fallback: [`docs/infrastructure/turn-judge-off.md`](docs/infrastructure/turn-judge-off.md).
-- **Infrastructure**: Single deployment on GCP Cloud Run (`zap-api`, `zap-judge`, `zap-judge-play`, and `zap-executor` as fallback), Google Cloud Tasks, and MongoDB Atlas with dynamic runtime environment routing (`production` / `qa`).
-- **Git & GitHub Auth (HTTPS Token Only)**: Always use HTTPS (`https://github.com/alendnl/zap.git`) authenticated via `GIT_TOKEN` in `.env` for all remote Git and GitHub CLI operations (`.agents/skills/project-operations/scripts/zap-ops git <push|pull|fetch|exec>` or `github ...`). Never use SSH (`git@github.com*`), cached OS Keychain work credentials, or plaintext tokens in `.git/config`.
+Run the checks of every part you changed, from the repository root:
 
----
+| Changed | Command |
+|---|---|
+| Any part, or several | `bash .agents/skills/build/scripts/verify_build.sh` (picks the parts from the changed files) |
+| `ZAP-BE` | `MONGODB_URI=mongodb://localhost:27017 .venv/bin/pytest -q` (the address means "in memory"; without it, tests reach the live database) |
+| `ZAP-FE` | `npm run build --workspace=ZAP-FE` and `npm test --workspace=ZAP-FE` |
+| `ZAP-JUDGE` | `cd ZAP-JUDGE && go vet ./... && go test ./...` (the sandbox tests need Docker, see its README) |
 
-## 🛠️ Available Agent Skills
+## Skills
 
-- [`build`](file:///.agents/skills/build/SKILL.md): Prompt-to-implementation workflow with gated clarification, test-driven verification, and capped iterations.
-- [`frontend-design`](file:///.agents/skills/frontend-design/SKILL.md): Distinctive, intentional UI/UX design guidance for Next.js and Tailwind CSS components.
-- [`project-operations`](file:///.agents/skills/project-operations/SKILL.md): Unified operational skill for managing, inspecting, and diagnosing cloud infrastructure, databases (MongoDB Atlas), GCP Cloud Run/Tasks/Logs, and Git/GitHub CI/CD workflows.
+In `.agents/skills/` (`.claude/skills` is a link to the same folder).
+
+| Skill | Use it to |
+|---|---|
+| `build` | Add, fix or change code |
+| `diagnosing-bugs` | Find the cause of a hard bug or slowdown |
+| `project-operations` | Look at or operate the live platform: database, logs, queues, deploys, scaling, Git remote |
+| `design-taste-frontend` | Design or restyle a page |
+| `universal-website-operator` | Check or test pages in a real browser |
+| `zap-question-author` | Write coding questions, or convert them to ZAP's format |
+| `codebase-design` | Decide the shape of a module or interface |
+| `domain-modeling` | Settle a term in the glossary, or record a decision (ADR) |
+| `writing-for-agents` | Edit this file, a skill, `context/`, `docs/` or `.agents/rules/` |
+| `skill-creator` | Create, test or improve a skill |
+| `lavish` | Show a plan or comparison as a page the user can comment on |
+| `improve-codebase-architecture` | Only when the user asks: find weak structure and design one fix |
+| `retro` | Only when the user asks: look back at a session |

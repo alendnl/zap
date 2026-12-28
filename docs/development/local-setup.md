@@ -1,73 +1,64 @@
-# ZAP Local Development Setup Guide
+# Local setup
 
-Get the complete ZAP stack running locally on macOS, Linux, or WSL2.
+## What you need
 
----
+| For | Install |
+|---|---|
+| Website | Node.js 22 |
+| API | Python 3.11 or newer |
+| Judge | Go (the version in `ZAP-JUDGE/go.mod`), and Docker for the sandbox |
+| Tests of the old executor | `gcc`, `g++`, Java 21 and Node.js |
 
-## 1. Prerequisites
+From the repository root:
 
-- **Python**: 3.11+ (Python 3.14 recommended)
-- **Node.js**: 20.x or 22.x LTS
-- **npm**: 10.x+
-- **Compilers** (for local code execution): `gcc` / `g++` (C/C++), `javac` / `java` (Java 21).
-
-> [!NOTE]
-> MongoDB and GCP Cloud Tasks are **NOT required** for local development. By default, the application and tests fall back automatically to an in-memory database (`mongomock`) and an in-memory task queue (`MemorySubmissionQueue`).
-
----
-
-## 2. Backend Setup (`ZAP-BE`)
-
-### 2.1 Virtual Environment & Dependencies
 ```bash
-# From workspace root
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r ZAP-BE/requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r ZAP-BE/requirements.txt
 ```
 
-### 2.2 Run Backend Server
 ```bash
-cd ZAP-BE
-uvicorn app.main:app --reload --port 8000
-```
-- API Documentation (Swagger): `http://localhost:8000/docs`
-- Health check: `http://localhost:8000/health`
-
-### 2.3 Run Backend Tests
-```bash
-# From repository root
-.venv/bin/pytest -v ZAP-BE
-```
-
----
-
-## 3. Frontend Setup (`ZAP-FE`)
-
-### 3.1 Install Dependencies
-```bash
-# From workspace root
 npm install
 ```
 
-### 3.2 Run Frontend Development Server
-```bash
-npm run dev --workspace=ZAP-FE
-```
-- Student Arena: `http://localhost:3000`
-- Faculty Question Manager: `http://localhost:3000/faculty/questions`
+## Start it
 
-### 3.3 Build Verification
-```bash
-npm run build --workspace=ZAP-FE
-```
-
----
-
-## 4. Full-Stack Verification Script
-
-Run the automated verification script from the `build` skill to validate both Python tests, TypeScript compilation, and conflict detection:
+**API**, at <http://localhost:8000>, with an in-memory database that is empty at each start:
 
 ```bash
-.agents/skills/build/scripts/verify_build.sh
+cd ZAP-BE && ../.venv/bin/uvicorn app.main:app --reload --port 8000
 ```
+
+> **Start it in `ZAP-BE`, not in the root.** The API reads `.env` from the folder where it starts. The one in the root has the address of the **live** database.
+
+**Website**, at <http://localhost:3000>, with that API:
+
+```bash
+NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev --workspace=ZAP-FE
+```
+
+Without the variable it uses the address in `ZAP-FE/.env.local`. Look there first: it may be the live API.
+
+**What works without Google Cloud**: everything except the result of a Run or Submit. The job stays in the API's memory and nobody takes it. The playground works, because a local API runs it itself; it needs the compilers on your machine.
+
+**Judge**: [`ZAP-JUDGE/README.md`](../../ZAP-JUDGE/README.md#local-development-without-google-cloud) shows how to start it and hand it a job. This needs a real MongoDB.
+
+## Tests
+
+Everything you changed, at once:
+
+```bash
+bash .agents/skills/build/scripts/verify_build.sh
+```
+
+`--help` lists the options. One part by hand:
+
+| Part | Command, from the root |
+|---|---|
+| API | `MONGODB_URI=mongodb://localhost:27017 .venv/bin/pytest -q` |
+| One file | the same, with the path, such as `ZAP-BE/tests/test_contests.py` |
+| Website | `npm test --workspace=ZAP-FE` and `npm run build --workspace=ZAP-FE` |
+| Judge | `cd ZAP-JUDGE && go vet ./... && go test ./...` |
+| Sandbox | In Docker, see [the judge's README](../../ZAP-JUDGE/README.md#tests) |
+
+- **Keep `MONGODB_URI=...` in front of `pytest`.** It means "in memory". Without it, some tests ask the live database who is an admin.
+- Six API tests need a real MongoDB and are skipped without `ZAP_TEST_MONGODB_URI`. The pipeline runs them.
+- Do not run tests of the old executor twice at the same time. They share a temporary folder.

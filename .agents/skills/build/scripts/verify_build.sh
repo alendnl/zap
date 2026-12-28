@@ -1,205 +1,175 @@
 #!/usr/bin/env bash
+# Checks the parts of ZAP that changed, all at the same time.
+# Works with the old bash 3.2 of macOS.
 set -uo pipefail
 
-# =========================================================================
-# ZAP Build & Code Verification Script
-# Runs backend pytest, frontend Next.js build (and optional lint/typecheck),
-# and scans for unresolved git merge conflict markers.
-# =========================================================================
-
-RUN_BACKEND=false
-RUN_FRONTEND=false
-RUN_LINT=false
-PYTEST_FLAGS="-v"
-
 usage() {
-    cat <<'EOF'
-Usage: verify_build.sh [OPTIONS]
+    cat <<'TXT'
+Usage: verify_build.sh [options]
 
-Options:
-  -b, --backend    Run backend pytest verification (plus conflict check)
-  -f, --frontend   Run frontend Next.js build verification (plus conflict check)
-  -l, --lint       Run frontend ESLint (or tsc --noEmit fallback) with frontend check
-      --fast       Use compact pytest output (-q --tb=short)
-  -h, --help       Show this help message
+Without a part, it checks what changed since origin/main, with uncommitted files.
 
-With neither --backend nor --frontend, both suites run.
-EOF
+  -b, --backend    API and old executor: pytest
+  -f, --frontend   Website: next build and npm test
+  -j, --judge      Judge: gofmt, go vet, go test
+  -a, --all        All three
+  -l, --lint       Also ESLint for the website, or tsc if ESLint is missing
+      --fast       Short pytest errors
+  -h, --help       This text
+
+Not included: the sandbox tests and the comparison of both engines (they need Docker).
+TXT
 }
 
+BACKEND=false; FRONTEND=false; JUDGE=false; LINT=false; CHOSEN=false
+TRACEBACK="long"
 while [ $# -gt 0 ]; do
     case "$1" in
-        -b|--backend)
-            RUN_BACKEND=true
-            shift
-            ;;
-        -f|--frontend)
-            RUN_FRONTEND=true
-            shift
-            ;;
-        -l|--lint)
-            RUN_LINT=true
-            shift
-            ;;
-        --fast)
-            PYTEST_FLAGS="-q --tb=short"
-            shift
-            ;;
-        -h|--help)
-            usage
-            exit 0
-            ;;
-        *)
-            echo "❌ Unknown option: $1" >&2
-            usage >&2
-            exit 2
-            ;;
+        -b|--backend)  BACKEND=true; CHOSEN=true ;;
+        -f|--frontend) FRONTEND=true; CHOSEN=true ;;
+        -j|--judge)    JUDGE=true; CHOSEN=true ;;
+        -a|--all)      BACKEND=true; FRONTEND=true; JUDGE=true; CHOSEN=true ;;
+        -l|--lint)     LINT=true ;;
+        --fast)        TRACEBACK="short" ;;
+        -h|--help)     usage; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
+    shift
 done
 
-# Default to running both layers if neither layer flag was specified
-if [ "$RUN_BACKEND" = false ] && [ "$RUN_FRONTEND" = false ]; then
-    RUN_BACKEND=true
-    RUN_FRONTEND=true
+ROOT="$(git rev-parse --show-toplevel)" || exit 2
+cd "$ROOT" || exit 2
+# In a Git worktree, .venv and node_modules are in the main folder.
+MAIN_ROOT="$(cd "$(dirname "$(git rev-parse --git-common-dir)")" && pwd)"
+
+if [ "$CHOSEN" = false ]; then
+    BASE="$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)"
+    while IFS= read -r file; do
+        case "$file" in
+            *.md|.agents/*|.claude/*|docs/*) ;;
+            ZAP-FE/*|package.json|package-lock.json) FRONTEND=true ;;
+            # The API's tests read this file too.
+            ZAP-JUDGE/internal/judge/testdata/*) JUDGE=true; BACKEND=true ;;
+            ZAP-JUDGE/*) JUDGE=true ;;
+            # The API's tests also check the deploy scripts.
+            ZAP-BE/*|pytest.ini|infra/*|.github/*) BACKEND=true ;;
+        esac
+    done < <(git diff --name-only "$BASE"; git ls-files --others --exclude-standard)
 fi
+[ "$LINT" = true ] && FRONTEND=true
 
-echo "========================================="
-echo " ZAP Build & Code Verification Script"
-echo "========================================="
+LOGS="$(mktemp -d)"
+NAMES=(); PIDS=(); LINKED=false
+cleanup() {
+    [ ${#PIDS[@]} -gt 0 ] && kill "${PIDS[@]}" 2>/dev/null
+    [ "$LINKED" = true ] && [ -L "$ROOT/node_modules" ] && rm -f "$ROOT/node_modules"
+    rm -rf "$LOGS"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-cd "$REPO_ROOT"
+# start <name> <command...>: runs it in the background, with its own log.
+start() {
+    local name="$1"; shift
+    "$@" >"$LOGS/${#NAMES[@]}" 2>&1 &
+    NAMES+=("$name"); PIDS+=("$!")
+}
+missing() { echo "$1"; return 1; }
 
-COMMON_GIT_DIR="$(git rev-parse --git-common-dir 2>/dev/null || echo ".git")"
-if [[ "$COMMON_GIT_DIR" != /* ]]; then
-    COMMON_GIT_DIR="$REPO_ROOT/$COMMON_GIT_DIR"
-fi
-COMMON_ROOT="$(cd "$(dirname "$COMMON_GIT_DIR")" && pwd)"
+no_conflicts() {
+    ! git grep --untracked -nE '^(<<<<<<< |>>>>>>> )' -- ':!*.md'
+}
 
-echo "📍 Current Git Branch: $(git branch --show-current 2>/dev/null || echo 'detached')"
-echo "📍 Workspace Path: $REPO_ROOT"
+judge_format() {
+    local files; files="$(gofmt -l .)" || return 1
+    [ -z "$files" ] || { echo "Run gofmt -w on:"; echo "$files"; return 1; }
+}
 
-ERRORS=0
+START=$SECONDS
+start "no merge conflicts" no_conflicts
 
-# 1. Python / FastAPI Backend Verification
-if [ "$RUN_BACKEND" = true ] && { [ -d "ZAP-BE" ] || [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; }; then
-    echo "🔍 Checking Python backend..."
-    PYTEST_BIN=""
-    for candidate in \
-        "$REPO_ROOT/.venv/bin/pytest" \
-        "$COMMON_ROOT/.venv/bin/pytest" \
-        "$REPO_ROOT/../../.venv/bin/pytest"
-    do
-        if [ -x "$candidate" ]; then
-            PYTEST_BIN="$candidate"
-            break
-        fi
+if [ "$BACKEND" = true ]; then
+    # "localhost" means a database in memory. Without this, tests read the address
+    # of the live database from .env.
+    export MONGODB_URI="mongodb://localhost:27017"
+    PYTEST=""
+    for candidate in "$ROOT/.venv/bin/pytest" "$MAIN_ROOT/.venv/bin/pytest" "$(command -v pytest)"; do
+        [ -x "$candidate" ] && { PYTEST="$candidate"; break; }
     done
-
-    if [ -z "$PYTEST_BIN" ] && command -v pytest >/dev/null 2>&1; then
-        PYTEST_BIN="$(command -v pytest)"
-    fi
-
-    if [ -n "$PYTEST_BIN" ]; then
-        echo "🏃 Running pytest ($PYTEST_FLAGS) using $PYTEST_BIN..."
-        # shellcheck disable=SC2086
-        if ! "$PYTEST_BIN" $PYTEST_FLAGS; then
-            echo "❌ Backend pytest failed."
-            ERRORS=$((ERRORS + 1))
-        fi
+    if [ -z "$PYTEST" ]; then
+        start "API tests" missing "pytest not found. See docs/development/local-setup.md"
     else
-        echo "❌ ERROR: pytest not found in .venv or PATH; cannot verify backend."
-        ERRORS=$((ERRORS + 1))
+        # Tests that run the old engine share /tmp/zap/submissions, so they stay in one group.
+        ENGINE=(); A=(); B=(); C=(); n=0
+        while IFS= read -r file; do
+            if grep -qE 'JudgeEngine|execute_compiler_run|executor\.|app\.compiler' "$file"; then
+                ENGINE+=("$file")
+            else
+                case $((n % 3)) in 0) A+=("$file") ;; 1) B+=("$file") ;; 2) C+=("$file") ;; esac
+                n=$((n + 1))
+            fi
+        done < <(find ZAP-BE/tests -name 'test_*.py' | sort)
+        run_tests() { "$PYTEST" -q --tb="$TRACEBACK" -p no:cacheprovider "$@"; }
+        [ ${#ENGINE[@]} -gt 0 ] && start "API tests: engine" run_tests "${ENGINE[@]}"
+        [ ${#A[@]} -gt 0 ] && start "API tests: group 1" run_tests "${A[@]}"
+        [ ${#B[@]} -gt 0 ] && start "API tests: group 2" run_tests "${B[@]}"
+        [ ${#C[@]} -gt 0 ] && start "API tests: group 3" run_tests "${C[@]}"
     fi
 fi
 
-# 2. Next.js / TypeScript Frontend Verification
-if [ "$RUN_FRONTEND" = true ] && [ -d "ZAP-FE" ]; then
-    echo "🔍 Checking Node / TypeScript frontend (ZAP-FE)..."
-    CREATED_NM_SYMLINK=false
-    cleanup_nm_symlink() {
-        if [ "$CREATED_NM_SYMLINK" = true ] && [ -L "$REPO_ROOT/node_modules" ]; then
-            rm -f "$REPO_ROOT/node_modules"
-        fi
-    }
-    trap cleanup_nm_symlink EXIT
-
-    if [ ! -e "$REPO_ROOT/node_modules" ] && [ ! -e "$REPO_ROOT/ZAP-FE/node_modules" ] \
-       && [ "$REPO_ROOT" != "$COMMON_ROOT" ] && [ -d "$COMMON_ROOT/node_modules" ]; then
-        echo "🔗 Linking shared node_modules for worktree verification..."
-        ln -s "$COMMON_ROOT/node_modules" "$REPO_ROOT/node_modules"
-        CREATED_NM_SYMLINK=true
+if [ "$FRONTEND" = true ]; then
+    if [ ! -e node_modules ] && [ "$ROOT" != "$MAIN_ROOT" ] && [ -d "$MAIN_ROOT/node_modules" ]; then
+        ln -s "$MAIN_ROOT/node_modules" node_modules && LINKED=true
     fi
-
-    if ! command -v npm >/dev/null 2>&1; then
-        echo "❌ ERROR: npm not found in PATH."
-        ERRORS=$((ERRORS + 1))
-    elif [ ! -e "$REPO_ROOT/node_modules" ] && [ ! -e "$REPO_ROOT/ZAP-FE/node_modules" ]; then
-        echo "❌ ERROR: node_modules not found in $REPO_ROOT (run 'npm install' first)."
-        ERRORS=$((ERRORS + 1))
+    if [ ! -e node_modules ]; then
+        start "website" missing "node_modules not found. Run: npm install"
     else
-        if [ "$RUN_LINT" = true ]; then
-            if [ -x "$REPO_ROOT/node_modules/.bin/eslint" ] || [ -x "$REPO_ROOT/ZAP-FE/node_modules/.bin/eslint" ]; then
-                echo "🧹 Running npm run lint --workspace=ZAP-FE..."
-                if ! npm run lint --workspace=ZAP-FE; then
-                    echo "❌ Frontend lint failed."
-                    ERRORS=$((ERRORS + 1))
-                fi
-            elif [ -x "$REPO_ROOT/node_modules/.bin/tsc" ]; then
-                echo "ℹ️ ESLint not installed in ZAP-FE; running strict TypeScript check (tsc --noEmit)..."
-                if ! "$REPO_ROOT/node_modules/.bin/tsc" -p "$REPO_ROOT/ZAP-FE/tsconfig.json" --noEmit; then
-                    echo "❌ Frontend TypeScript check failed."
-                    ERRORS=$((ERRORS + 1))
-                fi
+        start "website build" npm run build --workspace=ZAP-FE
+        start "website tests" npm test --workspace=ZAP-FE
+        if [ "$LINT" = true ]; then
+            if [ -x node_modules/.bin/eslint ]; then
+                start "website lint" npm run lint --workspace=ZAP-FE
             else
-                echo "⚠️ Neither eslint nor tsc found for --lint."
+                start "website types" node_modules/.bin/tsc -p ZAP-FE/tsconfig.json --noEmit
             fi
         fi
-
-        echo "🏗️ Running npm run build --workspace=ZAP-FE..."
-        if ! npm run build --workspace=ZAP-FE; then
-            echo "❌ Frontend build failed."
-            ERRORS=$((ERRORS + 1))
-        fi
-
-        echo "🧪 Running npm test --workspace=ZAP-FE --if-present..."
-        if ! npm test --workspace=ZAP-FE --if-present; then
-            echo "❌ Frontend tests failed."
-            ERRORS=$((ERRORS + 1))
-        fi
     fi
-    cleanup_nm_symlink
-    CREATED_NM_SYMLINK=false
 fi
 
-# 3. Merge Conflict Marker Check
-echo "🔍 Checking for unresolved merge conflict markers..."
-if CONFLICTS=$(grep -rnE "^(<<<<<<< |>>>>>>> )" \
-    --exclude-dir=".git" \
-    --exclude-dir=".venv" \
-    --exclude-dir=".worktrees" \
-    --exclude-dir=".tmp*" \
-    --exclude-dir=".tmp.driveupload" \
-    --exclude-dir="node_modules" \
-    --exclude-dir=".next" \
-    --exclude-dir="build-workspace" \
-    --exclude="*.md" \
-    . 2>&1); then
-    echo "❌ ERROR: Unresolved merge conflict markers detected:"
-    echo "$CONFLICTS"
-    ERRORS=$((ERRORS + 1))
-else
-    echo "✅ No conflict markers found."
+if [ "$JUDGE" = true ]; then
+    if ! command -v go >/dev/null 2>&1; then
+        start "judge" missing "go not found. See docs/development/local-setup.md"
+    else
+        cd ZAP-JUDGE || exit 2
+        start "judge format" judge_format
+        start "judge vet" go vet ./...
+        start "judge tests" go test ./...
+        cd "$ROOT" || exit 2
+    fi
 fi
 
-if [ "$ERRORS" -eq 0 ]; then
-    echo "========================================="
-    echo "✅ VERIFICATION SUCCESSFUL"
-    echo "========================================="
-    exit 0
+if [ ${#NAMES[@]} -eq 1 ]; then
+    echo "No code changed, so no tests run. Use --all to run them anyway."
+fi
+
+FAILED=0
+i=0
+while [ $i -lt ${#NAMES[@]} ]; do
+    if wait "${PIDS[$i]}"; then
+        echo "ok      ${NAMES[$i]}   $(grep -E '^[0-9]+ passed|^(# |ℹ )pass ' "$LOGS/$i" | tail -1)"
+    else
+        FAILED=$((FAILED + 1))
+        echo "FAILED  ${NAMES[$i]}"
+        tail -n 150 "$LOGS/$i" | sed 's/^/    /'
+    fi
+    i=$((i + 1))
+done
+PIDS=()
+
+echo
+if [ "$FAILED" -eq 0 ]; then
+    echo "VERIFICATION SUCCESSFUL in $((SECONDS - START)) s"
 else
-    echo "========================================="
-    echo "❌ VERIFICATION FAILED ($ERRORS errors)"
-    echo "========================================="
+    echo "VERIFICATION FAILED: $FAILED of ${#NAMES[@]}, in $((SECONDS - START)) s"
     exit 1
 fi
