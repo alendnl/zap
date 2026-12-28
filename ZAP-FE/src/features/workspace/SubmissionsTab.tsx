@@ -13,8 +13,11 @@ import type { SubmissionSummary } from "@/types/compiler";
 export interface SubmissionsTabProps {
   submissions: SubmissionSummary[];
   loading: boolean;
+  loadingMore?: boolean;
+  hasMore?: boolean;
   loadingDetailsSubId: string | null;
   onRefresh: () => void;
+  onLoadMore?: () => void;
   onViewDetails: (subId: string) => void;
   onRestore: (sub: SubmissionSummary) => void;
 }
@@ -24,8 +27,11 @@ const SUBMISSIONS_PER_PAGE = 10;
 export const SubmissionsTab: React.FC<SubmissionsTabProps> = ({
   submissions,
   loading,
+  loadingMore = false,
+  hasMore = false,
   loadingDetailsSubId,
   onRefresh,
+  onLoadMore,
   onViewDetails,
   onRestore,
 }) => {
@@ -172,6 +178,19 @@ export const SubmissionsTab: React.FC<SubmissionsTabProps> = ({
             itemLabel="submissions"
             onPageChange={setPage}
           />
+
+          {hasMore && onLoadMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                variant="secondary"
+                size="xs"
+                loading={loadingMore}
+                onClick={onLoadMore}
+              >
+                Load more
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

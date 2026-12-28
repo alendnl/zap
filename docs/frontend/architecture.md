@@ -37,7 +37,7 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 
 | Part | Where | Why |
 |---|---|---|
-| Waiting for a result | `lib/submissionPolling.ts`, `hooks/useSubmissionPolling.ts` | One request at a time. Part of the [submission flow](../architecture/compiler-request-lifecycle.md) |
+| Waiting for a result | `lib/submissionPolling.ts`, `hooks/useSubmissionPolling.ts`, `lib/submissionHistory.ts` | One request at a time with `?include_code=false`. Merges finished submits into the history list and updates the React Query activity summary locally without refetching. Submissions tab loads lazily, 20 at a time with "Load more". Part of the [submission flow](../architecture/compiler-request-lifecycle.md) |
 | Saving and finishing a contest | `features/contest/hooks/`, `lib/contestFinish.ts` | No answer may be lost, also without a connection |
 | Contest clock | `features/contest/hooks/useContestTimer.ts` | The server decides when an attempt ends |
 | Proctoring | `features/contest/hooks/useContestProctoring.ts` | Browsers differ in full screen and focus |

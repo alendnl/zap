@@ -18,7 +18,9 @@ import { StudentWorkspace } from "@/features/workspace/StudentWorkspace";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { cn } from "@/lib/cn";
 import { queryKeys } from "@/lib/queryKeys";
-import { activityApi } from "@/services/activityApi";
+import { applySubmissionToActivity } from "@/lib/submissionHistory";
+import { activityApi, type UserActivitySummary } from "@/services/activityApi";
+import type { Submission } from "@/types/compiler";
 import { contestApi } from "@/services/contestApi";
 import { ENVIRONMENT_CHANGE_EVENT } from "@/services/environment";
 import { questionsApi } from "@/services/questionsApi";
@@ -164,9 +166,12 @@ export default function Home() {
     }
   }, [toast]);
 
-  const loadUserActivity = useCallback(async () => {
-    if (!userIdent) return;
-    await queryClient.invalidateQueries({ queryKey: queryKeys.activity.summary(userIdent) });
+  const handleSubmissionComplete = useCallback((sub: Submission) => {
+    if (!userIdent || sub.contestId) return;
+    queryClient.setQueryData<UserActivitySummary | undefined>(
+      queryKeys.activity.summary(userIdent),
+      (old) => applySubmissionToActivity(old, sub)
+    );
   }, [queryClient, userIdent]);
 
   const loadQuizzes = useCallback(async () => {
@@ -274,9 +279,9 @@ export default function Home() {
   }, []);
 
   const handleBackToCatalog = useCallback(() => {
-    setSelectedQuestion(null); setIntendedProblem(null); void loadUserActivity();
+    setSelectedQuestion(null); setIntendedProblem(null);
     updateBrowserUrl((u) => { u.searchParams.delete("problem"); u.searchParams.delete("id"); });
-  }, [loadUserActivity]);
+  }, []);
 
   const handleEnterContest = useCallback(async (contest: ContestSummary) => {
     if (!student) return;
@@ -318,7 +323,16 @@ export default function Home() {
   if (authInitializing || !student) {
     return <WorkspaceLoadingScreen message="Loading workspace..." />;
   }
-  if (selectedQuestion) return <StudentWorkspace question={selectedQuestion} onBackToCatalog={handleBackToCatalog} />;
+  if (selectedQuestion) {
+    return (
+      <StudentWorkspace
+        question={selectedQuestion}
+        initialSolved={solvedIds.includes(selectedQuestion.id)}
+        onSubmissionComplete={handleSubmissionComplete}
+        onBackToCatalog={handleBackToCatalog}
+      />
+    );
+  }
   if (intendedProblem) return <WorkspaceLoadingScreen message="Loading problem..." />;
   if (activeContestSession) {
     return (

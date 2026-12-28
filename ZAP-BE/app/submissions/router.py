@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from app.admin.router import is_authorized_admin
 from app.admin.service import AdminService
 from app.auth.access import current_user, user_matches_identifier
@@ -53,7 +53,7 @@ def submit_code(
 
     # Answered here, because an unhandled error reaches the browser without its text.
     try:
-        submission = service.create_submission(server_payload)
+        submission = service.create_submission(server_payload, user=user)
     except ContestClosed:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -82,8 +82,8 @@ def list_submissions(
     questionId: Optional[str] = None,
     mode: Optional[SubmissionMode] = None,
     contestId: Optional[str] = None,
-    limit: int = 50,
-    skip: int = 0,
+    limit: int = Query(20, ge=1, le=50),
+    skip: int = Query(0, ge=0),
     user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: SubmissionService = Depends(get_submission_service),
@@ -91,16 +91,19 @@ def list_submissions(
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
-    is_admin = is_authorized_admin(AdminService(db), user.email)
-    # Non-admins always see only their own submissions (userId param ignored, remove in Task 3).
-    effective_user_id = userId if is_admin else user.id
+    if userId and user_matches_identifier(user, userId):
+        effective_user_id = user.id
+    else:
+        is_admin = is_authorized_admin(AdminService(db), user.email)
+        effective_user_id = userId if is_admin else user.id
     submissions = service.list_submissions(
         user_id=effective_user_id,
         question_id=questionId,
         mode=mode,
         contest_id=contestId,
         limit=limit,
-        skip=skip
+        skip=skip,
+        user=user,
     )
     return [service.fail_if_too_old(submission) for submission in submissions]
 
@@ -109,6 +112,7 @@ def list_submissions(
 def get_submission_status(
     submission_id: str,
     response: Response,
+    include_code: bool = Query(True, description="Set false while polling to omit sourceCode"),
     user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: SubmissionService = Depends(get_submission_service),
@@ -116,7 +120,7 @@ def get_submission_status(
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
-    submission = service.get_submission(submission_id)
+    submission = service.get_submission(submission_id, include_code=include_code)
     if not submission:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

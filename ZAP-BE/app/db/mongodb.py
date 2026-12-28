@@ -34,14 +34,12 @@ def ensure_indexes(db) -> None:
     if db is None:
         return
     try:
-        # submissions indexes:
+        # submissions indexes (5 total incl. _id_):
         if hasattr(db, "submissions"):
-            db.submissions.create_index([("id", 1)], unique=True, sparse=True)
-            db.submissions.create_index([("userId", 1), ("createdAt", -1)])
-            db.submissions.create_index([("userEmail", 1), ("createdAt", -1)], sparse=True)
-            db.submissions.create_index([("questionId", 1), ("createdAt", -1)])
             db.submissions.create_index([("userId", 1), ("questionId", 1), ("createdAt", -1)])
             db.submissions.create_index([("contestId", 1), ("userId", 1), ("createdAt", -1)], sparse=True)
+            db.submissions.create_index([("userEmail", 1), ("createdAt", -1)], sparse=True)
+            db.submissions.create_index([("expiresAt", 1)], expireAfterSeconds=0)
         # user_activities indexes:
         if hasattr(db, "user_activities"):
             db.user_activities.create_index([("userId", 1)], unique=True)

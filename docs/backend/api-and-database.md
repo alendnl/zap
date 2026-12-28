@@ -53,8 +53,12 @@ Allowed: `timeMs` 100 to 30000, `memoryMb` 16 to 1536, `outputKb` 1 to 16384. A 
 
 ### Submissions
 
-- `POST` answers 202, or 403 (contest is over), 429 (more than 4 a minute), 500 (the judge is on but not set up, nothing saved), 503 (no job could be created).
-- The list leaves out source code and test results.
+- `POST` answers 202, or 403 (contest is over), 429 (more than 4 a minute), 500 (the judge is on but not set up, nothing saved), 503 (no job could be created). Reuses the authenticated user from `current_user` (no second `users` read).
+- New Runs get `expiresAt` (real BSON Date, `createdAt + 24h`) for automatic TTL cleanup; Submits never get `expiresAt`. Old Runs without it are marked by `python -m app.submissions.expire_old_runs --dry-run|--apply [--env production|qa|all]` (always filters `mode: "RUN"`).
+- New submissions no longer save `errorCode` or `languageVersion` (still accepted when reading old records). `userEmail` is kept for legacy contest marks.
+- The list defaults to `limit=20` (max `50`) and projects only `SubmissionSummary` fields (no `sourceCode`, `testResults`, `compileOutput` or `customInput`).
+- `GET /api/v1/submissions/{id}?include_code=false` omits `sourceCode` inside the database query (used while polling). Without the parameter, `sourceCode` is returned as before.
+- `submissions` keeps 5 indexes (`_id_`, `userId_1_questionId_1_createdAt_-1`, `contestId_1_userId_1_createdAt_-1`, `userEmail_1_createdAt_-1`, `expiresAt_1` TTL).
 - `status` is `QUEUED`, `RUNNING`, `COMPLETED` or `FAILED`. `verdict` is `ACCEPTED`, `WRONG_ANSWER`, `COMPILE_ERROR`, `RUNTIME_ERROR`, `TIME_LIMIT_EXCEEDED`, `MEMORY_LIMIT_EXCEEDED`, `OUTPUT_LIMIT_EXCEEDED`, `SYSTEM_ERROR` or `CANCELLED`.
 
 ### Contests

@@ -127,7 +127,7 @@ export function useSubmissionPolling(
         setCurrentSubmission({ id: subId, status: createRes.status, mode: req.mode });
 
         const outcome = await pollSubmission({
-          get: () => submissionsApi.get(subId),
+          get: () => submissionsApi.get(subId, undefined, false),
           onUpdate: (sub) => {
             setCurrentSubmission(sub);
             callbacksRef.current.onStatusUpdate?.(sub);

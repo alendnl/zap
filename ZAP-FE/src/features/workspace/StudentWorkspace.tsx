@@ -18,6 +18,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePythonToJava } from "@/hooks/usePythonToJava";
 import { useSubmissionPolling, type UseSubmissionPollingOptions } from "@/hooks/useSubmissionPolling";
 import { cn } from "@/lib/cn";
+import { mergeSubmissionIntoHistory } from "@/lib/submissionHistory";
 import { submissionsApi, type Submission, type SubmissionMode, type SubmissionSummary } from "@/services/submissionsApi";
 import { QuestionPane, type QuestionData } from "./QuestionPane";
 import { SubmissionDetailsModal } from "./SubmissionDetailsModal";
@@ -29,6 +30,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 export interface StudentWorkspaceProps {
   question: QuestionData;
   initialSubmissions?: SubmissionSummary[];
+  initialSolved?: boolean;
   onBackToCatalog?: () => void;
   contestMode?: boolean;
   hideHeader?: boolean;
@@ -72,7 +74,7 @@ function dispatchEditorKeyboardAction(editor: Parameters<OnMount>[0] | null, act
 }
 
 export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
-  question, initialSubmissions, onBackToCatalog, contestMode = false, hideHeader = false,
+  question, initialSubmissions, initialSolved = false, onBackToCatalog, contestMode = false, hideHeader = false,
   contestId, initialCodes, initialLanguage, onCodeChange, onExecute, onExecuteCode,
   onSend, onSubmissionComplete, preventCopyPaste = false, enableOnScreenKeyboard = false, enableSyntaxHelper = false,
 }) => {
@@ -106,9 +108,13 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const { isConverting, conversionResult, convert, resetConversion } = usePythonToJava();
   const [isDrawerOpen, setIsDrawerOpen] = useState(true);
   const [mobileTab, setMobileTab] = useState<"problem" | "code" | "results">("problem");
+  const HISTORY_PAGE_SIZE = 20;
   const [submissionsHistory, setSubmissionsHistory] = useState<SubmissionSummary[]>(() => initialSubmissions ?? []);
   const [submissionsLoaded, setSubmissionsLoaded] = useState(Boolean(initialSubmissions));
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [loadingMoreSubmissions, setLoadingMoreSubmissions] = useState(false);
+  const [hasMoreSubmissions, setHasMoreSubmissions] = useState(false);
+  const [solvedLocally, setSolvedLocally] = useState(initialSolved);
   const [viewingSubmission, setViewingSubmission] = useState<Submission | null>(null);
   const [loadingDetailsSubId, setLoadingDetailsSubId] = useState<string | null>(null);
 
@@ -159,17 +165,36 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   }, []);
   useEffect(() => () => { if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current); }, []);
 
-  const loadSubmissions = useCallback(async () => {
+  const loadSubmissions = useCallback(async (opts?: { append?: boolean }) => {
     if (!student) return;
-    setLoadingSubmissions(true);
+    const append = Boolean(opts?.append);
+    if (append) setLoadingMoreSubmissions(true);
+    else setLoadingSubmissions(true);
     try {
       const userId = student.id || student._id || student.email || student.studentId;
-      const list = await submissionsApi.list({ questionId: question.id, userId, mode: "SUBMIT", contestId, limit: 200 });
-      setSubmissionsHistory((list || []).filter((s) => s.mode === "SUBMIT"));
+      const skip = append ? submissionsHistory.length : 0;
+      const list = (await submissionsApi.list({
+        questionId: question.id,
+        userId,
+        mode: "SUBMIT",
+        contestId,
+        limit: HISTORY_PAGE_SIZE,
+        skip,
+      })) || [];
+      const submitsOnly = list.filter((s) => s.mode === "SUBMIT");
+      setHasMoreSubmissions(list.length === HISTORY_PAGE_SIZE);
+      setSubmissionsHistory((prev) => {
+        if (!append) return submitsOnly;
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...submitsOnly.filter((item) => !seen.has(item.id))];
+      });
       setSubmissionsLoaded(true);
     } catch (err) { console.error("Failed to load submissions history", err); }
-    finally { setLoadingSubmissions(false); }
-  }, [contestId, question.id, student]);
+    finally {
+      if (append) setLoadingMoreSubmissions(false);
+      else setLoadingSubmissions(false);
+    }
+  }, [contestId, question.id, student, submissionsHistory.length]);
 
   const polling = useSubmissionPolling({
     onSend,
@@ -178,23 +203,28 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
         const failIdx = sub.testResults.findIndex((tc) => !tc.passed);
         setSelectedCaseIdx(failIdx >= 0 ? failIdx : 0);
       }
-      if (sub.mode === "SUBMIT" && sub.id && sub.verdict !== "CANCELLED") {
-        const summary: SubmissionSummary = {
-          id: sub.id, userId: sub.userId || student?.id || "", userEmail: sub.userEmail || student?.email,
-          contestId, questionId: sub.questionId, language: sub.language, mode: "SUBMIT", status: sub.status,
-          verdict: sub.verdict, executionTimeMs: sub.executionTimeMs, tests: sub.tests || { total: 0, passed: 0, failed: 0 },
-          createdAt: sub.createdAt || new Date().toISOString(), submittedAt: sub.submittedAt, timeSpentSeconds: sub.timeSpentSeconds,
-        };
-        setSubmissionsHistory((prev) => [summary, ...prev.filter((item) => item.id !== sub.id)]);
-        setSubmissionsLoaded(true);
-        onSubmissionComplete?.(sub);
-        void loadSubmissions();
+      if (sub.verdict === "ACCEPTED" && !contestId) {
+        setSolvedLocally(true);
       }
+      if (sub.mode === "SUBMIT" && sub.id) {
+        setSubmissionsHistory((prev) =>
+          mergeSubmissionIntoHistory(prev, sub, {
+            userId: student?.id || "",
+            userEmail: student?.email,
+            contestId,
+          })
+        );
+      }
+      onSubmissionComplete?.(sub);
     },
   });
 
   const resetPollingRef = useRef(polling.reset);
   resetPollingRef.current = polling.reset;
+
+  useEffect(() => {
+    setSolvedLocally(initialSolved);
+  }, [initialSolved]);
 
   useEffect(() => {
     problemOpenedAtRef.current = Date.now();
@@ -206,20 +236,10 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
     resetConversion();
     setSubmissionsHistory(initialSubmissions ?? []);
     setSubmissionsLoaded(Boolean(initialSubmissions));
+    setHasMoreSubmissions(false);
+    setSolvedLocally(initialSolved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question.id]);
-
-  useEffect(() => {
-    if (initialSubmissions !== undefined || !student) return;
-    let active = true;
-    setLoadingSubmissions(true);
-    const userId = student.id || student._id || student.email || student.studentId;
-    void submissionsApi.list({ questionId: question.id, userId, mode: "SUBMIT", contestId, limit: 200 })
-      .then((list) => { if (active) { setSubmissionsHistory((list || []).filter((s) => s.mode === "SUBMIT")); setSubmissionsLoaded(true); } })
-      .catch(() => {})
-      .finally(() => { if (active) setLoadingSubmissions(false); });
-    return () => { active = false; };
-  }, [contestId, initialSubmissions, question.id, student]);
 
   const currentCode = codes[language] ?? getStarter(language);
 
@@ -241,14 +261,18 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   }, [flashNotice, getStarter, isPractice, language, onCodeChange, question.id, toast]);
 
   const restoreSubmissionToEditor = useCallback((sub: Submission) => {
+    if (typeof sub.sourceCode !== "string") {
+      toast.error("Source code could not be loaded for this submission.");
+      return;
+    }
     const targetLang = normalizeLanguageId(sub.language);
     setLanguage(targetLang);
-    setCodes((prev) => ({ ...prev, [targetLang]: sub.sourceCode }));
+    setCodes((prev) => ({ ...prev, [targetLang]: sub.sourceCode ?? "" }));
     if (isPractice) writeDraft(question.id, targetLang, sub.sourceCode);
     onCodeChange?.(targetLang, sub.sourceCode);
     setViewingSubmission(null);
     flashNotice(`Restored ${getLanguageConfig(targetLang).shortLabel} code`);
-  }, [flashNotice, isPractice, onCodeChange, question.id]);
+  }, [flashNotice, isPractice, onCodeChange, question.id, toast]);
 
   const triggerExecution = useCallback(async (mode: SubmissionMode) => {
     if (polling.isRunning) return;
@@ -274,13 +298,11 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       timeSpentSeconds,
       ...(useCustom ? { customInput } : {}),
     });
-    // Without a result yet, the list shows that the submission is still there.
-    if (!completed && mode === "SUBMIT") void loadSubmissions();
     if (useCustom && completed?.testResults) {
       const customIdx = completed.testResults.findIndex((tc) => tc.visibility === "CUSTOM");
       if (customIdx >= 0) setSelectedCaseIdx(customIdx);
     }
-  }, [contestId, currentCode, customInput, customInputEnabled, language, loadSubmissions, polling, question.id, selectedCaseIdx, student, toast]);
+  }, [contestId, currentCode, customInput, customInputEnabled, language, polling, question.id, selectedCaseIdx, student, toast]);
 
   const fetchFullSub = useCallback(async (subId: string, onSuccess: (sub: Submission) => void, failMsg: string) => {
     setLoadingDetailsSubId(subId);
@@ -304,7 +326,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
     setMobileTab("results");
   }, [enableSyntaxHelper]);
 
-  const isSolved = submissionsHistory.some((s) => s.verdict === "ACCEPTED");
+  const isSolved = solvedLocally || submissionsHistory.some((s) => s.verdict === "ACCEPTED");
   const verdictMeta = getVerdictStyle(polling.currentSubmission?.verdict || polling.currentSubmission?.status);
   const activeLangConfig = getLanguageConfig(language);
 
@@ -324,7 +346,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
         return (
           <button
             key={tab.id} type="button"
-            onClick={() => { setBottomTab(tab.id); setIsDrawerOpen(true); if (tab.id === "submissions") void loadSubmissions(); }}
+            onClick={() => { setBottomTab(tab.id); setIsDrawerOpen(true); if (tab.id === "submissions" && !submissionsLoaded) void loadSubmissions(); }}
             className={cn("flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0", active ? "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)]" : "text-[var(--muted)] hover:text-[var(--ink)]")}
           >
             <Icon className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
@@ -358,7 +380,17 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
         />
       )}
       {bottomTab === "submissions" && (
-        <SubmissionsTab submissions={submissionsHistory} loading={loadingSubmissions} loadingDetailsSubId={loadingDetailsSubId} onRefresh={() => void loadSubmissions()} onViewDetails={(id) => void fetchFullSub(id, setViewingSubmission, "Failed to load submission details.")} onRestore={(sub) => void fetchFullSub(sub.id, restoreSubmissionToEditor, "Failed to restore submission.")} />
+        <SubmissionsTab
+          submissions={submissionsHistory}
+          loading={loadingSubmissions}
+          loadingMore={loadingMoreSubmissions}
+          hasMore={hasMoreSubmissions}
+          loadingDetailsSubId={loadingDetailsSubId}
+          onRefresh={() => void loadSubmissions()}
+          onLoadMore={() => void loadSubmissions({ append: true })}
+          onViewDetails={(id) => void fetchFullSub(id, setViewingSubmission, "Failed to load submission details.")}
+          onRestore={(sub) => void fetchFullSub(sub.id, restoreSubmissionToEditor, "Failed to restore submission.")}
+        />
       )}
       {bottomTab === "syntax" && enableSyntaxHelper && (
         <SyntaxHelperPanel language={language} />

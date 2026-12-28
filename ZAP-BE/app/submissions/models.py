@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_serializer
 from datetime import datetime, timezone
 import uuid
 
@@ -72,9 +72,10 @@ class Submission(BaseModel):
     questionId: str
     questionVersion: int = 1
     language: str
+    # Legacy read-only field: new submissions do not save languageVersion.
     languageVersion: Optional[str] = None
     mode: SubmissionMode = SubmissionMode.SUBMIT
-    sourceCode: str
+    sourceCode: Optional[str] = None
     customInput: Optional[str] = None
     status: SubmissionStatus = SubmissionStatus.QUEUED
     verdict: Optional[SubmissionVerdict] = None
@@ -83,6 +84,7 @@ class Submission(BaseModel):
     tests: SubmissionTestsSummary = Field(default_factory=SubmissionTestsSummary)
     testResults: list[SubmissionTestCaseResult] = Field(default_factory=list)
     compileOutput: Optional[str] = None
+    # Legacy read-only field: new submissions do not save errorCode.
     errorCode: Optional[str] = None
     errorMessage: Optional[str] = None
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -90,6 +92,18 @@ class Submission(BaseModel):
     timeSpentSeconds: Optional[int] = None
     startedAt: Optional[str] = None
     completedAt: Optional[str] = None
+    # Real BSON Date set ONLY on RUN submissions (createdAt + 24h) for MongoDB TTL cleanup.
+    # SUBMIT submissions never get this field.
+    expiresAt: Optional[datetime] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unused_none_fields(self, handler):
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("expiresAt", "errorCode", "languageVersion"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
 
     model_config = ConfigDict(populate_by_name=True)
 

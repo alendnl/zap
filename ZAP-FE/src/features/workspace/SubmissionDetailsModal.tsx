@@ -43,7 +43,7 @@ export const SubmissionDetailsModal: React.FC<SubmissionDetailsModalProps> = ({
 
   const handleCopyCode = () => {
     if (preventCopyPaste || typeof navigator === "undefined" || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(submission.sourceCode).then(() => {
+    void navigator.clipboard.writeText(submission.sourceCode ?? "").then(() => {
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
     }).catch(() => {});
@@ -203,7 +203,7 @@ export const SubmissionDetailsModal: React.FC<SubmissionDetailsModalProps> = ({
                 preventCopyPaste && "select-none"
               )}
             >
-              {submission.sourceCode}
+              {submission.sourceCode ?? ""}
             </pre>
           </div>
         )}

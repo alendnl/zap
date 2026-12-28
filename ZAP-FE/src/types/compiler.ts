@@ -75,7 +75,7 @@ export interface Submission {
   questionId: string;
   language: string;
   mode: SubmissionMode;
-  sourceCode: string;
+  sourceCode?: string;
   customInput?: string;
   status: SubmissionStatus;
   verdict?: SubmissionVerdict;

@@ -82,7 +82,7 @@ export function useOpenSubmits({ storageKey, disabled, editorKey, onFinished }: 
         if (!active) return;
         if (id === editorWaitsForRef.current && Date.now() - since < EDITOR_WATCHES_MS) continue;
         try {
-          const submission = await submissionsApi.get(id);
+          const submission = await submissionsApi.get(id, undefined, false);
           if (!active) return;
           if (!isTerminalStatus(submission.status)) continue;
           if (submission.verdict === "CANCELLED") close(id);

@@ -25,8 +25,8 @@ sequenceDiagram
     J->>DB: Read question, limits and tests
     J->>J: Compile once, run every test in its own sandbox
     loop every 5 seconds
-        Page->>API: GET /api/v1/submissions/{id}
-        API->>DB: Read, without the content of hidden tests
+        Page->>API: GET /api/v1/submissions/{id}?include_code=false
+        API->>DB: Read, without sourceCode or the content of hidden tests
         API-->>Page: QUEUED, RUNNING or the result
     end
     J->>DB: Save verdict and results, COMPLETED
@@ -48,7 +48,10 @@ Code: `ZAP-BE/app/submissions/router.py`, `service.py`, `queue.py`, `rate_limite
 1. **Rate limit**: 4 tries a minute for each user, counted in each API instance. More is a 429 with `Retry-After`.
 2. **Contest**: with a `contestId`, the attempt must still be open, otherwise 403. See [Finishing a contest](#finishing-a-contest-while-code-is-still-running).
 3. **Save** with the status `QUEUED`.
-   - A new Run replaces that user's earlier finished Run of the same question and contest, and abandoned ones older than 10 minutes. The shared user `guest-playground` is left out of this.
+   - New submissions do not write `errorCode` or `languageVersion`. `userEmail` is still saved for legacy contest marks.
+   - The authenticated user is passed directly from `current_user`, so `POST` does not read the `users` collection a second time.
+   - A new Run gets `expiresAt`, a real BSON Date 24 hours after `createdAt`, so MongoDB's TTL index removes it automatically. All other timestamps stay ISO text for the judge. Submits never get `expiresAt`.
+   - A new Run also replaces that user's earlier finished Run of the same question and contest, and abandoned ones older than 10 minutes. The shared user `guest-playground` is left out of this.
    - Submits are never deleted.
 4. **Create the job.** It holds `submissionId` and `environment`, which the judge uses, and `questionId`, `language`, `mode` and times for the logs. The judge reads the code from the database.
 5. **Answer 202.**
@@ -72,8 +75,10 @@ If creating the job fails, the submission becomes `FAILED` with `SYSTEM_ERROR` a
 Code: `ZAP-FE/src/lib/submissionPolling.ts`.
 
 - One request at a time. The page waits for the answer, then until 5 seconds have passed since the request was sent.
+- While polling, the website sends `GET /api/v1/submissions/{id}?include_code=false`, so `sourceCode` is omitted inside the database query. Opening Details or Restore fetches the full submission with its code.
 - A failed request is not a failed submission: the page goes on asking.
 - After 5 minutes it stops and says that the result of a Submit will appear in the submission list.
+- When a result arrives, the website merges a `SUBMIT` into the local Submissions list and updates the cached activity summary (solved/attempted) directly — it does not refetch history or activity. The Submissions tab loads lazily on first open, 20 at a time with "Load more".
 - A new Run, another question or leaving the page ends the old waiting.
 
 ## 5. Hidden tests

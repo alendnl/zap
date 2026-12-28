@@ -30,11 +30,18 @@ export const submissionsApi = {
   create: (req: SubmissionCreateRequest): Promise<SubmissionCreateResponse> =>
     api.post("/api/v1/submissions", { body: req, cache: "no-store" }),
 
-  get: (submissionId: string, signal?: AbortSignal): Promise<Submission> =>
-    api.get(`/api/v1/submissions/${encodeURIComponent(submissionId)}`, {
-      cache: "no-store",
-      signal,
-    }),
+  get: (
+    submissionId: string,
+    signal?: AbortSignal,
+    includeCode: boolean = true
+  ): Promise<Submission> =>
+    api.get(
+      `/api/v1/submissions/${encodeURIComponent(submissionId)}${includeCode ? "" : "?include_code=false"}`,
+      {
+        cache: "no-store",
+        signal,
+      }
+    ),
 
   cancel: (submissionId: string): Promise<Submission> =>
     api.post(`/api/v1/submissions/${encodeURIComponent(submissionId)}/cancel`, {
