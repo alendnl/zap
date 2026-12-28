@@ -6,7 +6,6 @@ import {
   Code2,
   HelpCircle,
   Trophy,
-  Flame,
   QrCode,
   Radio,
 } from "lucide-react";
@@ -21,10 +20,9 @@ export type AdminNavItemId =
   | "mcq"
   | "contests"
   | "quiz"
-  | "attendance"
-  | "load-test";
+  | "attendance";
 
-export type AdminNavGroupId = "overview" | "monitor" | "studio" | "operations";
+export type AdminNavGroupId = "overview" | "monitor" | "studio";
 
 export interface AdminNavItem {
   id: AdminNavItemId;
@@ -134,17 +132,6 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         },
       ]
     : []),
-  {
-    id: "load-test",
-    groupId: "operations",
-    groupLabel: "Operations",
-    label: "Load Testing",
-    shortLabel: "Load Test",
-    description: "API and sandboxed compiler stress testing",
-    href: "/admin/load-test",
-    icon: Flame,
-    tag: "QA",
-  },
 ];
 
 export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
@@ -162,11 +149,6 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "studio",
     label: "Author Studio",
     items: ADMIN_NAV_ITEMS.filter((item) => item.groupId === "studio"),
-  },
-  {
-    id: "operations",
-    label: "Operations",
-    items: ADMIN_NAV_ITEMS.filter((item) => item.groupId === "operations"),
   },
 ];
 
@@ -204,9 +186,6 @@ export function matchAdminNavItem(pathname: string | null | undefined): AdminNav
     (pathname.startsWith("/admin/attendance") || pathname.startsWith("/admin/studio/attendance"))
   ) {
     return getAdminNavItem("attendance");
-  }
-  if (pathname.startsWith("/admin/load-test")) {
-    return getAdminNavItem("load-test");
   }
   return getAdminNavItem("overview");
 }

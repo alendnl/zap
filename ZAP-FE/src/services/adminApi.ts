@@ -92,12 +92,8 @@ function downloadUsersCsv(users: UserAdminStats[], collegeFilter?: string): numb
   return users.length;
 }
 
-function adminHeaders(email: string): Record<string, string> {
-  return email ? { "X-Admin-Email": email } : {};
-}
-
 async function fetchUsersDashboard(
-  email: string,
+  _email: string,
   college?: string,
   search?: string,
   page?: number,
@@ -105,15 +101,15 @@ async function fetchUsersDashboard(
   sortBy?: string,
   signal?: AbortSignal
 ): Promise<AdminUsersResponse> {
-  const params = new URLSearchParams({ email });
+  const params = new URLSearchParams();
   if (college && college !== "ALL") params.set("college", college);
   if (search && search.trim()) params.set("search", search.trim());
   if (page) params.set("page", String(page));
   if (limit) params.set("limit", String(limit));
   if (sortBy) params.set("sort_by", sortBy);
+  const qs = params.toString();
 
-  return api.get<AdminUsersResponse>(`/api/v1/admin/users?${params.toString()}`, {
-    headers: adminHeaders(email),
+  return api.get<AdminUsersResponse>(`/api/v1/admin/users${qs ? `?${qs}` : ""}`, {
     signal,
   });
 }
@@ -158,40 +154,19 @@ function exportUsersCsv(
 }
 
 export const adminApi = {
-  checkAdmin: async (email: string): Promise<boolean> => {
-    if (!email) return false;
-    try {
-      const res = await api.get<AdminCheckResponse>(
-        `/api/v1/admin/check-access?email=${encodeURIComponent(email)}`,
-        { headers: adminHeaders(email) }
-      );
-      return Boolean(res?.isAdmin);
-    } catch {
-      return false;
-    }
-  },
-
-  getOverview: async (email: string, signal?: AbortSignal): Promise<AdminOverviewResponse> => {
-    const params = new URLSearchParams({ email });
-    return api.get<AdminOverviewResponse>(`/api/v1/admin/overview?${params.toString()}`, {
-      headers: adminHeaders(email),
-      signal,
-    });
-  },
+  getOverview: async (_email: string, signal?: AbortSignal): Promise<AdminOverviewResponse> =>
+    api.get<AdminOverviewResponse>("/api/v1/admin/overview", { signal }),
 
   getUsersDashboard: fetchUsersDashboard,
 
   getUserDetails: async (
-    email: string,
+    _email: string,
     userId: string,
     signal?: AbortSignal
-  ): Promise<UserDetailActivityResponse> => {
-    const params = new URLSearchParams({ email });
-    return api.get<UserDetailActivityResponse>(
-      `/api/v1/admin/users/${encodeURIComponent(userId)}?${params.toString()}`,
-      { headers: adminHeaders(email), signal }
-    );
-  },
+  ): Promise<UserDetailActivityResponse> =>
+    api.get<UserDetailActivityResponse>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, {
+      signal,
+    }),
 
   exportFilteredUsersCsv: fetchAndExportFilteredUsersCsv,
 

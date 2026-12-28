@@ -18,10 +18,6 @@ import type {
   VerifyQrResponse,
 } from "@/types/attendance";
 
-function adminHeaders(adminEmail?: string): Record<string, string> {
-  return adminEmail ? { "X-Admin-Email": adminEmail } : {};
-}
-
 function escapeCsvCell(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
@@ -79,8 +75,8 @@ export interface AttendanceRecordsQuery {
   limit?: number;
 }
 
-function buildRecordsParams(adminEmail: string, q: AttendanceRecordsQuery): string {
-  const params = new URLSearchParams({ email: adminEmail });
+function buildRecordsParams(q: AttendanceRecordsQuery): string {
+  const params = new URLSearchParams();
   if (q.classBatch && q.classBatch !== "ALL") params.set("class_batch", q.classBatch);
   if (q.subject && q.subject !== "ALL") params.set("subject", q.subject);
   if (q.sessionId && q.sessionId !== "ALL") params.set("session_id", q.sessionId);
@@ -94,81 +90,81 @@ function buildRecordsParams(adminEmail: string, q: AttendanceRecordsQuery): stri
 
 export const attendanceApi = {
   createSession: (
-    adminEmail: string,
+    _adminEmail: string,
     payload: CreateAttendanceSessionPayload
   ): Promise<AttendanceSessionSummary> =>
-    api.post<AttendanceSessionSummary>(
-      `/api/v1/admin/attendance/sessions?email=${encodeURIComponent(adminEmail)}`,
-      { body: payload, headers: adminHeaders(adminEmail) }
-    ),
+    api.post<AttendanceSessionSummary>("/api/v1/admin/attendance/sessions", {
+      body: payload,
+    }),
 
   listSessions: (
-    adminEmail: string,
+    _adminEmail: string,
     status?: string,
     signal?: AbortSignal
   ): Promise<AttendanceSessionSummary[]> => {
-    const params = new URLSearchParams({ email: adminEmail });
+    const params = new URLSearchParams();
     if (status && status !== "ALL") params.set("status", status);
+    const qs = params.toString();
     return api.get<AttendanceSessionSummary[]>(
-      `/api/v1/admin/attendance/sessions?${params.toString()}`,
-      { headers: adminHeaders(adminEmail), signal }
+      `/api/v1/admin/attendance/sessions${qs ? `?${qs}` : ""}`,
+      { signal }
     );
   },
 
   getRollingQr: (
-    adminEmail: string,
+    _adminEmail: string,
     sessionId: string
   ): Promise<RollingQrPayload> =>
     api.get<RollingQrPayload>(
-      `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/qr?email=${encodeURIComponent(adminEmail)}`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/qr`
     ),
 
   closeSession: (
-    adminEmail: string,
+    _adminEmail: string,
     sessionId: string
   ): Promise<AttendanceSessionSummary> =>
     api.post<AttendanceSessionSummary>(
-      `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/close?email=${encodeURIComponent(adminEmail)}`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/attendance/sessions/${encodeURIComponent(sessionId)}/close`
     ),
 
-  getOverview: (adminEmail: string, signal?: AbortSignal): Promise<AttendanceDashboardOverview> =>
-    api.get<AttendanceDashboardOverview>(
-      `/api/v1/admin/attendance/overview?email=${encodeURIComponent(adminEmail)}`,
-      { headers: adminHeaders(adminEmail), signal }
-    ),
+  getOverview: (_adminEmail: string, signal?: AbortSignal): Promise<AttendanceDashboardOverview> =>
+    api.get<AttendanceDashboardOverview>("/api/v1/admin/attendance/overview", { signal }),
 
   listRecords: (
-    adminEmail: string,
+    _adminEmail: string,
     query: AttendanceRecordsQuery,
     signal?: AbortSignal
-  ): Promise<AttendanceRecordsPage> =>
-    api.get<AttendanceRecordsPage>(
-      `/api/v1/admin/attendance/records?${buildRecordsParams(adminEmail, query)}`,
-      { headers: adminHeaders(adminEmail), signal }
-    ),
+  ): Promise<AttendanceRecordsPage> => {
+    const qs = buildRecordsParams(query);
+    return api.get<AttendanceRecordsPage>(
+      `/api/v1/admin/attendance/records${qs ? `?${qs}` : ""}`,
+      { signal }
+    );
+  },
 
   getStudentReports: (
-    adminEmail: string,
+    _adminEmail: string,
     query: AttendanceRecordsQuery,
     signal?: AbortSignal
-  ): Promise<StudentReportsResponse> =>
-    api.get<StudentReportsResponse>(
-      `/api/v1/admin/attendance/reports?${buildRecordsParams(adminEmail, query)}`,
-      { headers: adminHeaders(adminEmail), signal }
-    ),
+  ): Promise<StudentReportsResponse> => {
+    const qs = buildRecordsParams(query);
+    return api.get<StudentReportsResponse>(
+      `/api/v1/admin/attendance/reports${qs ? `?${qs}` : ""}`,
+      { signal }
+    );
+  },
 
   listAttempts: (
-    adminEmail: string,
+    _adminEmail: string,
     sessionId?: string,
     signal?: AbortSignal
   ): Promise<AttendanceAttemptLog[]> => {
-    const params = new URLSearchParams({ email: adminEmail });
+    const params = new URLSearchParams();
     if (sessionId && sessionId !== "ALL") params.set("session_id", sessionId);
+    const qs = params.toString();
     return api.get<AttendanceAttemptLog[]>(
-      `/api/v1/admin/attendance/attempts?${params.toString()}`,
-      { headers: adminHeaders(adminEmail), signal }
+      `/api/v1/admin/attendance/attempts${qs ? `?${qs}` : ""}`,
+      { signal }
     );
   },
 
@@ -210,44 +206,41 @@ export const attendanceApi = {
     search?: string;
   }): Promise<StudentAttendanceHistoryResponse> => {
     const qs = new URLSearchParams();
-    if (params.email) qs.set("email", params.email);
-    if (params.userId) qs.set("user_id", params.userId);
     if (params.subject && params.subject !== "ALL") qs.set("subject", params.subject);
     if (params.month && params.month !== "ALL") qs.set("month", params.month);
     if (params.search?.trim()) qs.set("search", params.search.trim());
+    const q = qs.toString();
     return api.get<StudentAttendanceHistoryResponse>(
-      `/api/v1/attendance/my-history?${qs.toString()}`
+      `/api/v1/attendance/my-history${q ? `?${q}` : ""}`
     );
   },
 
   deleteRecord: (
-    adminEmail: string,
+    _adminEmail: string,
     recordId: string
   ): Promise<DeleteAttendanceRecordsResponse> =>
     api.delete<DeleteAttendanceRecordsResponse>(
-      `/api/v1/admin/attendance/records/${encodeURIComponent(recordId)}?email=${encodeURIComponent(adminEmail)}`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/attendance/records/${encodeURIComponent(recordId)}`
     ),
 
   deleteAllRecords: (
-    adminEmail: string,
+    _adminEmail: string,
     scope?: { classBatch?: string; subject?: string; sessionId?: string }
   ): Promise<DeleteAttendanceRecordsResponse> => {
-    const params = new URLSearchParams({ email: adminEmail });
+    const params = new URLSearchParams();
     if (scope?.classBatch && scope.classBatch !== "ALL") params.set("class_batch", scope.classBatch);
     if (scope?.subject && scope.subject !== "ALL") params.set("subject", scope.subject);
     if (scope?.sessionId && scope.sessionId !== "ALL") params.set("session_id", scope.sessionId);
+    const qs = params.toString();
     return api.delete<DeleteAttendanceRecordsResponse>(
-      `/api/v1/admin/attendance/records?${params.toString()}`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/attendance/records${qs ? `?${qs}` : ""}`
     );
   },
 
-  resetStudentFace: (adminEmail: string, identifier: string): Promise<void> =>
+  resetStudentFace: (_adminEmail: string, identifier: string): Promise<void> =>
     api
       .post<unknown>(
-        `/api/v1/admin/attendance/users/${encodeURIComponent(identifier)}/reset-face?email=${encodeURIComponent(adminEmail)}`,
-        { headers: adminHeaders(adminEmail) }
+        `/api/v1/admin/attendance/users/${encodeURIComponent(identifier)}/reset-face`
       )
       .then(() => undefined),
 };

@@ -12,6 +12,7 @@ from app.questions.service import QuestionService
 from app.submissions.queue import _queue_instances
 from app.submissions.rate_limiter import get_submission_rate_limiter
 from tests.conftest import auth_headers, create_user_and_token
+from tests.seed_helpers import seed_test_mcqs, seed_test_sample_contest
 
 client = TestClient(app)
 _TOKENS: dict[str, dict[str, str]] = {}
@@ -35,7 +36,7 @@ def db():
             slug=f"problem-{i}", title=f"Problem {i}", difficulty="EASY" if i % 2 == 0 else "MEDIUM",
             statement="s", examples=[{"input": "1", "output": "1"}], constraints=["n"],
         ))
-    MCQService(database).seed_default_questions(force=True)
+    seed_test_mcqs(database, force=True)
     _TOKENS.clear()
     yield database
     _TOKENS.clear()
@@ -100,7 +101,7 @@ def test_shared_playground_user_keeps_other_peoples_runs(db):
 def test_contest_score_comes_from_submit_not_run(db, client_points_at_run):
     cand_headers = _headers_for(db, "cand-1")
     _, admin_tok = create_user_and_token(db, email="admin-ret@example.com", is_admin=True)
-    client.post("/api/v1/contests/seed-sample", headers=auth_headers(admin_tok))
+    seed_test_sample_contest(db, force=True)
     contest = client.get("/api/v1/contests/zap-grand-assessment-1", headers=cand_headers).json()
     start = client.post("/api/v1/contests/zap-grand-assessment-1/start?student_id=cand-1", headers=cand_headers).json()
     question_id = start["codingQuestions"][0]["id"]

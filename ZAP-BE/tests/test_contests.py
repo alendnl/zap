@@ -8,6 +8,7 @@ from app.mcq.service import MCQService
 from app.questions.service import QuestionService
 from app.questions.models import QuestionCreate
 from tests.conftest import auth_headers, create_user_and_token
+from tests.seed_helpers import seed_test_mcqs, seed_test_sample_contest
 
 client = TestClient(app)
 
@@ -33,9 +34,9 @@ def setup_mock_db():
             )
         )
 
-    # Seed mock MCQs
-    mcq_service = MCQService(mock_db)
-    mcq_service.seed_default_questions(force=True)
+    # Seed mock MCQs and sample contest (test-only; app no longer auto-seeds)
+    seed_test_mcqs(mock_db, force=True)
+    seed_test_sample_contest(mock_db, force=True)
 
     # Seed admin user and real session
     _, token = create_user_and_token(mock_db, email="superadmin@zap.dev", name="Super Admin", is_admin=True)
@@ -88,7 +89,7 @@ def save_submit(start: dict, student_id: str, question: int, verdict: str, passe
     get_database().submissions.insert_one({**submit.model_dump(mode="json"), "_id": submit.id})
 
 
-def test_list_contests_auto_seeds_sample_contest():
+def test_list_contests_returns_seeded_contest():
     res = client.get("/api/v1/contests?summary=true")
     assert res.status_code == 200
     contests = res.json()

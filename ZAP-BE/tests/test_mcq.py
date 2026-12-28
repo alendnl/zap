@@ -4,6 +4,7 @@ import mongomock
 from app.main import app
 from app.db.mongodb import set_test_database, clear_database_cache
 from tests.conftest import auth_headers, create_user_and_token
+from tests.seed_helpers import seed_test_mcqs
 
 client = TestClient(app)
 
@@ -13,6 +14,7 @@ def setup_mock_db():
     mock_client = mongomock.MongoClient()
     mock_db = mock_client["test_zap_platform"]
     set_test_database(mock_db)
+    seed_test_mcqs(mock_db, force=True)
     _, token = create_user_and_token(mock_db, email="admin-mcq@example.com", is_admin=True)
     client.headers.update(auth_headers(token))
     yield
@@ -20,8 +22,8 @@ def setup_mock_db():
     set_test_database(None)
     clear_database_cache()
 
-def test_list_mcq_auto_seeds():
-    # Initial request should auto-seed default questions
+
+def test_list_mcq_returns_seeded_questions():
     response = client.get("/api/v1/mcq/questions?summary=true")
     assert response.status_code == 200
     questions = response.json()
@@ -183,6 +185,8 @@ def test_update_and_delete_mcq_question():
 
 
 def test_mcq_summary_code_language_updated_at_and_global_counts():
+    from app.db.mongodb import get_database
+    get_database().mcq_questions.delete_many({})
     # Create code-type MCQ with explicit language and non-default category/status
     res1 = client.post("/api/v1/mcq/questions", json={
         "title": "OS Virtual Memory Page Fault",

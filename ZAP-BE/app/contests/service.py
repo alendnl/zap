@@ -254,89 +254,6 @@ class ContestService:
                     pass
         return None
 
-    def seed_sample_contest(self, force: bool = False) -> Optional[Contest]:
-        """Seeds the standard 25 MCQ + 3 Coding question contest."""
-        coll = self._get_contests_coll()
-        if coll is not None and not force:
-            doc = coll.find_one({"$or": [{"slug": "zap-grand-assessment-1"}, {"_id": "contest-grand-01"}]})
-            if doc:
-                doc["id"] = str(doc.get("id") or doc.get("_id"))
-                doc.pop("_id", None)
-                return Contest(**doc)
-        elif coll is None and not force:
-            doc = self._memory_contests.get("contest-grand-01")
-            if doc:
-                clean = dict(doc)
-                clean["id"] = str(clean.get("id") or clean.get("_id"))
-                clean.pop("_id", None)
-                return Contest(**clean)
-
-        # Fetch available MCQs from DB/memory
-        mcq_service = MCQService(self.db)
-        mcqs = mcq_service.list_questions(status="PUBLISHED", summary=True)
-        mcq_ids = [q.id for q in mcqs[:25]] if mcqs else []
-
-        # Fetch available coding questions from DB/memory
-        q_service = QuestionService(self.db)
-        questions = q_service.list_questions(status="PUBLISHED", summary=True)
-        coding_ids = [q.id for q in questions[:3]] if questions else []
-
-        sample_contest = Contest(
-            id="contest-grand-01",
-            title="ZAP Grand Assessment #1: Core CS & Programming",
-            slug="zap-grand-assessment-1",
-            description=(
-                "Comprehensive full-stack technical evaluation featuring 25 core Computer Science "
-                "multiple-choice questions (covering Data Structures, DBMS, Networks, and OOPS) "
-                "and 3 hands-on algorithm coding challenges in Monaco multi-language judge."
-            ),
-            durationMinutes=90,
-            hasMcq=True,
-            hasCoding=True,
-            mcqConfig=MCQSectionConfig(
-                enabled=True,
-                mode=SelectionMode.MANUAL if len(mcq_ids) >= 25 else SelectionMode.RANDOM,
-                questionIds=mcq_ids,
-                randomRules=[
-                    MCQRandomRule(category="DSA", count=10),
-                    MCQRandomRule(category="DBMS", count=5),
-                    MCQRandomRule(category="NETWORKS", count=5),
-                    MCQRandomRule(category="OOPS", count=5),
-                ],
-                totalQuestions=25,
-                pointsPerQuestion=1,
-            ),
-            codingConfig=CodingSectionConfig(
-                enabled=True,
-                mode=SelectionMode.MANUAL if len(coding_ids) >= 3 else SelectionMode.RANDOM,
-                questionIds=coding_ids,
-                randomRules=[
-                    CodingRandomRule(difficulty="EASY", count=1),
-                    CodingRandomRule(difficulty="MEDIUM", count=1),
-                    CodingRandomRule(difficulty="HARD", count=1),
-                ],
-                totalQuestions=3,
-                pointsPerQuestion=10,
-            ),
-            status=ContestStatus.PUBLISHED,
-            totalPoints=55,
-            createdBy="system-seed",
-        )
-
-        coll = self._get_contests_coll()
-        doc = sample_contest.model_dump()
-        doc["_id"] = sample_contest.id
-        if coll is not None:
-            coll.update_one(
-                {"$or": [{"_id": sample_contest.id}, {"slug": sample_contest.slug}]},
-                {"$set": doc},
-                upsert=True,
-            )
-        else:
-            self._memory_contests[sample_contest.id] = doc
-
-        return sample_contest
-
     def _get_submitted_contest_ids(self, student_id: Optional[str], student_email: Optional[str]) -> set:
         """Return contest IDs for which the student has a SUBMITTED session."""
         id_conditions = []
@@ -449,14 +366,6 @@ class ContestService:
         is_admin: bool = False,
     ) -> List[Any]:
         coll = self._get_contests_coll()
-        # Auto-seed sample contest if completely empty
-        if coll is not None:
-            count = coll.count_documents({})
-            if count == 0:
-                self.seed_sample_contest(force=False)
-        else:
-            if len(self._memory_contests) == 0:
-                self.seed_sample_contest(force=False)
 
         raw_statuses = [s.strip().upper() for s in (status or "").split(",") if s.strip()]
         is_all = not raw_statuses or "ALL" in raw_statuses
@@ -525,8 +434,6 @@ class ContestService:
                 doc["id"] = str(doc.get("id") or doc.get("_id"))
                 doc.pop("_id", None)
                 return Contest(**doc)
-            if key.lower() in ["zap-grand-assessment-1", "contest-grand-01"]:
-                return self.seed_sample_contest(force=False)
             return None
 
         for doc in self._memory_contests.values():
@@ -539,8 +446,6 @@ class ContestService:
                 clean["id"] = str(clean.get("id") or clean.get("_id"))
                 clean.pop("_id", None)
                 return Contest(**clean)
-        if key.lower() in ["zap-grand-assessment-1", "contest-grand-01"]:
-            return self.seed_sample_contest(force=False)
         return None
 
     def create_contest(self, payload: ContestCreate, created_by: str = "admin") -> Contest:

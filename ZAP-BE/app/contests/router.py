@@ -1,5 +1,5 @@
-from typing import List, Optional, Union, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
+from typing import List, Optional, Union
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth.access import current_user, require_admin, user_matches_identifier
 from app.auth.models import StudentProfile
 from app.db.mongodb import get_database
@@ -29,8 +29,6 @@ def get_contest_service(db=Depends(get_database)) -> ContestService:
 
 
 def verify_admin_access(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     admin: StudentProfile = Depends(require_admin),
 ) -> str:
     return admin.email
@@ -59,10 +57,6 @@ def _owns_contest_session(db, contest_id: str, session_id: str, user: StudentPro
 def list_contests(
     status: Optional[str] = Query(None, description="Filter by status (PUBLISHED, COMPLETED, DRAFT, ARCHIVED, or comma-separated)"),
     summary: bool = Query(True, description="Return lightweight summaries"),
-    student_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    student_email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    student_college: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: ContestService = Depends(get_contest_service),
@@ -82,19 +76,6 @@ def list_contests(
         student_college=user.collegeName,
         is_admin=False,
     )
-
-
-@router.post("/contests/seed-sample", response_model=Contest)
-@router.post("/api/v1/contests/seed-sample", response_model=Contest)
-def seed_sample_contest(
-    force: bool = Query(False, description="Force re-seed sample contest"),
-    _admin: StudentProfile = Depends(require_admin),
-    service: ContestService = Depends(get_contest_service),
-):
-    contest = service.seed_sample_contest(force=force)
-    if not contest:
-        raise HTTPException(status_code=500, detail="Failed to seed sample contest")
-    return contest
 
 
 @router.get("/contests/{contest_id_or_slug}", response_model=Contest)
@@ -166,11 +147,6 @@ def delete_contest(
 @router.post("/api/v1/contests/{contest_id_or_slug}/start", response_model=ContestStartResponse)
 def start_contest(
     contest_id_or_slug: str,
-    student_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    student_email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    student_name: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    student_college: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     user: StudentProfile = Depends(current_user),
     db=Depends(get_database),
     service: ContestService = Depends(get_contest_service),

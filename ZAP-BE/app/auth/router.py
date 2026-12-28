@@ -99,7 +99,6 @@ def get_me(
 
 @router.get("/profile", response_model=StudentProfile)
 def get_profile(
-    student_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
     user: StudentProfile = Depends(current_user),
     service: AuthService = Depends(get_auth_service),
 ):
@@ -116,8 +115,6 @@ def get_colleges(service: AuthService = Depends(get_auth_service)):
 
 @router.get("/face/status", response_model=FaceStatusResponse)
 def get_face_status(
-    user_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
     user: StudentProfile = Depends(current_user),
     service: AuthService = Depends(get_auth_service),
 ):

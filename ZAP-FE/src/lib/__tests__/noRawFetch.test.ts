@@ -9,8 +9,6 @@ const SRC_ROOT = path.resolve(__dirname, "../..");
 
 const ALLOWED_FETCH_FILES = new Set([
   path.join(SRC_ROOT, "lib", "apiClient.ts"),
-  // Temporary until Task 3 removes the load test page.
-  path.join(SRC_ROOT, "lib", "load-test", "runner.ts"),
 ]);
 
 function walkFiles(dir: string): string[] {
@@ -27,7 +25,7 @@ function walkFiles(dir: string): string[] {
   return results;
 }
 
-test("raw fetch() is only called inside apiClient.ts (and legacy load-test runner)", () => {
+test("raw fetch() is only called inside apiClient.ts", () => {
   const offenders: string[] = [];
   for (const file of walkFiles(SRC_ROOT)) {
     if (ALLOWED_FETCH_FILES.has(file)) continue;

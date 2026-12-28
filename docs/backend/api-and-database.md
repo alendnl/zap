@@ -13,12 +13,11 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
 | `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
 | `contests` | `/api/v1/contests`, with `/start`, `/sync`, `/submit`, `/results/{session}`, `/analytics`, `/submissions` | Rules for marks in `submits.py` |
-| `mcq` | `/api/v1/mcq/questions`, `/counts`, `/seed` | MCQ bank |
+| `mcq` | `/api/v1/mcq/questions`, `/counts` | MCQ bank (no auto-seeding or seed endpoint) |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |
 | `live_quiz` | `/api/v1/live-quiz/...` for students, `/api/v1/admin/live-quiz/...` | Off with `ENABLE_LIVE_QUIZ=false` |
 | `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | The website hides attendance (`NEXT_PUBLIC_ENABLE_ATTENDANCE`). These calls still work, but the face check is off: `ENABLE_FACE_AUTH=true` turns it on, together with `NEXT_PUBLIC_ENABLE_FACE_AUTH=true` on the website |
 | `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | |
-| `admin/load_test` | `/api/v1/admin/load-test`: settings, runs, clean-up | Works only on the lower database |
 
 `questions`, `mcq` and `contests` also answer without `/api/v1`, for old callers. Use the full path.
 

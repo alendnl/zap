@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Header, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from typing import Optional
 from app.auth.access import current_user, require_admin
 from app.auth.models import StudentProfile
@@ -36,8 +36,6 @@ def is_authorized_admin(service: AdminService, target_email: str) -> bool:
 
 @router.get("/check-access", response_model=AdminCheckResponse)
 def check_admin_access(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     user: StudentProfile = Depends(current_user),
     service: AdminService = Depends(get_admin_service),
 ):
@@ -47,8 +45,6 @@ def check_admin_access(
 
 @router.get("/overview", response_model=AdminOverviewResponse)
 def get_admin_overview(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AdminService = Depends(get_admin_service),
 ):
@@ -57,8 +53,6 @@ def get_admin_overview(
 
 @router.get("/users", response_model=AdminUsersResponse)
 def get_users_dashboard(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     college: Optional[str] = Query(None, description="Filter by college name"),
     search: Optional[str] = Query(None, description="Search by student name, email, id, or college"),
     page: Optional[int] = Query(1, ge=1, description="Page number for pagination"),
@@ -79,8 +73,6 @@ def get_users_dashboard(
 @router.get("/users/{user_id}", response_model=UserDetailActivityResponse)
 def get_user_detail(
     user_id: str,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AdminService = Depends(get_admin_service),
 ):

@@ -12,7 +12,6 @@ from app.mcq.models import (
     DEFAULT_MCQ_CATEGORIES,
     DEFAULT_MCQ_STATUSES,
 )
-from app.mcq.seed_data import SEED_MCQ_QUESTIONS
 
 
 def _normalize_agg_key(val: Any) -> str:
@@ -110,41 +109,6 @@ class MCQService:
                 except Exception:
                     pass
         return None
-
-    def seed_default_questions(self, force: bool = False) -> Dict[str, Any]:
-        """Insert or upsert the 10 curated initial MCQ questions."""
-        coll = self._get_collection()
-        seeded_count = 0
-
-        for raw in SEED_MCQ_QUESTIONS:
-            q_data = dict(raw)
-            qid = q_data.get("id") or str(uuid.uuid4())
-            q_data["id"] = qid
-            q_data["_id"] = qid
-            q_data.setdefault("version", 1)
-            q_data.setdefault("createdBy", "system-seed")
-            q_data.setdefault("updatedBy", "system-seed")
-            q_data.setdefault("createdAt", datetime.now(timezone.utc).isoformat())
-            q_data.setdefault("updatedAt", datetime.now(timezone.utc).isoformat())
-
-            if coll is not None:
-                existing = coll.find_one({"$or": [{"_id": qid}, {"id": qid}, {"slug": q_data.get("slug")}]})
-                if existing and not force:
-                    continue
-                coll.update_one(
-                    {"$or": [{"_id": qid}, {"id": qid}]},
-                    {"$set": q_data},
-                    upsert=True
-                )
-                seeded_count += 1
-            else:
-                if qid in self._memory_store and not force:
-                    continue
-                self._memory_store[qid] = q_data
-                seeded_count += 1
-
-        total = coll.count_documents({}) if coll is not None else len(self._memory_store)
-        return {"seeded": seeded_count, "total": total}
 
     def create_question(self, data: MCQQuestionCreate) -> MCQQuestion:
         payload = data.model_dump()
@@ -252,17 +216,6 @@ class MCQService:
         summary: bool = True,
     ) -> Union[List[Union[MCQQuestionSummary, MCQQuestion]], Dict[str, Any]]:
         coll = self._get_collection()
-
-        # Auto-seed if collection is completely empty
-        if coll is not None:
-            try:
-                if coll.count_documents({}) == 0:
-                    self.seed_default_questions(force=False)
-            except Exception:
-                pass
-        else:
-            if len(self._memory_store) == 0:
-                self.seed_default_questions(force=False)
 
         query: Dict[str, Any] = {}
         if category and category.upper() != "ALL":

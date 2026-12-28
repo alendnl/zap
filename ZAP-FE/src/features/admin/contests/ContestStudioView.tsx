@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BarChart3, Database, ListChecks, Plus } from "lucide-react";
+import { AlertTriangle, BarChart3, ListChecks, Plus } from "lucide-react";
 import { contestApi } from "@/services/contestApi";
 import type { Student } from "@/types/auth";
 import type { ContestStatus, ContestSummary } from "@/types/contest";
@@ -36,7 +36,6 @@ export const ContestStudioView: React.FC<ContestStudioViewProps> = ({ student, o
   const [editingContestId, setEditingContestId] = useState<string | null>(null);
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [deletingContest, setDeletingContest] = useState<ContestSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -144,19 +143,6 @@ export const ContestStudioView: React.FC<ContestStudioViewProps> = ({ student, o
     }
   };
 
-  const handleSeedSample = async () => {
-    setSeeding(true);
-    try {
-      await contestApi.seedSample(true);
-      toast.success("Grand Challenge #1 seeded (25 MCQs + 3 Coding).");
-      await loadContests();
-    } catch (err: unknown) {
-      toast.error("Seed failed", err instanceof Error ? err.message : "Failed to seed sample contest.");
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <AdminShell
       activeItem="contests"
@@ -169,10 +155,6 @@ export const ContestStudioView: React.FC<ContestStudioViewProps> = ({ student, o
           <Link href="/admin/contests/analytics" className="hidden sm:inline-flex">
             <Button variant="secondary" size="sm" leftIcon={<BarChart3 className="w-3.5 h-3.5" />}>Analytics</Button>
           </Link>
-          <Button variant="secondary" size="sm" loading={seeding} leftIcon={<Database className="w-3.5 h-3.5" />} onClick={() => void handleSeedSample()}>
-            <span className="hidden md:inline">Seed Grand Challenge #1</span>
-            <span className="md:hidden">Seed</span>
-          </Button>
           <Button
             variant="primary"
             size="sm"

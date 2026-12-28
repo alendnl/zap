@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth.access import current_user, require_admin
 from app.auth.models import StudentProfile
@@ -41,8 +41,6 @@ def get_attendance_service(db=Depends(get_database)) -> AttendanceService:
 )
 def create_attendance_session(
     payload: CreateAttendanceSessionRequest,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     admin: StudentProfile = Depends(require_admin),
     service: AttendanceService = Depends(get_attendance_service),
 ):
@@ -54,8 +52,6 @@ def create_attendance_session(
 
 @router.get("/admin/attendance/sessions", response_model=list[AttendanceSessionSummary])
 def list_attendance_sessions(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     class_batch: Optional[str] = Query(None),
     subject: Optional[str] = Query(None),
     session_status: Optional[str] = Query(None, alias="status"),
@@ -74,8 +70,6 @@ def list_attendance_sessions(
 @router.get("/admin/attendance/sessions/{session_id}/qr", response_model=RollingQrPayload)
 def get_rolling_qr(
     session_id: str,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AttendanceService = Depends(get_attendance_service),
 ):
@@ -88,8 +82,6 @@ def get_rolling_qr(
 @router.post("/admin/attendance/sessions/{session_id}/close", response_model=AttendanceSessionSummary)
 def close_attendance_session(
     session_id: str,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AttendanceService = Depends(get_attendance_service),
 ):
@@ -101,8 +93,6 @@ def close_attendance_session(
 
 @router.get("/admin/attendance/overview", response_model=AttendanceDashboardOverview)
 def get_attendance_overview(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AttendanceService = Depends(get_attendance_service),
 ):
@@ -111,8 +101,6 @@ def get_attendance_overview(
 
 @router.get("/admin/attendance/records", response_model=AttendanceRecordsPage)
 def list_attendance_records(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     class_batch: Optional[str] = Query(None),
     subject: Optional[str] = Query(None),
     session_id: Optional[str] = Query(None),
@@ -138,8 +126,6 @@ def list_attendance_records(
 
 @router.get("/admin/attendance/reports", response_model=StudentReportsResponse)
 def list_student_attendance_reports(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     class_batch: Optional[str] = Query(None),
     subject: Optional[str] = Query(None),
     date_range: Optional[str] = Query(None),
@@ -163,8 +149,6 @@ def list_student_attendance_reports(
 
 @router.get("/admin/attendance/attempts", response_model=list[AttendanceAttemptLog])
 def list_attendance_attempt_logs(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     session_id: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     _admin: StudentProfile = Depends(require_admin),
@@ -233,8 +217,6 @@ def mark_student_attendance(
 @router.post("/admin/attendance/users/{identifier}/reset-face", response_model=StudentProfile)
 def reset_student_face_signature(
     identifier: str,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     db=Depends(get_database),
 ):
@@ -246,8 +228,6 @@ def reset_student_face_signature(
 
 @router.get("/attendance/my-history", response_model=StudentAttendanceHistoryResponse)
 def get_my_attendance_history(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    user_id: Optional[str] = Query(None, description="ignored, remove in Task 3"),
     subject: Optional[str] = Query(None),
     month: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
@@ -269,8 +249,6 @@ def get_my_attendance_history(
 )
 def delete_attendance_record(
     record_id: str,
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     _admin: StudentProfile = Depends(require_admin),
     service: AttendanceService = Depends(get_attendance_service),
 ):
@@ -285,8 +263,6 @@ def delete_attendance_record(
     response_model=DeleteAttendanceRecordsResponse,
 )
 def delete_all_attendance_records(
-    email: Optional[str] = Query(None, description="ignored, remove in Task 3"),
-    x_admin_email: Optional[str] = Header(None, alias="X-Admin-Email", description="ignored, remove in Task 3"),
     class_batch: Optional[str] = Query(None),
     subject: Optional[str] = Query(None),
     session_id: Optional[str] = Query(None),

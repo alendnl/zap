@@ -7,10 +7,6 @@ import type {
   StudentAnswerState,
 } from "@/types/quiz";
 
-function adminHeaders(adminEmail: string): Record<string, string> {
-  return adminEmail ? { "X-Admin-Email": adminEmail } : {};
-}
-
 export const quizApi = {
   getConfig: (signal?: AbortSignal) =>
     api.get<{ enabled: boolean }>("/api/v1/live-quiz/config", { signal }),
@@ -32,9 +28,9 @@ export const quizApi = {
       body: payload,
     }),
 
-  getStudentState: (quizId: string, studentId: string, signal?: AbortSignal) =>
+  getStudentState: (quizId: string, _studentId: string, signal?: AbortSignal) =>
     api.get<LiveQuizStudentStateResponse>(
-      `/api/v1/live-quiz/${encodeURIComponent(quizId)}/state?studentId=${encodeURIComponent(studentId)}`,
+      `/api/v1/live-quiz/${encodeURIComponent(quizId)}/state`,
       { signal }
     ),
 
@@ -47,62 +43,47 @@ export const quizApi = {
     }),
 
   // Admin endpoints
-  listAdminQuizzes: (adminEmail: string, signal?: AbortSignal) =>
-    api.get<LiveQuizSummary[]>("/api/v1/admin/live-quiz", {
-      headers: adminHeaders(adminEmail),
-      signal,
-    }),
+  listAdminQuizzes: (_adminEmail: string, signal?: AbortSignal) =>
+    api.get<LiveQuizSummary[]>("/api/v1/admin/live-quiz", { signal }),
 
-  getAdminQuiz: (quizId: string, adminEmail: string, signal?: AbortSignal) =>
+  getAdminQuiz: (quizId: string, _adminEmail: string, signal?: AbortSignal) =>
     api.get<LiveQuizAdminDetail>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
-      headers: adminHeaders(adminEmail),
       signal,
     }),
 
-  createQuiz: (payload: CreateLiveQuizPayload, adminEmail: string) =>
-    api.post<LiveQuizAdminDetail>("/api/v1/admin/live-quiz", {
-      body: payload,
-      headers: adminHeaders(adminEmail),
-    }),
+  createQuiz: (payload: CreateLiveQuizPayload, _adminEmail: string) =>
+    api.post<LiveQuizAdminDetail>("/api/v1/admin/live-quiz", { body: payload }),
 
-  deleteQuiz: (quizId: string, adminEmail: string) =>
-    api.delete<void>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`, {
-      headers: adminHeaders(adminEmail),
-    }),
+  deleteQuiz: (quizId: string, _adminEmail: string) =>
+    api.delete<void>(`/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}`),
 
-  openLobby: (quizId: string, adminEmail: string) =>
+  openLobby: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/open-lobby`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/open-lobby`
     ),
 
-  startQuiz: (quizId: string, adminEmail: string) =>
+  startQuiz: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/start`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/start`
     ),
 
-  closeQuestion: (quizId: string, adminEmail: string) =>
+  closeQuestion: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/close-question`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/close-question`
     ),
 
-  nextQuestion: (quizId: string, adminEmail: string) =>
+  nextQuestion: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/next-question`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/next-question`
     ),
 
-  finishQuiz: (quizId: string, adminEmail: string) =>
+  finishQuiz: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/finish`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/finish`
     ),
 
-  resetQuiz: (quizId: string, adminEmail: string) =>
+  resetQuiz: (quizId: string, _adminEmail: string) =>
     api.post<LiveQuizAdminDetail>(
-      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/reset`,
-      { headers: adminHeaders(adminEmail) }
+      `/api/v1/admin/live-quiz/${encodeURIComponent(quizId)}/reset`
     ),
 };

@@ -180,14 +180,3 @@ def delete_mcq_question(
             detail=f"MCQ Question '{question_id}' not found",
         )
     return None
-
-
-@router.post("/mcq/seed", response_model=Dict[str, Any])
-@router.post("/api/v1/mcq/seed", response_model=Dict[str, Any])
-def seed_mcq_questions(
-    force: bool = Query(False, description="Force overwrite existing seed questions"),
-    _admin: StudentProfile = Depends(require_admin),
-    service: MCQService = Depends(get_mcq_service),
-):
-    result = service.seed_default_questions(force=force)
-    return {"status": "ok", **result}

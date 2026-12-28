@@ -8,12 +8,10 @@ import {
   ArrowRight,
   BarChart3,
   Code2,
-  Flame,
   HelpCircle,
   QrCode,
   Radio,
   RefreshCw,
-  ShieldCheck,
   Trophy,
   Users,
 } from "lucide-react";
@@ -70,7 +68,6 @@ const MODULE_ROWS: Array<{
   { id: "contests", title: "Contests", pillar: "Author Studio", description: "Assemble timed assessments combining MCQs, coding tasks, and proctoring limits.", href: "/admin/contests", actionLabel: "Manage Contests", icon: Trophy },
   { id: "quiz", title: "Live Quiz", pillar: "Author Studio", description: "Host real-time admin-paced speed quizzes with JSON bulk upload and Top-10/Top-6 leaderboards.", href: "/admin/quiz", actionLabel: "Open Quiz Console", icon: Radio },
   { id: "attendance", title: "Attendance Studio", pillar: "Author Studio", description: "Run 5–20s rolling QR attendance sessions with FCFS caps and student-wise reports.", href: "/admin/attendance", actionLabel: "Open Studio", icon: QrCode },
-  { id: "load-test", title: "Load Testing Studio", pillar: "Load Testing", description: "In-browser REST API and compiler sandbox stress runner locked to QA lower DB isolation.", href: "/admin/load-test", actionLabel: "Launch Studio", icon: Flame, qaOnly: true },
 ];
 const VISIBLE_MODULES = MODULE_ROWS.filter((row) => row.id !== "attendance" || ATTENDANCE_ENABLED);
 
@@ -118,7 +115,6 @@ const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }>
     contests: `${m.contestsTotal} events`,
     quiz: "Live Speed Quiz",
     attendance: "Rolling QR",
-    "load-test": "zap_platform_lower",
   };
 
   return (
@@ -192,23 +188,6 @@ const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }>
           </div>
         </section>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[var(--easy-bg)] border border-[var(--easy)]/25 text-[var(--easy)] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-[var(--ink)]">QA Environment Isolation Guardrail</p>
-              <p className="mt-0.5 text-xs text-[var(--muted)]">
-                Load testing strictly injects <code className="font-mono text-[var(--easy)]">X-ZAP-ENV: qa</code> to isolate synthetic records inside <code className="font-mono text-[var(--ink)]">zap_platform_lower</code>.
-              </p>
-            </div>
-          </div>
-          <Link href="/admin/load-test" className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] transition-colors shrink-0">
-            <span>Manage QA Lower Data</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
       </div>
     </AdminShell>
   );

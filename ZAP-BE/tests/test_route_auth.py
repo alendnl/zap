@@ -18,6 +18,16 @@ PUBLIC_ROUTES = {
 }
 
 
+def iter_api_routes(routes, prefix: str = ""):
+    """Walks both top-level APIRoutes and FastAPI's _IncludedRouter wrappers."""
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield prefix + route.path, route
+        elif hasattr(route, "original_router"):
+            ctx_prefix = getattr(getattr(route, "include_context", None), "prefix", "") or ""
+            yield from iter_api_routes(route.original_router.routes, prefix + ctx_prefix)
+
+
 def _collect_callables(dependant: Dependant) -> set:
     found = set()
     if dependant.call is not None:
@@ -28,17 +38,18 @@ def _collect_callables(dependant: Dependant) -> set:
 
 
 def test_every_route_requires_auth_or_is_public():
+    checked = 0
     missing = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    for full_path, route in iter_api_routes(app.routes):
         deps = _collect_callables(route.dependant)
         has_guard = current_user in deps or require_admin in deps
         for method in route.methods:
             if method in ("HEAD", "OPTIONS"):
                 continue
-            if (method, route.path) in PUBLIC_ROUTES:
+            checked += 1
+            if (method, full_path) in PUBLIC_ROUTES:
                 continue
             if not has_guard:
-                missing.append(f"{method} {route.path}")
+                missing.append(f"{method} {full_path}")
+    assert checked >= 50, f"Expected to walk all routes, only saw {checked}"
     assert not missing, f"Routes without current_user or require_admin: {sorted(missing)}"

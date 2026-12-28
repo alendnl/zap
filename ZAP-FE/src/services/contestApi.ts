@@ -20,17 +20,14 @@ export const contestApi = {
   list: (
     status?: string,
     summary: boolean = true,
-    studentId?: string,
-    studentEmail?: string,
-    studentCollege?: string,
+    _studentId?: string,
+    _studentEmail?: string,
+    _studentCollege?: string,
     signal?: AbortSignal
   ): Promise<ContestSummary[]> => {
     const params = new URLSearchParams();
     if (status && status !== "ALL") params.append("status", status);
     params.append("summary", summary ? "true" : "false");
-    if (studentId) params.append("student_id", studentId);
-    if (studentEmail) params.append("student_email", studentEmail);
-    if (studentCollege) params.append("student_college", studentCollege);
     return api.get(`/api/v1/contests?${params.toString()}`, { signal });
   },
 
@@ -46,25 +43,16 @@ export const contestApi = {
   delete: (id: string): Promise<void> =>
     api.delete(`/api/v1/contests/${encodeURIComponent(id)}`),
 
-  seedSample: (force: boolean = false): Promise<Contest> =>
-    api.post(`/api/v1/contests/seed-sample?force=${force ? "true" : "false"}`),
-
   start: (
     idOrSlug: string,
-    studentId?: string,
-    studentEmail?: string,
-    studentName?: string,
-    studentCollege?: string
-  ): Promise<ContestStartResponse> => {
-    const params = new URLSearchParams();
-    if (studentId) params.append("student_id", studentId);
-    if (studentEmail) params.append("student_email", studentEmail);
-    if (studentName) params.append("student_name", studentName);
-    if (studentCollege) params.append("student_college", studentCollege);
-    return api
-      .post<ContestStartResponse>(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/start?${params.toString()}`)
-      .then((session) => ({ ...session, receivedAt: Date.now() }));
-  },
+    _studentId?: string,
+    _studentEmail?: string,
+    _studentName?: string,
+    _studentCollege?: string
+  ): Promise<ContestStartResponse> =>
+    api
+      .post<ContestStartResponse>(`/api/v1/contests/${encodeURIComponent(idOrSlug)}/start`)
+      .then((session) => ({ ...session, receivedAt: Date.now() })),
 
   sync: (
     idOrSlug: string,

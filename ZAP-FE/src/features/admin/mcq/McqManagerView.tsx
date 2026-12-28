@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, HelpCircle, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, HelpCircle, Plus } from "lucide-react";
 import { mcqApi } from "@/services/mcqApi";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { Student } from "@/types/auth";
@@ -49,7 +49,6 @@ export const McqManagerView: React.FC<McqManagerViewProps> = ({ student, onLogou
   const [loading, setLoading] = useState(true);
   const [loadingCounts, setLoadingCounts] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [seeding, setSeeding] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedDifficulty, setSelectedDifficulty] = useState("ALL");
@@ -88,17 +87,6 @@ export const McqManagerView: React.FC<McqManagerViewProps> = ({ student, onLogou
   const totalPages = Math.max(1, Math.ceil(questions.length / MCQ_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedQuestions = questions.slice((safePage - 1) * MCQ_PER_PAGE, safePage * MCQ_PER_PAGE);
-
-  const handleSeed = async (force: boolean) => {
-    setSeeding(true);
-    try {
-      const res = await mcqApi.seed(force);
-      toast.success(`Seeded ${res.seeded} curated MCQs`, `Total MCQs in bank: ${res.total}`);
-      await Promise.all([fetchQuestions(), fetchCounts()]);
-    } catch (err: unknown) {
-      toast.error("Seeding failed", err instanceof Error ? err.message : "Failed to seed default questions.");
-    } finally { setSeeding(false); }
-  };
 
   const openCreateModal = () => setModal({ ...INITIAL_MODAL, open: true });
 
@@ -172,12 +160,7 @@ export const McqManagerView: React.FC<McqManagerViewProps> = ({ student, onLogou
       student={student}
       onLogout={onLogout}
       rightAction={
-        <>
-          <Button variant="secondary" size="sm" loading={seeding} onClick={() => void handleSeed(false)} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
-            <span className="hidden sm:inline">Seed Curated MCQs</span><span className="sm:hidden">Seed</span>
-          </Button>
-          <Button variant="primary" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={openCreateModal}>Create MCQ</Button>
-        </>
+        <Button variant="primary" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} onClick={openCreateModal}>Create MCQ</Button>
       }
     >
       <div className="space-y-5">
@@ -210,8 +193,8 @@ export const McqManagerView: React.FC<McqManagerViewProps> = ({ student, onLogou
           <EmptyState
             icon={<HelpCircle className="w-5 h-5" />}
             title="No MCQ Questions Found"
-            description={hasFilters ? "No questions match your current search or filter criteria." : "Seed sample questions or author a new one."}
-            action={hasFilters ? <Button variant="secondary" size="sm" onClick={resetFilters}>Clear Filters</Button> : <><Button variant="primary" size="sm" loading={seeding} onClick={() => void handleSeed(true)}>Populate 10 Sample Questions</Button><Button variant="secondary" size="sm" onClick={openCreateModal}>Create Question</Button></>}
+            description={hasFilters ? "No questions match your current search or filter criteria." : "Author your first MCQ question to get started."}
+            action={hasFilters ? <Button variant="secondary" size="sm" onClick={resetFilters}>Clear Filters</Button> : <Button variant="primary" size="sm" onClick={openCreateModal}>Create Question</Button>}
           />
         ) : (
           <>

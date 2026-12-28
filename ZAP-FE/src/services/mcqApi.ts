@@ -57,7 +57,4 @@ export const mcqApi = {
 
   delete: (id: string): Promise<void> =>
     api.delete(`/api/v1/mcq/questions/${encodeURIComponent(id)}`),
-
-  seed: (force: boolean = false): Promise<{ status: string; seeded: number; total: number }> =>
-    api.post(`/api/v1/mcq/seed?force=${force ? "true" : "false"}`),
 };
