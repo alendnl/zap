@@ -1,5 +1,32 @@
 import { api } from "@/lib/apiClient";
-import { IOSchema, Question, QuestionFormData, QuestionSummary } from "@/types/question";
+import type {
+  AdminQuestionDetail,
+  IOSchema,
+  PaginatedQuestions,
+  Question,
+  QuestionFormData,
+  QuestionSummary,
+  QuestionUpdatePayload,
+  TestCaseTextResponse,
+} from "@/types/question";
+
+function buildListQuery(
+  status?: string,
+  summary: boolean = true,
+  page?: number,
+  limit?: number,
+  difficulty?: string,
+  search?: string
+): string {
+  const params = new URLSearchParams();
+  if (status && status !== "ALL") params.append("status", status);
+  params.append("summary", summary ? "true" : "false");
+  if (page) params.append("page", String(page));
+  if (limit) params.append("limit", String(limit));
+  if (difficulty && difficulty !== "ALL") params.append("difficulty", difficulty);
+  if (search && search.trim()) params.append("search", search.trim());
+  return params.toString();
+}
 
 export const questionsApi = {
   list: (
@@ -10,15 +37,43 @@ export const questionsApi = {
     difficulty?: string,
     search?: string,
     signal?: AbortSignal
-  ): Promise<QuestionSummary[]> => {
-    const params = new URLSearchParams();
-    if (status && status !== "ALL") params.append("status", status);
-    params.append("summary", summary ? "true" : "false");
-    if (page) params.append("page", String(page));
-    if (limit) params.append("limit", String(limit));
-    if (difficulty && difficulty !== "ALL") params.append("difficulty", difficulty);
-    if (search && search.trim()) params.append("search", search.trim());
-    return api.get(`/api/v1/questions?${params.toString()}`, { signal });
+  ): Promise<QuestionSummary[]> =>
+    api.get(`/api/v1/questions?${buildListQuery(status, summary, page, limit, difficulty, search)}`, {
+      signal,
+    }),
+
+  listPage: async (
+    params: {
+      status?: string;
+      page: number;
+      limit: number;
+      difficulty?: string;
+      search?: string;
+    },
+    signal?: AbortSignal
+  ): Promise<PaginatedQuestions> => {
+    const query = buildListQuery(
+      params.status,
+      true,
+      params.page,
+      params.limit,
+      params.difficulty,
+      params.search
+    );
+    const { data, headers } = await api.getWithHeaders<QuestionSummary[]>(
+      `/api/v1/questions?${query}`,
+      { signal }
+    );
+    const items = data ?? [];
+    const total = Number.parseInt(headers.get("X-Total-Count") ?? "", 10);
+    const pageNum = Number.parseInt(headers.get("X-Page") ?? "", 10);
+    const totalPages = Number.parseInt(headers.get("X-Total-Pages") ?? "", 10);
+    return {
+      items,
+      total: Number.isFinite(total) ? total : items.length,
+      page: Number.isFinite(pageNum) ? pageNum : params.page,
+      totalPages: Number.isFinite(totalPages) ? Math.max(1, totalPages) : 1,
+    };
   },
 
   get: (id: string, includeHidden: boolean = false, signal?: AbortSignal): Promise<Question> =>
@@ -26,10 +81,21 @@ export const questionsApi = {
       signal,
     }),
 
+  getAdminDetail: (id: string, signal?: AbortSignal): Promise<AdminQuestionDetail> =>
+    api.get(`/api/v1/questions/${encodeURIComponent(id)}?include_hidden=true&slim_tests=true`, {
+      signal,
+    }),
+
+  getTestCase: (id: string, testId: string, signal?: AbortSignal): Promise<TestCaseTextResponse> =>
+    api.get(
+      `/api/v1/questions/${encodeURIComponent(id)}/tests/${encodeURIComponent(testId)}`,
+      { signal }
+    ),
+
   create: (data: QuestionFormData): Promise<Question> =>
     api.post("/api/v1/questions", { body: data }),
 
-  update: (id: string, data: Partial<QuestionFormData>): Promise<Question> =>
+  update: (id: string, data: QuestionUpdatePayload): Promise<Question> =>
     api.put(`/api/v1/questions/${encodeURIComponent(id)}`, { body: data }),
 
   delete: (id: string): Promise<void> =>

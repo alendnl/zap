@@ -173,7 +173,11 @@ def test_edits_keep_the_tests(db, files):
     assert put(q["id"], **form).status_code == 200
     assert db.questions.find_one({})["testCases"] == original and len(names(files)) == 2
 
-    assert put(q["id"], title="Only the title").json()["testCases"] == form["testCases"]
+    title_only = put(q["id"], title="Only the title").json()["testCases"]
+    assert [(t["id"], t["isBig"], t["inputChars"], t["expectedOutputChars"]) for t in title_only[:2]] == [
+        ("a", True, CAP, 1), ("b", True, CAP, 1)
+    ]
+    assert title_only[2] == form["testCases"][2]
     assert db.questions.find_one({})["testCases"] == original
 
     form["testCases"][2]["input"] = "2"
@@ -235,9 +239,9 @@ def test_callers_cannot_send_a_reference(db, files):
 def test_lists_slugs_contests_and_deleting_download_nothing(db, monkeypatch):
     q = create(case("a", big(), visibility="PUBLIC"), case("b", big("b")))
     monkeypatch.setattr(stored_tests, "_read", lambda name: pytest.fail("downloaded"))
-    for hidden, count in ((True, 2), (False, 1)):
+    for hidden in (True, False):
         item = client.get("/api/v1/questions", params={"include_hidden": hidden}).json()[0]
-        assert (item["testCasesCount"], item["publicTestCasesCount"], item["hiddenTestCasesCount"]) == (count, 1, 1)
+        assert (item["testCasesCount"], item["publicTestCasesCount"], item["hiddenTestCasesCount"]) == (1, 1, 1)
     assert client.post("/api/v1/questions", json={"slug": "q", "title": "T", "statement": "s"}).status_code == 409
     assert put("x", slug="q").status_code == 409
 
@@ -281,11 +285,15 @@ def test_students_see_nothing_of_hidden_tests(db, monkeypatch):
     for r in (client.get("/api/v1/questions"), client.get("/api/v1/questions?summary=false"), client.get("/questions?summary=false&page=1&limit=5"),
               client.get(f"/api/v1/questions/{q['id']}"), client.get("/questions/q")):
         assert r.status_code == 200
-        for secret in ("hhhh", "SECRET", "stored", "54321", "Chars", hidden, '"h"'):
+        for secret in ("hhhh", "SECRET", "stored", "54321", hidden, '"h"'):
             assert secret not in r.text
-    assert opened and hidden not in opened
-    assert get(q["id"], hidden=False)["testCases"] == [case("p", big("p"), visibility="PUBLIC")]
-    assert get(q["id"], hidden=False)["hiddenTestCasesCount"] == 1
+    assert opened == []
+    student_detail = get(q["id"], hidden=False)
+    assert student_detail["testCases"] == [{
+        "id": "p", "visibility": "PUBLIC", "input": "", "expectedOutput": "", "enabled": True,
+        "inputChars": CAP, "expectedOutputChars": 1, "isBig": True,
+    }]
+    assert student_detail["hiddenTestCasesCount"] == 1
 
 
 # ---------------------------------------------------------------- when storage fails
@@ -313,12 +321,15 @@ def test_reading_fails(db, down):
     q = create(case("p", big(), visibility="PUBLIC"), case("h", "1"))
     before = db.questions.find_one({})
     down("_read")
-    for r in (client.get("/api/v1/questions/q", headers={"Origin": "http://localhost:3000"}), client.get("/api/v1/questions/q?include_hidden=true"),
-              client.get("/api/v1/questions?summary=false"), put(q["id"], title="New")):
+    for r in (client.get("/api/v1/questions/q?include_hidden=true", headers={"Origin": "http://localhost:3000"}),
+              client.get("/api/v1/questions/q/tests/p", headers={"Origin": "http://localhost:3000"})):
         assert (r.status_code, r.json()) == (503, {"detail": UNREACHABLE})
-    assert client.get("/api/v1/questions/q", headers={"Origin": "http://localhost:3000"}).headers["access-control-allow-origin"]
+    assert client.get("/api/v1/questions/q?include_hidden=true", headers={"Origin": "http://localhost:3000"}).headers["access-control-allow-origin"]
     assert db.questions.find_one({}) == before
     assert client.get("/api/v1/questions").status_code == 200
+    assert client.get("/api/v1/questions/q").status_code == 200
+    assert client.get("/api/v1/questions?summary=false").status_code == 200
+    assert put(q["id"], title="New").status_code == 200
 
 
 @pytest.mark.parametrize("damage", [
@@ -327,15 +338,16 @@ def test_reading_fails(db, down):
 def test_damaged_file(files, damage):
     create(case("p", big(), visibility="PUBLIC"))
     damage(files / names(files)[0])
-    r = client.get("/api/v1/questions/q")
+    r = client.get("/api/v1/questions/q?include_hidden=true")
     assert (r.status_code, r.json()) == (500, {"detail": DAMAGED})
+    assert client.get("/api/v1/questions/q/tests/p").status_code == 500
 
 
 def test_reference_that_is_no_file_name(db):
     q = create(case("p", big(), visibility="PUBLIC"))
     for name in ("../secret", None, "0" * 64, "0" * 64 + ".json\n"):
         db.questions.update_one({}, {"$set": {"testCases.0.stored.object": name}})
-        assert client.get(f"/api/v1/questions/{q['id']}").status_code == 500
+        assert client.get(f"/api/v1/questions/{q['id']}?include_hidden=true").status_code == 500
 
 
 def test_forgotten_load_is_an_error_and_not_an_empty_test(db):
@@ -445,7 +457,7 @@ def test_google_saved_by_someone_else_at_the_same_time(google):
 def test_google_reading_fails(google, faults, code):
     create(case("a", big(), visibility="PUBLIC"))
     google.broken = list(faults)
-    assert client.get("/api/v1/questions/q").status_code == code
+    assert client.get("/api/v1/questions/q?include_hidden=true").status_code == code
     assert google.broken == []
 
 

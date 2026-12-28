@@ -1,26 +1,51 @@
 "use client";
 
-import React, { useState } from "react";
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, Copy, Download, Loader2 } from "lucide-react";
 import { ZAP_QUESTION_GENERATOR_PROMPT } from "@/constants/questionPrompt";
 import { useToast } from "@/components/ui/ToastProvider";
 import { Button } from "@/components/ui/Button";
-import { fromQuestionJson, toQuestionJson } from "@/lib/questionJson";
-import type { QuestionFormData } from "@/types/question";
+import { parseQuestionJson, toQuestionJson } from "@/lib/questionJson";
+import type { EditorTestCaseMeta, QuestionFormData } from "@/types/question";
 
 export interface RawJsonTabProps {
   form: QuestionFormData;
-  onApplyParsedForm: (nextForm: QuestionFormData) => void;
+  testMeta?: Readonly<Record<string, EditorTestCaseMeta>>;
+  loadingAllTests?: boolean;
+  loadAllError?: string | null;
+  onLoadAllTests?: () => Promise<void>;
+  onApplyParsedForm: (nextForm: QuestionFormData, preservedUnloadedIds: ReadonlySet<string>) => void;
 }
 
 export const RawJsonTab: React.FC<RawJsonTabProps> = ({
   form,
+  testMeta,
+  loadingAllTests = false,
+  loadAllError = null,
+  onLoadAllTests,
   onApplyParsedForm,
 }) => {
   const toast = useToast();
-  const [json, setJson] = useState(() => toQuestionJson(form));
+  const unloadedCount = useMemo(
+    () =>
+      testMeta
+        ? form.testCases.filter((tc) => testMeta[tc.id] && !testMeta[tc.id].loaded).length
+        : 0,
+    [form.testCases, testMeta]
+  );
+
+  const [json, setJson] = useState(() => toQuestionJson(form, testMeta));
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [promptCopied, setPromptCopied] = useState(false);
+
+  // Refresh the displayed JSON after "Load all tests" fills in saved texts.
+  const prevUnloadedRef = React.useRef(unloadedCount);
+  useEffect(() => {
+    if (prevUnloadedRef.current > 0 && unloadedCount === 0) {
+      setJson(toQuestionJson(form, testMeta));
+    }
+    prevUnloadedRef.current = unloadedCount;
+  }, [unloadedCount, form, testMeta]);
 
   const handleCopyPrompt = async () => {
     try {
@@ -39,7 +64,8 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({
   const handleApplyJson = () => {
     setJsonError(null);
     try {
-      onApplyParsedForm(fromQuestionJson(json, form));
+      const parsed = parseQuestionJson(json, form);
+      onApplyParsedForm(parsed.form, parsed.preservedUnloadedIds);
       if (!form.languageLimits && json.text.includes('"languageLimits"')) {
         toast.warning("JSON applied without languageLimits", "This server has one set of limits for all languages.");
       } else {
@@ -57,6 +83,23 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({
           Paste a generated Question JSON or copy the AI prompt to convert raw problems &amp; test cases.
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          {unloadedCount > 0 && onLoadAllTests && (
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={loadingAllTests}
+              leftIcon={
+                loadingAllTests ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )
+              }
+              onClick={() => void onLoadAllTests()}
+            >
+              {loadingAllTests ? "Loading tests..." : `Load all tests (${unloadedCount})`}
+            </Button>
+          )}
           <Button
             variant="secondary"
             size="xs"
@@ -77,11 +120,17 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({
         </div>
       </div>
 
-      {jsonError && (
+      {(jsonError || loadAllError) && (
         <div className="rounded-lg border border-[var(--hard)]/30 bg-[var(--hard-bg)] p-2.5 text-xs text-[var(--hard)] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{jsonError}</span>
+          <span>{jsonError ?? loadAllError}</span>
         </div>
+      )}
+
+      {unloadedCount > 0 && (
+        <p className="text-[11px] text-[var(--muted)]">
+          {unloadedCount} saved test{unloadedCount === 1 ? " is" : "s are"} shown as {'{"notLoaded": ..., "characters": ...}'}. Click &ldquo;Load all tests&rdquo; to fill in full texts before copying.
+        </p>
       )}
 
       {json.bigTexts.size > 0 && (

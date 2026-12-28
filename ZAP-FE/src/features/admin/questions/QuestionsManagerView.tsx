@@ -5,7 +5,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Code2, Plus, RefreshCw } from "lucide-react";
 import { questionsApi } from "@/services/questionsApi";
 import type { Student } from "@/types/auth";
-import { DEFAULT_IO_SCHEMA, DEFAULT_STARTER_CODE, EMPTY_QUESTION_FORM, type QuestionFormData, type QuestionSummary } from "@/types/question";
+import {
+  DEFAULT_IO_SCHEMA,
+  DEFAULT_STARTER_CODE,
+  EMPTY_QUESTION_FORM,
+  type AdminTestCaseSummary,
+  type QuestionFormData,
+  type QuestionSummary,
+  type QuestionUpdatePayload,
+} from "@/types/question";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { KpiStrip, type KpiMetricItem } from "@/features/admin/shared/KpiStrip";
 import { Button } from "@/components/ui/Button";
@@ -23,13 +31,22 @@ interface EditorModalState {
   open: boolean;
   mode: "create" | "edit";
   editingId: string | null;
+  savedVersion: number | null;
+  savedTests: AdminTestCaseSummary[];
   initialData: QuestionFormData;
   loadingDetails: boolean;
   loadError: string | null;
 }
 
 const INITIAL_MODAL_STATE: EditorModalState = {
-  open: false, mode: "create", editingId: null, initialData: EMPTY_QUESTION_FORM, loadingDetails: false, loadError: null,
+  open: false,
+  mode: "create",
+  editingId: null,
+  savedVersion: null,
+  savedTests: [],
+  initialData: EMPTY_QUESTION_FORM,
+  loadingDetails: false,
+  loadError: null,
 };
 
 export interface QuestionsManagerViewProps {
@@ -84,27 +101,59 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
     router.replace("/admin/questions", { scroll: false });
   }, [loading, openCreateModal, router, searchParams]);
 
-  const openEditModal = async (summary: QuestionSummary) => {
-    setModal({ open: true, mode: "edit", editingId: summary.id, initialData: EMPTY_QUESTION_FORM, loadingDetails: true, loadError: null });
+  const loadQuestionForEdit = useCallback(async (id: string) => {
+    setModal({
+      open: true,
+      mode: "edit",
+      editingId: id,
+      savedVersion: null,
+      savedTests: [],
+      initialData: EMPTY_QUESTION_FORM,
+      loadingDetails: true,
+      loadError: null,
+    });
     try {
-      const full = await questionsApi.get(summary.id, true);
+      const detail = await questionsApi.getAdminDetail(id);
+      const savedTests = detail.testCases ?? [];
+      setModal({
+        open: true,
+        mode: "edit",
+        editingId: id,
+        savedVersion: detail.version ?? null,
+        savedTests,
+        loadingDetails: false,
+        loadError: null,
+        initialData: {
+          slug: detail.slug,
+          title: detail.title,
+          difficulty: detail.difficulty,
+          tags: detail.tags ?? [],
+          statement: detail.statement ?? "",
+          examples: detail.examples ?? [],
+          constraints: detail.constraints ?? [],
+          testCases: savedTests.map((tc) => ({
+            id: tc.id,
+            visibility: tc.visibility,
+            enabled: tc.enabled,
+            input: "",
+            expectedOutput: "",
+          })),
+          executionLimits: detail.executionLimits ?? { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
+          languageLimits: detail.languageLimits,
+          supportedLanguages: detail.supportedLanguages ?? ["python", "c", "cpp", "java", "node"],
+          starterCode: detail.starterCode ?? DEFAULT_STARTER_CODE,
+          ioSchema: detail.ioSchema ?? DEFAULT_IO_SCHEMA,
+          status: detail.status ?? "PUBLISHED",
+        },
+      });
+    } catch (err: unknown) {
       setModal((prev) => ({
         ...prev,
         loadingDetails: false,
-        initialData: {
-          slug: full.slug, title: full.title, difficulty: full.difficulty, tags: full.tags ?? [],
-          statement: full.statement ?? "", examples: full.examples ?? [], constraints: full.constraints ?? [],
-          testCases: full.testCases ?? [], executionLimits: full.executionLimits ?? { timeMs: 2000, memoryMb: 256, outputKb: 1024 },
-          languageLimits: full.languageLimits,
-          supportedLanguages: full.supportedLanguages ?? ["python", "c", "cpp", "java", "node"],
-          starterCode: full.starterCode ?? DEFAULT_STARTER_CODE, ioSchema: full.ioSchema ?? DEFAULT_IO_SCHEMA,
-          status: full.status ?? "PUBLISHED",
-        },
+        loadError: err instanceof Error ? err.message : "Failed to load question details.",
       }));
-    } catch (err: unknown) {
-      setModal((prev) => ({ ...prev, loadingDetails: false, loadError: err instanceof Error ? err.message : "Failed to load question details." }));
     }
-  };
+  }, []);
 
   const kpiItems: KpiMetricItem[] = useMemo(() => {
     const counts = { EASY: 0, MEDIUM: 0, HARD: 0, PUBLISHED: 0, DRAFT: 0, ARCHIVED: 0 };
@@ -138,14 +187,14 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
   const safePage = Math.min(currentPage, totalPages);
   const paginatedQuestions = filteredQuestions.slice((safePage - 1) * QUESTIONS_PER_PAGE, safePage * QUESTIONS_PER_PAGE);
 
-  const handleSave = async (data: QuestionFormData) => {
+  const handleSave = async (data: QuestionFormData, updatePayload?: QuestionUpdatePayload) => {
     setSaving(true);
     try {
       if (modal.mode === "create") {
         const created = await questionsApi.create(data);
         toast.success(`Challenge "${created.title}" created.`);
       } else if (modal.editingId) {
-        const updated = await questionsApi.update(modal.editingId, data);
+        const updated = await questionsApi.update(modal.editingId, updatePayload ?? data);
         toast.success(`Challenge "${updated.title}" updated.`);
       }
       setModal((prev) => ({ ...prev, open: false }));
@@ -216,13 +265,28 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
           />
         ) : (
           <>
-            <QuestionCardList questions={paginatedQuestions} onEdit={(q) => void openEditModal(q)} onDelete={setDeletingTarget} />
+            <QuestionCardList questions={paginatedQuestions} onEdit={(q) => void loadQuestionForEdit(q.id)} onDelete={setDeletingTarget} />
             <PaginationBar page={safePage} totalPages={totalPages} onPageChange={setCurrentPage} totalItems={filteredQuestions.length} pageSize={QUESTIONS_PER_PAGE} itemLabel="challenges" />
           </>
         )}
       </div>
 
-      <QuestionEditorModal open={modal.open} mode={modal.mode} initialData={modal.initialData} loadingDetails={modal.loadingDetails} loadError={modal.loadError} saving={saving} onClose={() => setModal((p) => ({ ...p, open: false }))} onSubmit={handleSave} />
+      <QuestionEditorModal
+        open={modal.open}
+        mode={modal.mode}
+        editingId={modal.editingId}
+        savedVersion={modal.savedVersion}
+        savedTests={modal.savedTests}
+        initialData={modal.initialData}
+        loadingDetails={modal.loadingDetails}
+        loadError={modal.loadError}
+        saving={saving}
+        onClose={() => setModal((p) => ({ ...p, open: false }))}
+        onReloadLatest={() => {
+          if (modal.editingId) void loadQuestionForEdit(modal.editingId);
+        }}
+        onSubmit={handleSave}
+      />
       <ConfirmDialog
         open={Boolean(deletingTarget)}
         onClose={() => setDeletingTarget(null)}

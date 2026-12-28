@@ -52,6 +52,53 @@ export interface TestCase {
   input: string;
   expectedOutput: string;
   enabled: boolean;
+  inputChars?: number;
+  expectedOutputChars?: number;
+  isBig?: boolean;
+}
+
+export interface TestCaseKeep {
+  id: string;
+  visibility: TestCaseVisibility;
+  enabled: boolean;
+  keep: true;
+}
+
+export type TestCasePayload = TestCase | TestCaseKeep;
+
+export interface TestCounts {
+  public: number;
+  hidden: number;
+}
+
+export interface AdminTestCaseSummary {
+  id: string;
+  visibility: TestCaseVisibility;
+  enabled: boolean;
+  inputChars: number;
+  expectedOutputChars: number;
+  inputPreview: string;
+  expectedOutputPreview: string;
+  stored: boolean;
+}
+
+export interface TestCaseTextResponse {
+  id: string;
+  visibility: TestCaseVisibility;
+  enabled: boolean;
+  input: string;
+  expectedOutput: string;
+  stored: boolean;
+}
+
+export interface EditorTestCaseMeta {
+  /** False for saved tests until fetched lazily from /tests/{testId} or replaced by file/JSON. */
+  loaded: boolean;
+  stored: boolean;
+  inputChars: number;
+  expectedOutputChars: number;
+  inputPreview: string;
+  expectedOutputPreview: string;
 }
 
 export interface ExecutionLimits {
@@ -90,10 +137,27 @@ export interface Question {
   status: QuestionStatus;
   version: number;
   hiddenTestCasesCount?: number;
+  testCounts?: TestCounts;
   createdBy?: string;
   updatedBy?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface AdminQuestionDetail extends Omit<Question, "testCases"> {
+  testCases: AdminTestCaseSummary[];
+}
+
+export interface QuestionUpdatePayload extends Partial<Omit<QuestionFormData, "testCases">> {
+  testCases?: TestCasePayload[];
+  version?: number;
+}
+
+export interface PaginatedQuestions {
+  items: QuestionSummary[];
+  total: number;
+  page: number;
+  totalPages: number;
 }
 
 export interface QuestionSummary {

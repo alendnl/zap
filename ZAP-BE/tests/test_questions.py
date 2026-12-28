@@ -104,11 +104,11 @@ def test_create_and_get_question():
     assert "statement" not in first
     assert "solutions" not in first
 
-    # Full list query (default hides hidden test cases)
+    # Full list query never returns test cases over HTTP
     full_list_res = client.get("/api/v1/questions?summary=false")
     assert full_list_res.status_code == 200
     assert "statement" in full_list_res.json()[0]
-    assert len(full_list_res.json()[0]["testCases"]) == 1
+    assert full_list_res.json()[0]["testCases"] == []
 
     # Update question
     update_res = client.put(f"/api/v1/questions/{q_id}", json={"title": "Two Sum Updated"})
@@ -289,13 +289,12 @@ def test_question_summary_and_detail_counts_preserve_hidden_stripping():
     assert item["executionLimits"] == {"timeMs": 1500, "memoryMb": 128, "outputKb": 512}
     assert item["updatedAt"] is not None
 
-    # Full list (summary=false, include_hidden=false) strips hidden cases but exposes hiddenTestCasesCount
+    # Full list (summary=false) returns no test cases over HTTP but preserves hiddenTestCasesCount
     full_list_res = client.get("/api/v1/questions?summary=false&search=hidden-count-check")
     assert full_list_res.status_code == 200
     full_item = full_list_res.json()[0]
     assert full_item["hiddenTestCasesCount"] == 3
-    assert len(full_item["testCases"]) == 2
-    assert all(tc["visibility"] == "PUBLIC" for tc in full_item["testCases"])
+    assert full_item["testCases"] == []
 
     # Detail endpoint (include_hidden=false) strips hidden cases but exposes hiddenTestCasesCount
     detail_res = client.get(f"/api/v1/questions/{qid}")
@@ -381,12 +380,12 @@ def test_list_questions_projects_before_sort_and_allows_disk_use():
     assert project_spec["createdAt"] == 1
     assert project_spec["testCasesCount"] == "$publicTestCasesCount"
 
-    # summary=True with include_hidden=True counts all test cases
+    # summary=True with include_hidden=True adds stored/fallback counts without touching testCases
     svc.list_questions(summary=True, include_hidden=True)
     pipeline_hid, kwargs_hid = recorded[-1]
     assert kwargs_hid.get("allowDiskUse") is True
     project_hid = next(s["$project"] for s in pipeline_hid if "$project" in s)
-    assert project_hid["testCasesCount"] == {"$size": {"$ifNull": ["$testCases", []]}}
+    assert project_hid["testCasesCount"] == {"$add": ["$publicTestCasesCount", "$hiddenTestCasesCount"]}
 
     # summary=False also passes allowDiskUse=True
     svc.list_questions(summary=False, page=2, limit=100)

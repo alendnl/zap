@@ -43,6 +43,8 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 | Proctoring | `features/contest/hooks/useContestProctoring.ts` | Browsers differ in full screen and focus |
 | Face check | `lib/faceRecognition.ts`, `features/attendance/` | Turned off (`config/attendance.ts`). Runs in the browser, with the models in `public/` |
 | Python to Java helper | `lib/pythonToJava/` | Only for admins |
+| Question editor & lazy tests | `features/admin/questions/QuestionEditorModal/`, `lib/testsToSend.ts`, `lib/questionJson.ts` | Opens slim admin detail (`slim_tests=true`), loads individual test texts lazily on open, shows texts over 20,000 chars read-only with "Load all" and "Replace", sends unchanged/metadata-only tests with `keep: true` and sends `version` for 409 conflict reload |
+| Contest builder question search | `features/admin/contests/ContestBuilder/CodingSelectorSection.tsx` | Searches and paginates questions on the server via `questionsApi.listPage` (10 per page, 250 ms debounce) |
 
 ## Settings
 

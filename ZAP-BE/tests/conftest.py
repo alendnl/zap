@@ -15,6 +15,7 @@ from app.auth.access import clear_session_cache
 from app.auth.rate_limiter import login_rate_limiter
 from app.auth.service import AuthService, hash_password
 from app.compiler.rate_limiter import compiler_rate_limiter
+from app.questions.service import clear_question_cache
 from app.submissions.rate_limiter import get_submission_rate_limiter
 
 
@@ -24,11 +25,13 @@ def reset_rate_limiter():
     compiler_rate_limiter.reset()
     login_rate_limiter.reset()
     clear_session_cache()
+    clear_question_cache()
     yield
     get_submission_rate_limiter().reset()
     compiler_rate_limiter.reset()
     login_rate_limiter.reset()
     clear_session_cache()
+    clear_question_cache()
 
 
 def create_user_and_token(

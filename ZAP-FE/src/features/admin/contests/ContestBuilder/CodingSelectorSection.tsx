@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Code2, Database, ListChecks, Search, Shuffle } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Code2, Database, ListChecks, Search, Shuffle } from "lucide-react";
+import { questionsApi } from "@/services/questionsApi";
 import type { CodingSectionConfig } from "@/types/contest";
 import type { QuestionSummary } from "@/types/question";
 import { Badge } from "@/components/ui/Badge";
@@ -10,25 +11,81 @@ import { getQuestionStatusStyle } from "@/config/statusStyles";
 
 const DIFFICULTY_OPTS = [["ALL", "All Difficulties"], ["EASY", "Easy"], ["MEDIUM", "Medium"], ["HARD", "Hard"]] as const;
 const OPT_CLS = "bg-[var(--surface)] text-[var(--ink)]";
-const RANDOM_POOL_PAGE_SIZE = 10;
+const PAGE_SIZE = 10;
 
 export interface CodingSelectorSectionProps {
   config: CodingSectionConfig;
-  dbCodingQuestions: QuestionSummary[];
-  loading: boolean;
   onChange: (next: CodingSectionConfig) => void;
+}
+
+function useDebouncedValue(value: string, delayMs: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function usePagedQuestions(params: {
+  enabled: boolean;
+  page: number;
+  difficulty: string;
+  search: string;
+}) {
+  const [items, setItems] = useState<QuestionSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!params.enabled) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    questionsApi
+      .listPage(
+        {
+          status: "ALL",
+          page: params.page,
+          limit: PAGE_SIZE,
+          difficulty: params.difficulty,
+          search: params.search,
+        },
+        controller.signal
+      )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setItems(res.items);
+        setTotal(res.total);
+        setTotalPages(res.totalPages);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setItems([]);
+        setTotal(0);
+        setTotalPages(1);
+        setError(err instanceof Error ? err.message : "Failed to load coding problems.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [params.enabled, params.page, params.difficulty, params.search]);
+
+  return { items, total, totalPages, loading, error };
 }
 
 export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
   config,
-  dbCodingQuestions,
-  loading,
   onChange,
 }) => {
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("ALL");
+  const [manualPage, setManualPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(search, 250);
 
-  // Random-mode custom DB pool state
   const hasAnyCustomPool = useMemo(
     () => config.randomRules.some((r) => (r.questionIds?.length ?? 0) > 0),
     [config.randomRules]
@@ -37,69 +94,50 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
   const [activePoolDifficulty, setActivePoolDifficulty] = useState<string>("EASY");
   const [poolSearch, setPoolSearch] = useState("");
   const [poolPage, setPoolPage] = useState(1);
+  const debouncedPoolSearch = useDebouncedValue(poolSearch, 250);
 
   useEffect(() => {
-    if (hasAnyCustomPool) {
-      setUseCustomPool(true);
-    }
+    if (hasAnyCustomPool) setUseCustomPool(true);
   }, [hasAnyCustomPool]);
 
-  const filteredCoding = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return dbCodingQuestions.filter((q) => {
-      const mSearch = !query || q.title.toLowerCase().includes(query) || q.slug.toLowerCase().includes(query);
-      const mDiff = difficultyFilter === "ALL" || q.difficulty.toUpperCase() === difficultyFilter.toUpperCase();
-      return mSearch && mDiff;
-    });
-  }, [dbCodingQuestions, search, difficultyFilter]);
+  const manualResult = usePagedQuestions({
+    enabled: config.mode === "MANUAL",
+    page: manualPage,
+    difficulty: difficultyFilter,
+    search: debouncedSearch,
+  });
+
+  const poolResult = usePagedQuestions({
+    enabled: config.mode === "RANDOM" && useCustomPool,
+    page: poolPage,
+    difficulty: activePoolDifficulty,
+    search: debouncedPoolSearch,
+  });
 
   const randomTotal = useMemo(
     () => config.randomRules.reduce((acc, r) => acc + (r.count || 0), 0),
     [config.randomRules]
   );
 
-  // Group DB problems by difficulty for quick counts & custom pool selection
-  const questionsByDifficulty = useMemo(() => {
-    const map: Record<string, QuestionSummary[]> = { EASY: [], MEDIUM: [], HARD: [] };
-    for (const q of dbCodingQuestions) {
-      const diff = q.difficulty.toUpperCase();
-      if (!map[diff]) map[diff] = [];
-      map[diff].push(q);
-    }
-    return map;
-  }, [dbCodingQuestions]);
-
-  const activePoolQuestions = useMemo(() => {
-    const list = questionsByDifficulty[activePoolDifficulty.toUpperCase()] ?? [];
-    const query = poolSearch.trim().toLowerCase();
-    if (!query) return list;
-    return list.filter((q) => q.title.toLowerCase().includes(query) || q.slug.toLowerCase().includes(query));
-  }, [questionsByDifficulty, activePoolDifficulty, poolSearch]);
-
-  const totalPoolPages = Math.max(1, Math.ceil(activePoolQuestions.length / RANDOM_POOL_PAGE_SIZE));
-  const safePoolPage = Math.min(poolPage, totalPoolPages);
-  const pagedPoolQuestions = useMemo(() => {
-    const start = (safePoolPage - 1) * RANDOM_POOL_PAGE_SIZE;
-    return activePoolQuestions.slice(start, start + RANDOM_POOL_PAGE_SIZE);
-  }, [activePoolQuestions, safePoolPage]);
-
-  const activeRuleIndex = useMemo(
-    () => config.randomRules.findIndex((r) => r.difficulty.toUpperCase() === activePoolDifficulty.toUpperCase()),
-    [config.randomRules, activePoolDifficulty]
-  );
-  const activeRuleSelectedIds = useMemo(
-    () => (activeRuleIndex >= 0 ? config.randomRules[activeRuleIndex].questionIds ?? [] : []),
-    [config.randomRules, activeRuleIndex]
-  );
+  const activeRuleSelectedIds = useMemo(() => {
+    const rule = config.randomRules.find(
+      (r) => r.difficulty.toUpperCase() === activePoolDifficulty.toUpperCase()
+    );
+    return rule?.questionIds ?? [];
+  }, [config.randomRules, activePoolDifficulty]);
 
   const toggleProblem = (qid: string) => {
     const exists = config.questionIds.includes(qid);
-    const questionIds = exists ? config.questionIds.filter((id) => id !== qid) : [...config.questionIds, qid];
+    const questionIds = exists
+      ? config.questionIds.filter((id) => id !== qid)
+      : [...config.questionIds, qid];
     onChange({ ...config, questionIds, totalQuestions: questionIds.length });
   };
 
   const selectAllVisible = () => {
-    const questionIds = Array.from(new Set([...config.questionIds, ...filteredCoding.map((q) => q.id)]));
+    const questionIds = Array.from(
+      new Set([...config.questionIds, ...manualResult.items.map((q) => q.id)])
+    );
     onChange({ ...config, questionIds, totalQuestions: questionIds.length });
   };
 
@@ -127,7 +165,7 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
   };
 
   const selectAllOnPoolPage = () => {
-    const pageIds = pagedPoolQuestions.map((q) => q.id);
+    const pageIds = poolResult.items.map((q) => q.id);
     const randomRules = config.randomRules.map((rule) => {
       if (rule.difficulty.toUpperCase() !== activePoolDifficulty.toUpperCase()) return rule;
       const nextIds = Array.from(new Set([...(rule.questionIds ?? []), ...pageIds]));
@@ -142,6 +180,45 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
     );
     onChange({ ...config, randomRules });
   };
+
+  const renderPagination = (
+    page: number,
+    total: number,
+    totalPages: number,
+    label: string,
+    onPage: (next: number) => void
+  ) => (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs font-mono text-[var(--muted)]">
+      <span>
+        {total === 0
+          ? "0 problems"
+          : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total} ${label}`}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPage(Math.max(1, page - 1))}
+          disabled={page <= 1}
+          className="h-7 px-2 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] inline-flex items-center gap-1 disabled:opacity-40 hover:border-[var(--accent)] cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          <span>Prev</span>
+        </button>
+        <span className="px-2 text-[var(--ink)]">
+          Page {page} / {totalPages}
+        </span>
+        <button
+          type="button"
+          onClick={() => onPage(Math.min(totalPages, page + 1))}
+          disabled={page >= totalPages}
+          className="h-7 px-2 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] inline-flex items-center gap-1 disabled:opacity-40 hover:border-[var(--accent)] cursor-pointer"
+        >
+          <span>Next</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
@@ -178,33 +255,59 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                   type="text"
                   placeholder="Search DB coding problems..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setManualPage(1);
+                  }}
                   className="w-full h-8 pl-8 pr-3 rounded-lg border border-[var(--border)] bg-[var(--inset)] text-xs text-[var(--ink)] placeholder:text-[var(--subtle)] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
               <select
                 aria-label="Filter coding difficulty"
                 value={difficultyFilter}
-                onChange={(e) => setDifficultyFilter(e.target.value)}
+                onChange={(e) => {
+                  setDifficultyFilter(e.target.value);
+                  setManualPage(1);
+                }}
                 className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-mono text-[var(--ink)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
               >
                 {DIFFICULTY_OPTS.map(([val, lbl]) => <option key={val} value={val} className={OPT_CLS}>{lbl}</option>)}
               </select>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <button type="button" onClick={selectAllVisible} className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer">Select All Visible</button>
+              <button
+                type="button"
+                onClick={selectAllVisible}
+                disabled={manualResult.items.length === 0}
+                className="text-xs font-semibold text-[var(--accent)] hover:underline disabled:opacity-40 cursor-pointer"
+              >
+                Select Page
+              </button>
               <span className="text-[var(--subtle)]">·</span>
-              <button type="button" onClick={() => onChange({ ...config, questionIds: [], totalQuestions: 0 })} className="text-xs font-semibold text-[var(--hard)] hover:underline cursor-pointer">Clear Selection</button>
+              <button
+                type="button"
+                onClick={() => onChange({ ...config, questionIds: [], totalQuestions: 0 })}
+                className="text-xs font-semibold text-[var(--hard)] hover:underline cursor-pointer"
+              >
+                Clear Selection
+              </button>
             </div>
           </div>
 
+          {manualResult.error && (
+            <div className="rounded-lg border border-[var(--hard)]/30 bg-[var(--hard-bg)] p-2.5 text-xs text-[var(--hard)] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{manualResult.error}</span>
+            </div>
+          )}
+
           <div className="max-h-72 overflow-y-auto rounded-xl border border-[var(--border)] divide-y divide-[var(--border)] bg-[var(--inset)]">
-            {loading ? (
+            {manualResult.loading ? (
               <div className="p-8 text-center text-xs text-[var(--muted)]">Loading coding problems...</div>
-            ) : filteredCoding.length === 0 ? (
+            ) : manualResult.items.length === 0 ? (
               <div className="p-8 text-center text-xs text-[var(--muted)]">No coding problems match the active filters.</div>
             ) : (
-              filteredCoding.map((q) => {
+              manualResult.items.map((q) => {
                 const isSelected = config.questionIds.includes(q.id);
                 const statusMeta = getQuestionStatusStyle(q.status);
                 return (
@@ -232,6 +335,7 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
               })
             )}
           </div>
+          {renderPagination(manualPage, manualResult.total, manualResult.totalPages, "problems", setManualPage)}
         </div>
       ) : (
         <div className="space-y-4">
@@ -239,7 +343,6 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
             <strong>Dynamic Random Allocation:</strong> During contest entry, the backend samples coding challenges matching these difficulty quotas — either from all published DB problems or from the custom DB problem list you select per difficulty.
           </div>
 
-          {/* Toggle between all DB problems vs custom selected DB problem list per difficulty */}
           <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--inset)] p-3.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors">
             <input
               type="checkbox"
@@ -260,7 +363,6 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {config.randomRules.map((rule, idx) => {
               const diffKey = rule.difficulty.toUpperCase();
-              const availableCount = (questionsByDifficulty[diffKey] ?? []).length;
               const selectedCount = rule.questionIds?.length ?? 0;
               const exceedsPool = useCustomPool && selectedCount > 0 && rule.count > selectedCount;
               const isActiveDiff = useCustomPool && activePoolDifficulty.toUpperCase() === diffKey;
@@ -276,9 +378,6 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold font-mono text-[var(--ink)] uppercase">
                       {rule.difficulty} Problems
-                    </span>
-                    <span className="text-[10px] font-mono text-[var(--muted)]">
-                      {availableCount} in DB
                     </span>
                   </div>
 
@@ -334,7 +433,7 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                           ? `Count (${rule.count}) exceeds ${selectedCount} selected`
                           : selectedCount > 0
                             ? `${rule.count} random from ${selectedCount} selected`
-                            : `0 selected (uses all ${availableCount} published)`}
+                            : `0 selected (uses all published)`}
                       </p>
                     </div>
                   )}
@@ -376,10 +475,10 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                   <button
                     type="button"
                     onClick={selectAllOnPoolPage}
-                    disabled={pagedPoolQuestions.length === 0}
+                    disabled={poolResult.items.length === 0}
                     className="text-xs font-semibold text-[var(--accent)] hover:underline disabled:opacity-40 cursor-pointer"
                   >
-                    Select Page ({pagedPoolQuestions.length})
+                    Select Page ({poolResult.items.length})
                   </button>
                   <span className="text-[var(--subtle)]">·</span>
                   <button
@@ -407,13 +506,20 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                 />
               </div>
 
+              {poolResult.error && (
+                <div className="rounded-lg border border-[var(--hard)]/30 bg-[var(--hard-bg)] p-2.5 text-xs text-[var(--hard)] flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{poolResult.error}</span>
+                </div>
+              )}
+
               <div className="rounded-xl border border-[var(--border)] divide-y divide-[var(--border)] bg-[var(--surface)]">
-                {loading ? (
+                {poolResult.loading ? (
                   <div className="p-6 text-center text-xs text-[var(--muted)]">Loading {activePoolDifficulty.toLowerCase()} problems...</div>
-                ) : pagedPoolQuestions.length === 0 ? (
+                ) : poolResult.items.length === 0 ? (
                   <div className="p-6 text-center text-xs text-[var(--muted)]">No {activePoolDifficulty.toLowerCase()} problems found.</div>
                 ) : (
-                  pagedPoolQuestions.map((q) => {
+                  poolResult.items.map((q) => {
                     const isSelected = activeRuleSelectedIds.includes(q.id);
                     const statusMeta = getQuestionStatusStyle(q.status);
                     return (
@@ -458,40 +564,13 @@ export const CodingSelectorSection: React.FC<CodingSelectorSectionProps> = ({
                 )}
               </div>
 
-              {/* Pagination (10 items per page) */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs font-mono text-[var(--muted)]">
-                <span>
-                  {activePoolQuestions.length === 0
-                    ? "0 problems"
-                    : `Showing ${(safePoolPage - 1) * RANDOM_POOL_PAGE_SIZE + 1}–${Math.min(
-                        safePoolPage * RANDOM_POOL_PAGE_SIZE,
-                        activePoolQuestions.length
-                      )} of ${activePoolQuestions.length} ${activePoolDifficulty} problems`}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPoolPage((p) => Math.max(1, p - 1))}
-                    disabled={safePoolPage <= 1}
-                    className="h-7 px-2 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] inline-flex items-center gap-1 disabled:opacity-40 hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Prev</span>
-                  </button>
-                  <span className="px-2 text-[var(--ink)]">
-                    Page {safePoolPage} / {totalPoolPages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPoolPage((p) => Math.min(totalPoolPages, p + 1))}
-                    disabled={safePoolPage >= totalPoolPages}
-                    className="h-7 px-2 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] inline-flex items-center gap-1 disabled:opacity-40 hover:border-[var(--accent)] cursor-pointer"
-                  >
-                    <span>Next</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+              {renderPagination(
+                poolPage,
+                poolResult.total,
+                poolResult.totalPages,
+                `${activePoolDifficulty} problems`,
+                setPoolPage
+              )}
             </div>
           )}
 

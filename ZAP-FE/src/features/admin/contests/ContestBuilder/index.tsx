@@ -3,10 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Pencil } from "lucide-react";
 import { mcqApi } from "@/services/mcqApi";
-import { questionsApi } from "@/services/questionsApi";
 import type { Contest, MCQRandomRule } from "@/types/contest";
 import type { MCQQuestionSummary } from "@/types/mcq";
-import type { QuestionSummary } from "@/types/question";
 import { Button } from "@/components/ui/Button";
 import { ProctoringSection } from "./ProctoringSection";
 import { DetailsSection, type ContestBuilderFormData } from "./DetailsSection";
@@ -152,8 +150,6 @@ export const ContestBuilder: React.FC<ContestBuilderProps> = ({ initialData, edi
   const [formError, setFormError] = useState<string | null>(null);
   const [dbMcqs, setDbMcqs] = useState<MCQQuestionSummary[]>([]);
   const [loadingDbMcqs, setLoadingDbMcqs] = useState(true);
-  const [dbCoding, setDbCoding] = useState<QuestionSummary[]>([]);
-  const [loadingDbCoding, setLoadingDbCoding] = useState(true);
 
   useEffect(() => {
     setFormData(initialData);
@@ -166,10 +162,6 @@ export const ContestBuilder: React.FC<ContestBuilderProps> = ({ initialData, edi
       .then((d) => active && setDbMcqs(d || []))
       .catch(() => active && setDbMcqs([]))
       .finally(() => active && setLoadingDbMcqs(false));
-    questionsApi.list("ALL", true)
-      .then((d) => active && setDbCoding(d || []))
-      .catch(() => active && setDbCoding([]))
-      .finally(() => active && setLoadingDbCoding(false));
     return () => { active = false; };
   }, []);
 
@@ -236,7 +228,7 @@ export const ContestBuilder: React.FC<ContestBuilderProps> = ({ initialData, edi
       <DetailsSection formData={formData} isEditing={Boolean(editingContestId)} onTitleChange={handleTitleChange} onPatch={(patch) => setFormData((p) => ({ ...p, ...patch }))} />
       <StructureToggles hasMcq={formData.hasMcq} hasCoding={formData.hasCoding} onToggleMcq={() => setFormData((p) => ({ ...p, hasMcq: !p.hasMcq }))} onToggleCoding={() => setFormData((p) => ({ ...p, hasCoding: !p.hasCoding }))} />
       {formData.hasMcq && <McqSelectorSection config={formData.mcqConfig} dbMcqs={dbMcqs} loading={loadingDbMcqs} onChange={(mcqConfig) => setFormData((p) => ({ ...p, mcqConfig }))} />}
-      {formData.hasCoding && <CodingSelectorSection config={formData.codingConfig} dbCodingQuestions={dbCoding} loading={loadingDbCoding} onChange={(codingConfig) => setFormData((p) => ({ ...p, codingConfig }))} />}
+      {formData.hasCoding && <CodingSelectorSection config={formData.codingConfig} onChange={(codingConfig) => setFormData((p) => ({ ...p, codingConfig }))} />}
       <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--surface)] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="text-[10px] font-mono uppercase font-semibold tracking-wider text-[var(--accent)]">Assessment Structure &amp; Normalized Scoring Preview</span>

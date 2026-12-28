@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Code2,
@@ -8,14 +8,24 @@ import {
   FileJson,
   Layers,
   Loader2,
+  RefreshCw,
   Sliders,
   Sparkles,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { ApiError } from "@/lib/apiClient";
 import { hasLimitError, withExecutionLimits } from "@/lib/questionLimits";
-import { EMPTY_QUESTION_FORM, type QuestionFormData } from "@/types/question";
+import { testsToSend, type EditedTestSnapshot, type SavedTestSnapshot } from "@/lib/testsToSend";
+import { questionsApi } from "@/services/questionsApi";
+import {
+  EMPTY_QUESTION_FORM,
+  type AdminTestCaseSummary,
+  type EditorTestCaseMeta,
+  type QuestionFormData,
+  type QuestionUpdatePayload,
+} from "@/types/question";
 import { BasicInfoTab } from "./BasicInfoTab";
 import { StatementExamplesTab } from "./StatementExamplesTab";
 import { TestCasesTab } from "./TestCasesTab";
@@ -34,35 +44,88 @@ export type QuestionModalTab =
 export interface QuestionEditorModalProps {
   open: boolean;
   mode: "create" | "edit";
+  editingId: string | null;
+  savedVersion: number | null;
+  savedTests: AdminTestCaseSummary[];
   initialData: QuestionFormData;
   loadingDetails: boolean;
   loadError: string | null;
   saving: boolean;
   onClose: () => void;
-  onSubmit: (data: QuestionFormData) => Promise<void>;
+  onReloadLatest: () => void;
+  onSubmit: (data: QuestionFormData, updatePayload?: QuestionUpdatePayload) => Promise<void>;
+}
+
+function buildInitialMeta(savedTests: AdminTestCaseSummary[]): Record<string, EditorTestCaseMeta> {
+  const map: Record<string, EditorTestCaseMeta> = {};
+  for (const tc of savedTests) {
+    map[tc.id] = {
+      loaded: false,
+      stored: tc.stored,
+      inputChars: tc.inputChars,
+      expectedOutputChars: tc.expectedOutputChars,
+      inputPreview: tc.inputPreview,
+      expectedOutputPreview: tc.expectedOutputPreview,
+    };
+  }
+  return map;
+}
+
+function buildInitialSnapshots(savedTests: AdminTestCaseSummary[]): SavedTestSnapshot[] {
+  return savedTests.map((tc) => ({
+    id: tc.id,
+    visibility: tc.visibility,
+    enabled: tc.enabled,
+    loaded: false,
+  }));
 }
 
 export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
   open,
   mode,
+  editingId,
+  savedVersion,
+  savedTests,
   initialData,
   loadingDetails,
   loadError,
   saving,
   onClose,
+  onReloadLatest,
   onSubmit,
 }) => {
   const formId = useId();
+  const openSessionRef = useRef(0);
   const [activeTab, setActiveTab] = useState<QuestionModalTab>("basic");
   const [form, setForm] = useState<QuestionFormData>(EMPTY_QUESTION_FORM);
+  const [testMeta, setTestMeta] = useState<Record<string, EditorTestCaseMeta>>({});
+  const [savedSnapshots, setSavedSnapshots] = useState<SavedTestSnapshot[]>([]);
+  const [loadingTestIds, setLoadingTestIds] = useState<Set<string>>(new Set());
+  const [testLoadErrors, setTestLoadErrors] = useState<Record<string, string>>({});
+  const [loadingAllTests, setLoadingAllTests] = useState(false);
+  const [loadAllError, setLoadAllError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [conflictError, setConflictError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    openSessionRef.current += 1;
     setForm(initialData);
     setActiveTab("basic");
     setFormError(null);
-  }, [open, initialData]);
+    setConflictError(null);
+    setLoadingTestIds(new Set());
+    setTestLoadErrors({});
+    setLoadingAllTests(false);
+    setLoadAllError(null);
+    if (mode === "edit") {
+      setTestMeta(buildInitialMeta(savedTests));
+      setSavedSnapshots(buildInitialSnapshots(savedTests));
+    } else {
+      setTestMeta({});
+      setSavedSnapshots([]);
+    }
+  }, [open, mode, initialData, savedTests]);
 
   const updateForm = <K extends keyof QuestionFormData>(
     key: K,
@@ -71,9 +134,172 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const applyFetchedTest = (
+    testId: string,
+    input: string,
+    expectedOutput: string,
+    stored: boolean,
+    override?: { field: "input" | "expectedOutput"; value: string }
+  ) => {
+    const nextInput = override?.field === "input" ? override.value : input;
+    const nextOutput = override?.field === "expectedOutput" ? override.value : expectedOutput;
+    setSavedSnapshots((prev) =>
+      prev.map((snap) =>
+        snap.id === testId
+          ? { ...snap, input, expectedOutput, loaded: true }
+          : snap
+      )
+    );
+    setTestMeta((prev) => ({
+      ...prev,
+      [testId]: {
+        loaded: true,
+        stored,
+        inputChars: nextInput.length,
+        expectedOutputChars: nextOutput.length,
+        inputPreview: nextInput.slice(0, 200),
+        expectedOutputPreview: nextOutput.slice(0, 200),
+      },
+    }));
+    setForm((prev) => ({
+      ...prev,
+      testCases: prev.testCases.map((tc) =>
+        tc.id === testId ? { ...tc, input: nextInput, expectedOutput: nextOutput } : tc
+      ),
+    }));
+  };
+
+  const handleLoadTest = async (testId: string) => {
+    if (!editingId) return;
+    const session = openSessionRef.current;
+    setLoadingTestIds((prev) => new Set(prev).add(testId));
+    setTestLoadErrors((prev) => {
+      const next = { ...prev };
+      delete next[testId];
+      return next;
+    });
+    try {
+      const fetched = await questionsApi.getTestCase(editingId, testId);
+      if (openSessionRef.current !== session) return;
+      applyFetchedTest(testId, fetched.input, fetched.expectedOutput, fetched.stored);
+    } catch (err: unknown) {
+      if (openSessionRef.current !== session) return;
+      setTestLoadErrors((prev) => ({
+        ...prev,
+        [testId]: err instanceof Error ? err.message : "Failed to load test case text.",
+      }));
+    } finally {
+      if (openSessionRef.current === session) {
+        setLoadingTestIds((prev) => {
+          const next = new Set(prev);
+          next.delete(testId);
+          return next;
+        });
+      }
+    }
+  };
+
+  const handleReplaceUnloadedTest = async (
+    testId: string,
+    field: "input" | "expectedOutput",
+    value: string
+  ) => {
+    if (!editingId) return;
+    const session = openSessionRef.current;
+    setLoadingTestIds((prev) => new Set(prev).add(testId));
+    setTestLoadErrors((prev) => {
+      const next = { ...prev };
+      delete next[testId];
+      return next;
+    });
+    try {
+      // Load the other field from the server so replacing one side never wipes the other.
+      const fetched = await questionsApi.getTestCase(editingId, testId);
+      if (openSessionRef.current !== session) return;
+      applyFetchedTest(testId, fetched.input, fetched.expectedOutput, fetched.stored, {
+        field,
+        value,
+      });
+    } catch (err: unknown) {
+      if (openSessionRef.current !== session) return;
+      setTestLoadErrors((prev) => ({
+        ...prev,
+        [testId]:
+          err instanceof Error
+            ? `Could not load the other side of this test before replacing: ${err.message}`
+            : "Could not load the other side of this test before replacing.",
+      }));
+    } finally {
+      if (openSessionRef.current === session) {
+        setLoadingTestIds((prev) => {
+          const next = new Set(prev);
+          next.delete(testId);
+          return next;
+        });
+      }
+    }
+  };
+
+  const unloadedIds = useMemo(
+    () =>
+      form.testCases
+        .filter((tc) => testMeta[tc.id] && !testMeta[tc.id].loaded)
+        .map((tc) => tc.id),
+    [form.testCases, testMeta]
+  );
+
+  const handleLoadAllTests = async () => {
+    if (!editingId || unloadedIds.length === 0) return;
+    const session = openSessionRef.current;
+    setLoadingAllTests(true);
+    setLoadAllError(null);
+    try {
+      const results = await Promise.all(
+        unloadedIds.map((id) => questionsApi.getTestCase(editingId, id))
+      );
+      if (openSessionRef.current !== session) return;
+      for (const fetched of results) {
+        applyFetchedTest(fetched.id, fetched.input, fetched.expectedOutput, fetched.stored);
+      }
+    } catch (err: unknown) {
+      if (openSessionRef.current !== session) return;
+      setLoadAllError(err instanceof Error ? err.message : "Failed to load all test cases.");
+    } finally {
+      if (openSessionRef.current === session) {
+        setLoadingAllTests(false);
+      }
+    }
+  };
+
+  const handleApplyParsedJson = (
+    nextForm: QuestionFormData,
+    preservedUnloadedIds: ReadonlySet<string>
+  ) => {
+    setForm(nextForm);
+    setTestMeta((prev) => {
+      const next: Record<string, EditorTestCaseMeta> = {};
+      for (const tc of nextForm.testCases) {
+        const existing = prev[tc.id];
+        if (existing && preservedUnloadedIds.has(tc.id)) {
+          next[tc.id] = { ...existing, loaded: false };
+        } else if (existing) {
+          next[tc.id] = {
+            ...existing,
+            loaded: true,
+            inputChars: tc.input.length,
+            expectedOutputChars: tc.expectedOutput.length,
+          };
+        }
+      }
+      return next;
+    });
+    setActiveTab("basic");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setConflictError(null);
 
     if (!form.title.trim()) {
       setFormError("Question title is required.");
@@ -95,16 +321,37 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
       setActiveTab("testcases");
       return;
     }
-
     if (hasLimitError(form, initialData)) {
       setFormError("Some limits are not valid. They are marked below.");
       setActiveTab("limits");
       return;
     }
 
+    const normalized = withExecutionLimits(form, initialData);
+    let updatePayload: QuestionUpdatePayload | undefined;
+    if (mode === "edit") {
+      const editedSnapshots: EditedTestSnapshot[] = normalized.testCases.map((tc) => ({
+        id: tc.id,
+        visibility: tc.visibility,
+        enabled: tc.enabled,
+        input: tc.input,
+        expectedOutput: tc.expectedOutput,
+        loaded: testMeta[tc.id]?.loaded !== false,
+      }));
+      updatePayload = {
+        ...normalized,
+        testCases: testsToSend(savedSnapshots, editedSnapshots),
+        version: savedVersion ?? undefined,
+      };
+    }
+
     try {
-      await onSubmit(withExecutionLimits(form, initialData));
+      await onSubmit(normalized, updatePayload);
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 409 && mode === "edit") {
+        setConflictError(err.message || "Somebody else changed this question. Please reload it.");
+        return;
+      }
       setFormError(
         err instanceof Error
           ? err.message
@@ -160,7 +407,7 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
         <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
           <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
           <p className="text-xs font-medium text-[var(--muted)]">
-            Fetching full problem details and hidden test cases...
+            Fetching problem details and test case summaries...
           </p>
         </div>
       ) : loadError ? (
@@ -193,6 +440,25 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
             })}
           </div>
 
+          {conflictError && (
+            <div className="rounded-xl border border-[var(--medium)]/40 bg-[var(--medium-bg)] p-3 text-xs text-[var(--medium)] flex flex-wrap items-center justify-between gap-2.5">
+              <span className="inline-flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  {conflictError} Your edits are still here.
+                </span>
+              </span>
+              <Button
+                variant="secondary"
+                size="xs"
+                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                onClick={onReloadLatest}
+              >
+                Load new version
+              </Button>
+            </div>
+          )}
+
           {formError && (
             <div className="rounded-xl border border-[var(--hard)]/30 bg-[var(--hard-bg)] p-3 text-xs text-[var(--hard)] flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -208,7 +474,17 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
               <StatementExamplesTab form={form} onUpdate={updateForm} />
             )}
             {activeTab === "testcases" && (
-              <TestCasesTab form={form} onUpdate={updateForm} />
+              <TestCasesTab
+                form={form}
+                testMeta={mode === "edit" ? testMeta : undefined}
+                loadingTestIds={loadingTestIds}
+                testLoadErrors={testLoadErrors}
+                onLoadTest={mode === "edit" ? handleLoadTest : undefined}
+                onReplaceUnloadedTest={
+                  mode === "edit" ? (id, field, val) => void handleReplaceUnloadedTest(id, field, val) : undefined
+                }
+                onUpdate={updateForm}
+              />
             )}
             {activeTab === "limits" && (
               <LimitsLanguagesTab form={form} opened={initialData} onUpdate={updateForm} />
@@ -223,10 +499,11 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
             {activeTab === "json" && (
               <RawJsonTab
                 form={form}
-                onApplyParsedForm={(nextForm) => {
-                  setForm(nextForm);
-                  setActiveTab("basic");
-                }}
+                testMeta={mode === "edit" ? testMeta : undefined}
+                loadingAllTests={loadingAllTests}
+                loadAllError={loadAllError}
+                onLoadAllTests={mode === "edit" ? handleLoadAllTests : undefined}
+                onApplyParsedForm={handleApplyParsedJson}
               />
             )}
           </form>

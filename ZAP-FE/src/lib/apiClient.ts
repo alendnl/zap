@@ -109,6 +109,10 @@ export interface ApiClientConfig {
 
 export interface ApiClient {
   get<T>(path: string, options?: ApiRequestOptions): Promise<T>;
+  getWithHeaders<T>(
+    path: string,
+    options?: ApiRequestOptions
+  ): Promise<{ data: T; headers: Headers }>;
   post<T>(path: string, options?: ApiRequestOptions): Promise<T>;
   put<T>(path: string, options?: ApiRequestOptions): Promise<T>;
   delete<T>(path: string, options?: ApiRequestOptions): Promise<T>;
@@ -135,11 +139,11 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
   const getToken = config.getToken ?? safeReadToken;
   const getEnv = config.getEnv ?? getEnvironment;
 
-  async function request<T>(
+  async function requestWithMeta<T>(
     method: string,
     path: string,
     options: ApiRequestOptions = {}
-  ): Promise<T> {
+  ): Promise<{ data: T; headers: Headers }> {
     const base = getBaseUrl();
     if (!base) {
       throw new ApiError(0, "NEXT_PUBLIC_API_URL is not configured for this deployment.");
@@ -258,18 +262,29 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     }
 
     if (response.status === 204 || response.status === 205) {
-      return undefined as T;
+      return { data: undefined as T, headers: response.headers };
     }
 
     const text = await response.text().catch(() => "");
     if (!text.trim()) {
-      return undefined as T;
+      return { data: undefined as T, headers: response.headers };
     }
-    return JSON.parse(text) as T;
+    return { data: JSON.parse(text) as T, headers: response.headers };
+  }
+
+  async function request<T>(
+    method: string,
+    path: string,
+    options: ApiRequestOptions = {}
+  ): Promise<T> {
+    const result = await requestWithMeta<T>(method, path, options);
+    return result.data;
   }
 
   return {
     get: <T>(path: string, options?: ApiRequestOptions) => request<T>("GET", path, options),
+    getWithHeaders: <T>(path: string, options?: ApiRequestOptions) =>
+      requestWithMeta<T>("GET", path, options),
     post: <T>(path: string, options?: ApiRequestOptions) => request<T>("POST", path, options),
     put: <T>(path: string, options?: ApiRequestOptions) => request<T>("PUT", path, options),
     delete: <T>(path: string, options?: ApiRequestOptions) => request<T>("DELETE", path, options),

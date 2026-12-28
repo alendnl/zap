@@ -1,6 +1,6 @@
 from enum import Enum
-from typing import Any, List, Optional, Dict
-from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+from typing import Any, List, Literal, Optional, Dict, Union
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_serializer, model_validator
 from datetime import datetime, timezone
 import uuid
 from app.questions.limits import limits_by_language
@@ -82,6 +82,10 @@ class TestCase(BaseModel):
     input: str
     expectedOutput: str
     enabled: bool = True
+    # Optional metadata populated on student detail for big public tests whose text is omitted.
+    inputChars: Optional[int] = None
+    expectedOutputChars: Optional[int] = None
+    isBig: Optional[bool] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -91,6 +95,51 @@ class TestCase(BaseModel):
         if isinstance(data, dict) and data.get("stored") is not None:
             raise ValueError("A test case must have its full input and expectedOutput, not 'stored'")
         return data
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_meta(self, handler):
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("inputChars", "expectedOutputChars", "isBig"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
+
+
+class TestCaseKeep(BaseModel):
+    """Used in PUT /questions/{id} to preserve a saved test's text or storage ref without resending it."""
+    id: str
+    visibility: TestCaseVisibility = TestCaseVisibility.PUBLIC
+    enabled: bool = True
+    keep: Literal[True]
+
+
+class TestCounts(BaseModel):
+    public: int = 0
+    hidden: int = 0
+
+
+TEST_PREVIEW_CHARS = 200
+
+
+class AdminTestCaseSummary(BaseModel):
+    id: str
+    visibility: TestCaseVisibility = TestCaseVisibility.PUBLIC
+    enabled: bool = True
+    inputChars: int = 0
+    expectedOutputChars: int = 0
+    inputPreview: str = ""
+    expectedOutputPreview: str = ""
+    stored: bool = False
+
+
+class TestCaseTextResponse(BaseModel):
+    id: str
+    visibility: TestCaseVisibility = TestCaseVisibility.PUBLIC
+    enabled: bool = True
+    input: str
+    expectedOutput: str
+    stored: bool = False
 
 
 class Solution(BaseModel):
@@ -149,13 +198,14 @@ class QuestionUpdate(BaseModel):
     constraints: Optional[List[str]] = None
     explanation: Optional[str] = None
     solutions: Optional[List[Solution]] = None
-    testCases: Optional[List[TestCase]] = None
+    testCases: Optional[List[Union[TestCaseKeep, TestCase]]] = None
     executionLimits: Optional[ExecutionLimits] = None
     languageLimits: Optional[Dict[str, Any]] = None  # what is left out stays as it is
     supportedLanguages: Optional[List[str]] = None
     starterCode: Optional[Dict[str, str]] = None
     ioSchema: Optional[IOSchema] = None
     status: Optional[QuestionStatus] = None
+    version: Optional[int] = None  # optimistic concurrency check; omitted by older clients
 
 
 def _fill_language_limits(data: Any) -> Any:
@@ -168,6 +218,41 @@ class Question(QuestionBase):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     version: int = 1
     hiddenTestCasesCount: int = 0
+    testCounts: Optional[TestCounts] = None
+    createdBy: Optional[str] = "faculty-default"
+    updatedBy: Optional[str] = "faculty-default"
+    createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updatedAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+    _fill_limits = model_validator(mode="before")(_fill_language_limits)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class AdminQuestionDetail(BaseModel):
+    """Admin editor view: all question fields, with slim summaries instead of full test texts."""
+    id: str
+    slug: str
+    title: str
+    difficulty: DifficultyLevel = DifficultyLevel.EASY
+    tags: List[str] = Field(default_factory=list)
+    statement: str
+    examples: List[Example] = Field(default_factory=list)
+    constraints: List[str] = Field(default_factory=list)
+    explanation: Optional[str] = None
+    solutions: List[Solution] = Field(default_factory=list)
+    testCases: List[AdminTestCaseSummary] = Field(default_factory=list)
+    executionLimits: ExecutionLimits = Field(default_factory=ExecutionLimits)
+    languageLimits: Dict[str, ExecutionLimits]
+    supportedLanguages: List[str] = Field(
+        default_factory=lambda: ["python", "c", "cpp", "java", "node"]
+    )
+    starterCode: Dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_STARTER_CODE))
+    ioSchema: Optional[IOSchema] = None
+    status: QuestionStatus = QuestionStatus.PUBLISHED
+    version: int = 1
+    hiddenTestCasesCount: int = 0
+    testCounts: Optional[TestCounts] = None
     createdBy: Optional[str] = "faculty-default"
     updatedBy: Optional[str] = "faculty-default"
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
