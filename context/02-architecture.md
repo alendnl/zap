@@ -32,7 +32,9 @@ zap/
 flowchart TB
     Client["Client Browser / Next.js (Vercel)"] -- "HTTPS + X-ZAP-ENV" --> API["zap-api (GCP Cloud Run)"]
     API -- "CRUD Question & Submissions" --> Mongo[(MongoDB Atlas)]
-    API -- "Enqueue Execution Task" --> Tasks["Google Cloud Tasks<br/>(zap-submissions)"]
+    API -- "Enqueue Execution Task" --> JTasks["Google Cloud Tasks<br/>(zap-judge)"]
+    JTasks -- "HTTP POST (OIDC Auth)" --> Judge["zap-judge (Go, GCP Cloud Run)"]
+    API -- "Only when the new judge is off" --> Tasks["Google Cloud Tasks<br/>(zap-submissions)"]
     Tasks -- "HTTP POST (OIDC Auth)" --> Exec["zap-executor (GCP Cloud Run)"]
     Exec -- "Fetch Code & Tests" --> Mongo
     Exec -- "Run in Temp Sandbox" --> Sandbox["Sandbox / Language Runners<br/>(Python, JS, Java, C++, C)"]
@@ -50,7 +52,8 @@ Every engineer and AI agent working on ZAP **must adhere to these 5 non-negotiab
 - **Question Management (`ZAP-BE/app/questions`)**:
   - Owns problem descriptions, difficulty, constraints, hints, tags, starter templates, and test case datasets.
   - Must NOT contain compiler flags, sandbox commands, or language runner logic.
-- **Compiler / Executor Subsystem (`ZAP-BE/executor`)**:
+- **Judge (`ZAP-JUDGE`)**, live since 28 December 2026: runs every Run and Submit (`zap-judge`) and the playground (`zap-judge-play`). One submission on a machine, every test in its own sandbox. See `ZAP-JUDGE/README.md`.
+- **Compiler / Executor Subsystem (`ZAP-BE/executor`)**, the fallback until task 15 of `docs/architecture/judge-build-plan.md`:
   - Accepts only generic payloads: `sourceCode`, `language`, and `testCases` (`input`, `expectedOutput`, `visibility`).
   - Must NOT know question IDs, problem-specific domain logic, user scores, or contest rules.
   - The executor is a completely domain-agnostic computation engine.

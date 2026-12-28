@@ -38,8 +38,8 @@ The persistent, single source of truth for the codebase:
 - **Compiler Request Lifecycle**: See [`docs/architecture/compiler-request-lifecycle.md`](file:///Users/apilav068@apac.comcast.com/zap/docs/architecture/compiler-request-lifecycle.md) for the end-to-end request flow (Monaco, sequential polling latches, Cloud Tasks, MongoDB states, and sandbox execution). Any changes to this flow must be updated in that document.
 - **Frontend**: Next.js + React + TypeScript + Monaco Editor (`ZAP-FE`).
 - **Backend**: FastAPI / Python backend (`ZAP-BE`).
-- **Compiler / Executor**: Sandboxed multi-language execution engine (`ZAP-BE/executor`).
-- **Infrastructure**: Single deployment on GCP Cloud Run (`zap-api`, `zap-executor`), Google Cloud Tasks, and MongoDB Atlas with dynamic runtime environment routing (`production` / `qa`).
+- **Judge**: Go service that runs all student code (`ZAP-JUDGE`), live since 28 December 2026. The older engine (`ZAP-BE/executor`) is the fallback: [`docs/infrastructure/turn-judge-off.md`](docs/infrastructure/turn-judge-off.md).
+- **Infrastructure**: Single deployment on GCP Cloud Run (`zap-api`, `zap-judge`, `zap-judge-play`, and `zap-executor` as fallback), Google Cloud Tasks, and MongoDB Atlas with dynamic runtime environment routing (`production` / `qa`).
 - **Git & GitHub Auth (HTTPS Token Only)**: Always use HTTPS (`https://github.com/alendnl/zap.git`) authenticated via `GIT_TOKEN` in `.env` for all remote Git and GitHub CLI operations (`.agents/skills/project-operations/scripts/zap-ops git <push|pull|fetch|exec>` or `github ...`). Never use SSH (`git@github.com*`), cached OS Keychain work credentials, or plaintext tokens in `.git/config`.
 
 ---

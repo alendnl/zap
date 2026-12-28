@@ -1,7 +1,7 @@
 # Compiler Request Lifecycle: Top-to-Bottom Breakdown
 
 > **Status**: Living Architectural Specification  
-> **Applicability**: `ZAP-FE`, `ZAP-BE` (`zap-api`), `ZAP-BE/executor` (`zap-executor`), `ZAP-JUDGE` (`zap-judge`, behind a switch), Google Cloud Tasks, MongoDB Atlas.  
+> **Applicability**: `ZAP-FE`, `ZAP-BE` (`zap-api`), `ZAP-BE/executor` (`zap-executor`), `ZAP-JUDGE` (`zap-judge`, live since 28 December 2026), Google Cloud Tasks, MongoDB Atlas.  
 > **Notice**: Any modifications to the submission pipeline, polling cadence, Cloud Tasks payloads, executor sandbox, or MongoDB submission schemas **must be updated in this document**.
 
 ---

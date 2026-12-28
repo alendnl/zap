@@ -4,7 +4,7 @@ The Go service that will run student code. Plan: `docs/architecture/judge-build-
 So far it holds the sandbox (task 1), compiling and running the five languages (task 2), building the program
 around a student's function and comparing answers (task 3), judging one submission from the database (task 4),
 what happens when something fails (task 5), and the plain compiler (task 6).
-The pipeline tests and deploys it, see `docs/infrastructure/cloud-and-pipeline.md`. It is not live yet. The API sends jobs to it when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on (task 10).
+The pipeline tests and deploys it, see `docs/infrastructure/cloud-and-pipeline.md`. It is live for everyone since 28 December 2026. The API sends jobs to it when `JUDGE_V2_ENABLED` or `JUDGE_V2_QA_ENABLED` is on (task 10).
 
 | Path | What it is |
 |---|---|

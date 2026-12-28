@@ -174,6 +174,14 @@ Details to get right:
 5. Update `compiler-request-lifecycle.md`, the context files and the other docs.
 - **Check:** real submissions finish with correct results and no errors. If not, turn the switch off.
 
+**Result, 28 December 2026: live for everyone since 07:30 UTC.** Before that, on the lower database and the real machines:
+
+- 35 of 35 hand checks in five languages, the playground, and 150 submissions in 30 seconds (half within 1.9 s, the slowest 5 s).
+- 43 real programs, mostly the slowest ones. The same program can take 1.4 to 2 seconds depending on the machine. So "Emergency Kit Coverage" and "Prime-Rich Sensor Window" now have a limit of 3 seconds instead of 2.
+- Two contests with 28 students: all marks right, also for code still running at the finish.
+- **Known:** after a quiet time Cloud Tasks starts with about 1 job a second. 84 jobs within a few seconds waited up to 40 s. Real traffic did not do this: of 14,693 submissions since 12 December, 99% started within 1.8 s.
+- **Still off:** `TEST_STORAGE_ENABLED`. The bucket `zap-platform-prod-question-tests` and its permissions exist.
+
 ### After going live
 
 **Task 15. Remove the old executor.** Only after at least one real contest on the new judge, and only when the user says so. `zap-api` imports code from the executor for the playground, so that moves first. Local development needs a simple way to start the new judge.

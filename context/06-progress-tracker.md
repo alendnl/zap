@@ -7,6 +7,7 @@
 | **Phase 1: Foundation & Monorepo** | Core monorepo setup, basic FastAPI backend, Next.js frontend, MongoDB models, initial runners. | ✅ Completed | FastAPI REST API, basic Monaco editor, MongoDB connection. |
 | **Phase 2: Compiler & Cloud Tasks** | Decoupled sandboxed executor, Google Cloud Tasks queue, multi-language auto-harness, hidden test masking. | ✅ Completed | `zap-executor`, Cloud Tasks worker, LeetCode auto-harness for 5 languages. |
 | **Phase 3: Multi-Tenancy & Load Testing** | `X-ZAP-ENV` header routing, isolated QA database, headless Locust load testing suite, burst validation. | 🚀 Active | Locust suite (`load_test`), db sync scripts, dynamic header injection. |
+| **New Judge (Go)** | One sandbox for each test, one submission on a machine, fair marks at the finish of a contest. | ✅ Live since 28 December 2026 | `ZAP-JUDGE`, `zap-judge`, `zap-judge-play`, `docs/architecture/judge-build-plan.md`. |
 | **Phase 4: Platform Polish & Contest Engine** | Timed contest modes, interview live-pairing, faculty analytics dashboard, contest leaderboards. | ⏳ Planned | WebSockets / Live pairing, contest scoring engine, batch user invites. |
 
 ---
