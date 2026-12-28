@@ -342,7 +342,7 @@ jobs:
       # ========================================================================
       # This is the place to change them. One changed by hand on zap-api stays as it is until
       # it and this file say the same. In an emergency: docs/infrastructure/turn-judge-off.md
-      JUDGE_V2_ENABLED: "false"      # everyone
+      JUDGE_V2_ENABLED: "true"       # everyone
       JUDGE_V2_QA_ENABLED: "true"    # the lower database
       TEST_STORAGE_ENABLED: "false"  # save new big tests in file storage
       # Settings that go with them. They stay set when the switches are off.
