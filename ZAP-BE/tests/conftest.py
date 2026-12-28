@@ -11,11 +11,13 @@ from app.config import Settings
 
 Settings.model_config["env_file"] = None
 
+from app.admin.overview import clear_admin_caches
 from app.auth.access import clear_session_cache
 from app.auth.rate_limiter import login_rate_limiter
 from app.auth.service import AuthService, hash_password
 from app.compiler.rate_limiter import compiler_rate_limiter
 from app.contests.papers import clear_contest_paper_cache
+from app.mcq.service import clear_mcq_counts_cache
 from app.questions.service import clear_question_cache
 from app.submissions.rate_limiter import get_submission_rate_limiter
 
@@ -28,6 +30,8 @@ def reset_rate_limiter():
     clear_session_cache()
     clear_question_cache()
     clear_contest_paper_cache()
+    clear_admin_caches()
+    clear_mcq_counts_cache()
     yield
     get_submission_rate_limiter().reset()
     compiler_rate_limiter.reset()
@@ -35,6 +39,8 @@ def reset_rate_limiter():
     clear_session_cache()
     clear_question_cache()
     clear_contest_paper_cache()
+    clear_admin_caches()
+    clear_mcq_counts_cache()
 
 
 def create_user_and_token(

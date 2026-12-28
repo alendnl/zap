@@ -37,6 +37,43 @@ def clear_contest_paper_cache() -> None:
         _known_paper_ids.clear()
 
 
+def find_contests_using_question(
+    db: Any,
+    kind: str,
+    identifiers: List[Optional[str]],
+    limit: int = 20,
+) -> List[str]:
+    """Return titles of contests that reference any of the given coding or MCQ question identifiers."""
+    clean_ids = [str(i).strip() for i in identifiers if i and str(i).strip()]
+    if db is None or not clean_ids:
+        return []
+    contests_coll = getattr(db, "contests", None)
+    if contests_coll is None and hasattr(db, "__getitem__"):
+        try:
+            contests_coll = db["contests"]
+        except Exception:
+            contests_coll = None
+    if contests_coll is None:
+        return []
+
+    if kind == "mcq":
+        query: Dict[str, Any] = {"mcqConfig.questionIds": {"$in": clean_ids}}
+    else:
+        query = {
+            "$or": [
+                {"codingConfig.questionIds": {"$in": clean_ids}},
+                {"codingConfig.randomRules.questionIds": {"$in": clean_ids}},
+            ]
+        }
+
+    titles: List[str] = []
+    for doc in contests_coll.find(query, {"title": 1, "id": 1}).limit(limit):
+        title = str(doc.get("title") or doc.get("id") or "Untitled contest").strip()
+        if title:
+            titles.append(title)
+    return titles
+
+
 def _db_scope(db: Any) -> Tuple[str, int]:
     return (str(getattr(db, "name", "") or ""), id(db))
 

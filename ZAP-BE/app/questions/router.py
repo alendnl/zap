@@ -4,6 +4,7 @@ from app.admin.router import is_authorized_admin
 from app.admin.service import AdminService
 from app.auth.access import current_user, require_admin
 from app.auth.models import StudentProfile
+from app.contests.papers import find_contests_using_question
 from app.db.mongodb import get_database
 from app.questions.models import (
     AdminQuestionDetail,
@@ -187,12 +188,20 @@ def update_question(
 def delete_question(
     question_id: str,
     _admin: StudentProfile = Depends(require_admin),
+    db=Depends(get_database),
     service: QuestionService = Depends(get_question_service),
 ):
-    deleted = service.delete_question(question_id)
-    if not deleted:
+    existing = service.get_question(question_id, include_tests=False)
+    if not existing:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Question '{question_id}' not found",
         )
+    referencing = find_contests_using_question(db, "coding", [existing.id, existing.slug])
+    if referencing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot delete question: it is used by contest(s): {', '.join(referencing)}",
+        )
+    service.delete_question(existing.id)
     return None

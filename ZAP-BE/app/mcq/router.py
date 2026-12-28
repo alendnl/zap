@@ -4,6 +4,7 @@ from app.admin.router import is_authorized_admin
 from app.admin.service import AdminService
 from app.auth.access import current_user, require_admin
 from app.auth.models import StudentProfile
+from app.contests.papers import find_contests_using_question
 from app.db.mongodb import get_database
 from app.mcq.models import (
     MCQQuestion,
@@ -15,6 +16,23 @@ from app.mcq.models import (
 from app.mcq.service import MCQService
 
 router = APIRouter(prefix="", tags=["mcq"])
+
+MIN_MCQ_OPTIONS = 2
+MAX_MCQ_OPTIONS = 6
+
+
+def _validate_mcq_options(options) -> None:
+    if len(options) < MIN_MCQ_OPTIONS or len(options) > MAX_MCQ_OPTIONS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"An MCQ question must have between {MIN_MCQ_OPTIONS} and {MAX_MCQ_OPTIONS} options.",
+        )
+    correct_count = sum(1 for opt in options if opt.isCorrect)
+    if correct_count != 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="An MCQ question must have exactly 1 correct option.",
+        )
 
 
 def get_mcq_service(db=Depends(get_database)) -> MCQService:
@@ -106,16 +124,7 @@ def create_mcq_question(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Question statement cannot be blank.",
         )
-    if len(payload.options) < 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="An MCQ question must provide at least 2 options.",
-        )
-    if not any(opt.isCorrect for opt in payload.options):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="At least one option must be designated as the correct answer.",
-        )
+    _validate_mcq_options(payload.options)
 
     # Check for existing slug if provided
     if payload.slug:
@@ -138,16 +147,7 @@ def update_mcq_question(
     service: MCQService = Depends(get_mcq_service),
 ):
     if payload.options is not None:
-        if len(payload.options) < 2:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="An MCQ question must provide at least 2 options.",
-            )
-        if not any(opt.isCorrect for opt in payload.options):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="At least one option must be designated as the correct answer.",
-            )
+        _validate_mcq_options(payload.options)
 
     if payload.slug:
         existing_with_slug = service.get_question(payload.slug)
@@ -171,12 +171,20 @@ def update_mcq_question(
 def delete_mcq_question(
     question_id: str,
     _admin: StudentProfile = Depends(require_admin),
+    db=Depends(get_database),
     service: MCQService = Depends(get_mcq_service),
 ):
-    deleted = service.delete_question(question_id)
-    if not deleted:
+    existing = service.get_question(question_id)
+    if not existing:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"MCQ Question '{question_id}' not found",
         )
+    referencing = find_contests_using_question(db, "mcq", [existing.id, existing.slug])
+    if referencing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot delete MCQ question: it is used by contest(s): {', '.join(referencing)}",
+        )
+    service.delete_question(existing.id)
     return None

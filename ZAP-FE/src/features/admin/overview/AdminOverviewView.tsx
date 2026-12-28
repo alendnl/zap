@@ -145,7 +145,7 @@ const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }>
           </div>
         )}
 
-        <KpiStrip items={kpiItems} columns={4} />
+        <KpiStrip items={kpiItems} columns={4} calculatedAt={overviewRaw?.calculatedAt} />
 
         <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-elevated)]">

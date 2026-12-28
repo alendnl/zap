@@ -1,7 +1,9 @@
 import re
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any, Union
+from threading import Lock
+from typing import Optional, List, Dict, Any, Tuple, Union
 from app.mcq.models import (
     MCQQuestion,
     MCQQuestionCreate,
@@ -12,6 +14,50 @@ from app.mcq.models import (
     DEFAULT_MCQ_CATEGORIES,
     DEFAULT_MCQ_STATUSES,
 )
+
+MCQ_COUNTS_CACHE_TTL_SECONDS = 30.0
+MAX_MCQ_LIST_LIMIT = 100
+_counts_cache_lock = Lock()
+_counts_cache: Dict[Tuple[str, int], Tuple[float, MCQCountsResponse]] = {}
+
+
+def clear_mcq_counts_cache() -> None:
+    with _counts_cache_lock:
+        _counts_cache.clear()
+
+
+def _invalidate_mcq_and_overview_caches() -> None:
+    clear_mcq_counts_cache()
+    from app.admin.overview import clear_admin_caches
+    clear_admin_caches()
+
+
+def _preserve_option_ids(
+    incoming_options: List[Dict[str, Any]],
+    existing_options: List[MCQOption],
+) -> List[Dict[str, Any]]:
+    """Keep existing option IDs on edit because saved contest attempts store them."""
+    existing_ids = [opt.id for opt in existing_options if opt.id]
+    existing_id_set = set(existing_ids)
+    used_ids: set[str] = set()
+    resolved: List[Dict[str, Any]] = []
+
+    for idx, opt in enumerate(incoming_options):
+        copy = dict(opt)
+        incoming_id = str(copy.get("id") or "").strip()
+        if incoming_id and incoming_id in existing_id_set and incoming_id not in used_ids:
+            copy["id"] = incoming_id
+            used_ids.add(incoming_id)
+        elif not incoming_id and idx < len(existing_ids) and existing_ids[idx] not in used_ids:
+            copy["id"] = existing_ids[idx]
+            used_ids.add(existing_ids[idx])
+        elif not incoming_id:
+            copy["id"] = str(uuid.uuid4())
+        else:
+            copy["id"] = incoming_id
+            used_ids.add(incoming_id)
+        resolved.append(copy)
+    return resolved
 
 
 def _normalize_agg_key(val: Any) -> str:
@@ -65,7 +111,6 @@ def compute_mcq_counts(coll) -> MCQCountsResponse:
 
 def _to_mcq_summary(doc: Dict[str, Any]) -> MCQQuestionSummary:
     opts = doc.get("options", [])
-    correct_count = sum(1 for o in opts if o.get("isCorrect"))
     return MCQQuestionSummary(
         id=doc.get("id"),
         slug=doc.get("slug"),
@@ -79,7 +124,7 @@ def _to_mcq_summary(doc: Dict[str, Any]) -> MCQQuestionSummary:
         codeLanguage=doc.get("codeLanguage"),
         imageUrl=doc.get("imageUrl"),
         optionsCount=len(opts),
-        correctOptionsCount=correct_count,
+        correctOptionsCount=0,
         points=doc.get("points", 1),
         status=doc.get("status", "PUBLISHED"),
         createdAt=doc.get("createdAt", ""),
@@ -147,6 +192,7 @@ class MCQService:
         else:
             self._memory_store[question.id] = doc
 
+        _invalidate_mcq_and_overview_caches()
         return question
 
     def get_question(self, question_id: str) -> Optional[MCQQuestion]:
@@ -256,15 +302,17 @@ class MCQService:
                     "status": 1,
                     "createdAt": 1,
                     "updatedAt": 1,
-                    "options.isCorrect": 1,
                     "options.id": 1,
                 }
+            effective_limit = min(max(1, limit), MAX_MCQ_LIST_LIMIT) if limit is not None else MAX_MCQ_LIST_LIMIT
             cursor = coll.find(query, projection).sort("createdAt", -1) if projection else coll.find(query).sort("createdAt", -1)
             total = coll.count_documents(query) if page is not None and limit is not None else 0
 
             if page is not None and limit is not None:
-                skip = (page - 1) * limit
-                cursor = cursor.skip(skip).limit(limit)
+                skip = (max(1, page) - 1) * effective_limit
+                cursor = cursor.skip(skip).limit(effective_limit)
+            else:
+                cursor = cursor.limit(MAX_MCQ_LIST_LIMIT)
 
             for doc in cursor:
                 if not doc.get("id") and "_id" in doc:
@@ -279,9 +327,9 @@ class MCQService:
                 return {
                     "items": results,
                     "total": total,
-                    "page": page,
-                    "limit": limit,
-                    "totalPages": max(1, (total + limit - 1) // limit),
+                    "page": max(1, page),
+                    "limit": effective_limit,
+                    "totalPages": max(1, (total + effective_limit - 1) // effective_limit),
                 }
             return results
 
@@ -330,10 +378,19 @@ class MCQService:
         return results
 
     def get_counts(self) -> MCQCountsResponse:
-        """Return global MCQ counts across all categories and statuses."""
+        """Return global MCQ counts across all categories and statuses (cached 30 s)."""
         coll = self._get_collection()
         if coll is not None:
-            return compute_mcq_counts(coll)
+            key = (str(getattr(self.db, "name", "") or ""), id(self.db))
+            now = time.monotonic()
+            with _counts_cache_lock:
+                entry = _counts_cache.get(key)
+                if entry is not None and entry[0] > now:
+                    return entry[1]
+            counts = compute_mcq_counts(coll)
+            with _counts_cache_lock:
+                _counts_cache[key] = (time.monotonic() + MCQ_COUNTS_CACHE_TTL_SECONDS, counts)
+            return counts
 
         by_category: Dict[str, int] = {c: 0 for c in DEFAULT_MCQ_CATEGORIES}
         by_status: Dict[str, int] = {s: 0 for s in DEFAULT_MCQ_STATUSES}
@@ -360,6 +417,9 @@ class MCQService:
         if not update_data:
             return existing
 
+        if "options" in update_data and update_data["options"] is not None:
+            update_data["options"] = _preserve_option_ids(update_data["options"], existing.options)
+
         update_data["updatedAt"] = datetime.now(timezone.utc).isoformat()
         update_data["version"] = existing.version + 1
 
@@ -368,11 +428,13 @@ class MCQService:
                 {"$or": [{"_id": existing.id}, {"id": existing.id}]},
                 {"$set": update_data}
             )
+            _invalidate_mcq_and_overview_caches()
             return self.get_question(existing.id)
 
         doc = self._memory_store.get(existing.id)
         if doc:
             doc.update(update_data)
+            _invalidate_mcq_and_overview_caches()
             return self.get_question(existing.id)
 
         return None
@@ -385,10 +447,14 @@ class MCQService:
 
         if coll is not None:
             res = coll.delete_one({"$or": [{"_id": existing.id}, {"id": existing.id}]})
-            return res.deleted_count > 0
+            if res.deleted_count > 0:
+                _invalidate_mcq_and_overview_caches()
+                return True
+            return False
 
         if existing.id in self._memory_store:
             del self._memory_store[existing.id]
+            _invalidate_mcq_and_overview_caches()
             return True
 
         return False

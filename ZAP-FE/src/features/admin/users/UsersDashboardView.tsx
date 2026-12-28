@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, FileSpreadsheet, RefreshCw } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
@@ -18,9 +19,22 @@ import { UsersTable } from "./UsersTable";
 
 type SortOption = "solved_desc" | "accuracy_desc" | "name_asc" | "recent_joined";
 const USERS_PER_PAGE = 10;
+const VALID_SORTS = new Set<SortOption>(["solved_desc", "accuracy_desc", "name_asc", "recent_joined"]);
+
+function parseSortParam(raw: string | null): SortOption {
+  return raw && VALID_SORTS.has(raw as SortOption) ? (raw as SortOption) : "solved_desc";
+}
+
+function parsePageParam(raw: string | null): number {
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1 ? num : 1;
+}
 
 const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }> = ({ student, onLogout }) => {
   const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminUsersOverview | null>(null);
@@ -30,12 +44,13 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
   const [totalUsersCount, setTotalUsersCount] = useState(0);
   const [totalPagesCount, setTotalPagesCount] = useState(1);
 
-  const [selectedCollege, setSelectedCollege] = useState("ALL");
-  const [searchInput, setSearchInput] = useState("");
+  const [selectedCollege, setSelectedCollege] = useState(() => searchParams.get("college") || "ALL");
+  const [searchInput, setSearchInput] = useState(() => searchParams.get("search") || "");
   const debouncedSearch = useDebouncedValue(searchInput, 300);
-  const [sortBy, setSortBy] = useState<SortOption>("solved_desc");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState<SortOption>(() => parseSortParam(searchParams.get("sort")));
+  const [currentPage, setCurrentPage] = useState(() => parsePageParam(searchParams.get("page")));
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ loaded: number; total: number } | null>(null);
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [userDetail, setUserDetail] = useState<UserDetailActivityResponse | null>(null);
@@ -75,6 +90,19 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
     void fetchDashboardData();
   }, [fetchDashboardData]);
 
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (selectedCollege !== "ALL") next.set("college", selectedCollege);
+    if (debouncedSearch.trim()) next.set("search", debouncedSearch.trim());
+    if (sortBy !== "solved_desc") next.set("sort", sortBy);
+    if (currentPage > 1) next.set("page", String(currentPage));
+    const qs = next.toString();
+    const currentQs = searchParams.toString();
+    if (qs !== currentQs) {
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [selectedCollege, debouncedSearch, sortBy, currentPage, pathname, router, searchParams]);
+
   const openUserDetail = useCallback(async (userId: string) => {
     setSelectedUserId(userId);
     setLoadingDetail(true);
@@ -92,12 +120,14 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
 
   const handleExportCsv = async () => {
     setExportingCsv(true);
+    setExportProgress({ loaded: 0, total: totalUsersCount });
     try {
       const exportedCount = await adminApi.exportFilteredUsersCsv({
         email: student.email,
         college: selectedCollege === "ALL" ? undefined : selectedCollege,
         search: debouncedSearch.trim() || undefined,
         sortBy,
+        onProgress: (loaded, total) => setExportProgress({ loaded, total }),
       });
       if (exportedCount === 0) toast.info("No matching students", "Adjust filters before exporting a CSV report.");
       else toast.success("CSV report exported", `Downloaded ${exportedCount} filtered student record${exportedCount === 1 ? "" : "s"}.`);
@@ -105,6 +135,7 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
       toast.error("CSV export failed", err instanceof Error ? err.message : "Unable to export filtered users.");
     } finally {
       setExportingCsv(false);
+      setExportProgress(null);
     }
   };
 
@@ -130,8 +161,12 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
             <span className="hidden sm:inline">Refresh</span>
           </Button>
           <Button variant="primary" size="sm" loading={exportingCsv} disabled={loading || totalUsersCount === 0} leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />} onClick={() => void handleExportCsv()}>
-            <span className="hidden sm:inline">Download CSV Report</span>
-            <span className="sm:hidden">CSV</span>
+            <span className="hidden sm:inline">
+              {exportingCsv && exportProgress
+                ? `Exporting ${exportProgress.loaded}/${exportProgress.total}…`
+                : "Download CSV Report"}
+            </span>
+            <span className="sm:hidden">{exportingCsv ? "…" : "CSV"}</span>
           </Button>
         </div>
       }
@@ -152,7 +187,7 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
           </div>
         )}
 
-        <KpiStrip items={kpiItems} columns={4} />
+        <KpiStrip items={kpiItems} columns={4} calculatedAt={overview?.calculatedAt} />
 
         <FilterToolbar
           searchValue={searchInput}
@@ -232,6 +267,10 @@ const UsersDashboardContent: React.FC<{ student: Student; onLogout: () => void }
 
 export const UsersDashboardView: React.FC = () => (
   <AdminAuthGuard redirectPath="/admin/users">
-    {({ student, logout }) => <UsersDashboardContent student={student} onLogout={logout} />}
+    {({ student, logout }) => (
+      <Suspense fallback={null}>
+        <UsersDashboardContent student={student} onLogout={logout} />
+      </Suspense>
+    )}
   </AdminAuthGuard>
 );

@@ -49,6 +49,7 @@ class AdminUsersOverview(BaseModel):
     totalSolvedQuestions: int = 0
     totalSubmissions: int = 0
     topColleges: List[CollegeMetric] = Field(default_factory=list)
+    calculatedAt: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -120,6 +121,7 @@ class AdminOverviewResponse(BaseModel):
     questions: AdminOverviewQuestions = Field(default_factory=AdminOverviewQuestions)
     mcq: AdminOverviewMCQ = Field(default_factory=AdminOverviewMCQ)
     contests: AdminOverviewContests = Field(default_factory=AdminOverviewContests)
+    calculatedAt: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)
 

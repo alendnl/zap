@@ -45,6 +45,7 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 | Python to Java helper | `lib/pythonToJava/` | Only for admins |
 | Question editor & lazy tests | `features/admin/questions/QuestionEditorModal/`, `lib/testsToSend.ts`, `lib/questionJson.ts` | Opens slim admin detail (`slim_tests=true`), loads individual test texts lazily on open, shows texts over 20,000 chars read-only with "Load all" and "Replace", sends unchanged/metadata-only tests with `keep: true` and sends `version` for 409 conflict reload |
 | Contest builder question search | `features/admin/contests/ContestBuilder/CodingSelectorSection.tsx` | Searches and paginates questions on the server via `questionsApi.listPage` (10 per page, 250 ms debounce) |
+| Admin users & MCQ filters | `features/admin/users/UsersDashboardView.tsx`, `features/admin/mcq/McqManagerView.tsx`, `lib/csv.ts` | Search (300 ms debounce), filters, sort and page are synced to URL query params (wrapped in `<Suspense>`); previous rows remain visible while loading; `KpiStrip` shows `calculatedAt` when older than 1 minute; CSV export fetches pages of 100 with progress and prefixes formula cells (`=`, `+`, `-`, `@`) with `'` |
 
 ## Settings
 

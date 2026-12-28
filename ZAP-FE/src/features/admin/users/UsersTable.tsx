@@ -86,7 +86,7 @@ export const UsersTable: React.FC<UsersTableProps> = ({
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border)] text-xs">
+          <tbody className={`divide-y divide-[var(--border)] text-xs transition-opacity ${loading && users.length > 0 ? "opacity-60" : ""}`}>
             {loading && users.length === 0
               ? Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">

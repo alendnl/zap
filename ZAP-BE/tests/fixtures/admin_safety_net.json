@@ -1,0 +1,981 @@
+{
+  "detail_by_email": {
+    "accuracyRate": 0.0,
+    "collegeName": "Beta College",
+    "createdAt": "2026-10-02T10:00:00+00:00",
+    "email": "student01@example.com",
+    "id": "u-01",
+    "lastActiveAt": "2026-10-02T12:00:00Z",
+    "name": "Student 01",
+    "recentSubmissions": [
+      {
+        "createdAt": "2026-10-02T11:00:00+00:00",
+        "executionTimeMs": null,
+        "id": "s-01-0",
+        "language": "python",
+        "mode": "SUBMIT",
+        "questionId": "q-hard",
+        "questionSlug": "q-hard",
+        "questionTitle": "Hard Q",
+        "status": "COMPLETED",
+        "timeSpentSeconds": null,
+        "verdict": "WRONG_ANSWER"
+      }
+    ],
+    "solvedBreakdown": {
+      "easy": 0,
+      "hard": 0,
+      "medium": 0
+    },
+    "solvedQuestions": [],
+    "studentId": "STU001",
+    "totalAttempted": 0,
+    "totalSolved": 0,
+    "totalSubmissions": 1
+  },
+  "detail_by_id": {
+    "accuracyRate": 50.0,
+    "collegeName": "Gamma Tech",
+    "createdAt": "2026-10-03T10:00:00+00:00",
+    "email": "student02@example.com",
+    "id": "u-02",
+    "lastActiveAt": "2026-10-03T12:00:00Z",
+    "name": "Student 02",
+    "recentSubmissions": [
+      {
+        "createdAt": "2026-10-03T11:01:00+00:00",
+        "executionTimeMs": null,
+        "id": "s-02-1",
+        "language": "python",
+        "mode": "SUBMIT",
+        "questionId": "q-hard",
+        "questionSlug": "q-hard",
+        "questionTitle": "Hard Q",
+        "status": "COMPLETED",
+        "timeSpentSeconds": null,
+        "verdict": "WRONG_ANSWER"
+      },
+      {
+        "createdAt": "2026-10-03T11:00:00+00:00",
+        "executionTimeMs": null,
+        "id": "s-02-0",
+        "language": "python",
+        "mode": "SUBMIT",
+        "questionId": "q-easy",
+        "questionSlug": "q-easy",
+        "questionTitle": "Easy Q",
+        "status": "COMPLETED",
+        "timeSpentSeconds": null,
+        "verdict": "ACCEPTED"
+      }
+    ],
+    "solvedBreakdown": {
+      "easy": 1,
+      "hard": 0,
+      "medium": 0
+    },
+    "solvedQuestions": [
+      {
+        "difficulty": "EASY",
+        "id": "q-easy",
+        "slug": "q-easy",
+        "solvedAt": "2026-10-20T10:00:00+00:00",
+        "title": "Easy Q"
+      }
+    ],
+    "studentId": "STU002",
+    "totalAttempted": 1,
+    "totalSolved": 1,
+    "totalSubmissions": 2
+  },
+  "detail_deleted_q": {
+    "accuracyRate": 50.0,
+    "collegeName": "Delta Inst",
+    "createdAt": "2026-10-08T10:00:00+00:00",
+    "email": "student07@example.com",
+    "id": "u-07",
+    "lastActiveAt": "2026-10-08T12:00:00Z",
+    "name": "Student 07",
+    "recentSubmissions": [
+      {
+        "createdAt": "2026-10-08T11:01:00+00:00",
+        "executionTimeMs": null,
+        "id": "s-07-1",
+        "language": "python",
+        "mode": "SUBMIT",
+        "questionId": "q-hard",
+        "questionSlug": "q-hard",
+        "questionTitle": "Hard Q",
+        "status": "COMPLETED",
+        "timeSpentSeconds": null,
+        "verdict": "WRONG_ANSWER"
+      },
+      {
+        "createdAt": "2026-10-08T11:00:00+00:00",
+        "executionTimeMs": null,
+        "id": "s-07-0",
+        "language": "python",
+        "mode": "SUBMIT",
+        "questionId": "deleted-q-999",
+        "questionSlug": null,
+        "questionTitle": null,
+        "status": "COMPLETED",
+        "timeSpentSeconds": null,
+        "verdict": "ACCEPTED"
+      }
+    ],
+    "solvedBreakdown": {
+      "easy": 0,
+      "hard": 0,
+      "medium": 1
+    },
+    "solvedQuestions": [
+      {
+        "difficulty": "MEDIUM",
+        "id": "deleted-q-999",
+        "slug": "deleted-q-999",
+        "solvedAt": "2026-10-20T10:00:00+00:00",
+        "title": "Problem deleted-q-999"
+      }
+    ],
+    "studentId": "STU007",
+    "totalAttempted": 1,
+    "totalSolved": 1,
+    "totalSubmissions": 2
+  },
+  "detail_no_activity": {
+    "accuracyRate": 0.0,
+    "collegeName": "Alpha Univ",
+    "createdAt": "2026-10-01T10:00:00+00:00",
+    "email": "student00@example.com",
+    "id": "u-00",
+    "lastActiveAt": "2026-10-01T10:00:00Z",
+    "name": "Student 00",
+    "recentSubmissions": [],
+    "solvedBreakdown": {
+      "easy": 0,
+      "hard": 0,
+      "medium": 0
+    },
+    "solvedQuestions": [],
+    "studentId": "STU000",
+    "totalAttempted": 0,
+    "totalSolved": 0,
+    "totalSubmissions": 0
+  },
+  "overview": {
+    "contests": {
+      "archived": 0,
+      "draft": 1,
+      "published": 1,
+      "total": 2
+    },
+    "mcq": {
+      "archived": 1,
+      "byCategory": {
+        "DBMS": 1,
+        "DSA": 1,
+        "GENERAL": 0,
+        "NETWORKS": 0,
+        "OOPS": 0,
+        "OS": 1
+      },
+      "draft": 1,
+      "published": 1,
+      "total": 3
+    },
+    "questions": {
+      "archived": 1,
+      "draft": 1,
+      "easy": 1,
+      "hard": 1,
+      "medium": 1,
+      "published": 1,
+      "total": 3
+    },
+    "users": {
+      "totalColleges": 5,
+      "totalSolvedQuestions": 31,
+      "totalStudents": 43,
+      "totalSubmissions": 64
+    }
+  },
+  "users_college": {
+    "collegeCounts": {
+      "Alpha Univ": 11,
+      "Beta College": 11,
+      "Delta Inst": 10,
+      "Gamma Tech": 10,
+      "Test University": 1
+    },
+    "colleges": [
+      "Alpha Univ",
+      "Beta College",
+      "Delta Inst",
+      "Gamma Tech",
+      "Test University"
+    ],
+    "limit": 10,
+    "overview": {
+      "topColleges": [
+        {
+          "collegeName": "Alpha Univ",
+          "studentCount": 11,
+          "totalSolved": 12
+        },
+        {
+          "collegeName": "Gamma Tech",
+          "studentCount": 10,
+          "totalSolved": 11
+        },
+        {
+          "collegeName": "Beta College",
+          "studentCount": 11,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Delta Inst",
+          "studentCount": 10,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Test University",
+          "studentCount": 1,
+          "totalSolved": 0
+        }
+      ],
+      "totalColleges": 5,
+      "totalSolvedQuestions": 31,
+      "totalStudents": 43,
+      "totalSubmissions": 64
+    },
+    "page": 1,
+    "totalPages": 2,
+    "totalUsers": 11,
+    "users": [
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-01T10:00:00+00:00",
+        "email": "student00@example.com",
+        "id": "u-00",
+        "lastActiveAt": "2026-10-01T10:00:00+00:00",
+        "name": "Student 00",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU000",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-05T10:00:00+00:00",
+        "email": "student04@example.com",
+        "id": "u-04",
+        "lastActiveAt": "2026-10-05T12:00:00+00:00",
+        "name": "Student 04",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU004",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-09T10:00:00+00:00",
+        "email": "student08@example.com",
+        "id": "u-08",
+        "lastActiveAt": "2026-10-09T12:00:00+00:00",
+        "name": "Student 08",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU008",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-13T10:00:00+00:00",
+        "email": "student12@example.com",
+        "id": "u-12",
+        "lastActiveAt": "2026-10-13T12:00:00+00:00",
+        "name": "Student 12",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU012",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-17T10:00:00+00:00",
+        "email": "student16@example.com",
+        "id": "u-16",
+        "lastActiveAt": "2026-10-17T12:00:00+00:00",
+        "name": "Student 16",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU016",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-21T10:00:00+00:00",
+        "email": "student20@example.com",
+        "id": "u-20",
+        "lastActiveAt": "2026-10-21T10:00:00+00:00",
+        "name": "Student 20",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU020",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-25T10:00:00+00:00",
+        "email": "student24@example.com",
+        "id": "u-24",
+        "lastActiveAt": "2026-10-05T12:00:00+00:00",
+        "name": "Student 24",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU024",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-01T10:00:00+00:00",
+        "email": "student28@example.com",
+        "id": "u-28",
+        "lastActiveAt": "2026-10-09T12:00:00+00:00",
+        "name": "Student 28",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU028",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-05T10:00:00+00:00",
+        "email": "student32@example.com",
+        "id": "u-32",
+        "lastActiveAt": "2026-10-13T12:00:00+00:00",
+        "name": "Student 32",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU032",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-09T10:00:00+00:00",
+        "email": "student36@example.com",
+        "id": "u-36",
+        "lastActiveAt": "2026-10-17T12:00:00+00:00",
+        "name": "Student 36",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU036",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      }
+    ]
+  },
+  "users_joined_p1": {
+    "collegeCounts": {
+      "Alpha Univ": 11,
+      "Beta College": 11,
+      "Delta Inst": 10,
+      "Gamma Tech": 10,
+      "Test University": 1
+    },
+    "colleges": [
+      "Alpha Univ",
+      "Beta College",
+      "Delta Inst",
+      "Gamma Tech",
+      "Test University"
+    ],
+    "limit": 10,
+    "overview": {
+      "topColleges": [
+        {
+          "collegeName": "Alpha Univ",
+          "studentCount": 11,
+          "totalSolved": 12
+        },
+        {
+          "collegeName": "Gamma Tech",
+          "studentCount": 10,
+          "totalSolved": 11
+        },
+        {
+          "collegeName": "Beta College",
+          "studentCount": 11,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Delta Inst",
+          "studentCount": 10,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Test University",
+          "studentCount": 1,
+          "totalSolved": 0
+        }
+      ],
+      "totalColleges": 5,
+      "totalSolvedQuestions": 31,
+      "totalStudents": 43,
+      "totalSubmissions": 64
+    },
+    "page": 1,
+    "totalPages": 5,
+    "totalUsers": 43,
+    "users": [
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Test University",
+        "createdAt": "2026-10-30T10:00:00+00:00",
+        "email": "sn-admin@zap.dev",
+        "id": "sn-admin-id",
+        "lastActiveAt": "2026-10-30T10:00:00+00:00",
+        "name": "Admin",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "SID-sn-admin",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-28T10:00:00+00:00",
+        "email": "student27@example.com",
+        "id": "u-27",
+        "lastActiveAt": "2026-10-08T12:00:00+00:00",
+        "name": "Student 27",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU027",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Gamma Tech",
+        "createdAt": "2026-10-27T10:00:00+00:00",
+        "email": "student26@example.com",
+        "id": "u-26",
+        "lastActiveAt": "2026-10-07T12:00:00+00:00",
+        "name": "Student 26",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU026",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Beta College",
+        "createdAt": "2026-10-26T10:00:00+00:00",
+        "email": "student25@example.com",
+        "id": "u-25",
+        "lastActiveAt": "2026-10-26T10:00:00+00:00",
+        "name": "Student 25",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU025",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-25T10:00:00+00:00",
+        "email": "student24@example.com",
+        "id": "u-24",
+        "lastActiveAt": "2026-10-05T12:00:00+00:00",
+        "name": "Student 24",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU024",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-24T10:00:00+00:00",
+        "email": "student23@example.com",
+        "id": "u-23",
+        "lastActiveAt": "2026-10-04T12:00:00+00:00",
+        "name": "Student 23",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU023",
+        "totalAttempted": 1,
+        "totalSolved": 0,
+        "totalSubmissions": 1
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Gamma Tech",
+        "createdAt": "2026-10-23T10:00:00+00:00",
+        "email": "student22@example.com",
+        "id": "u-22",
+        "lastActiveAt": "2026-10-03T12:00:00+00:00",
+        "name": "Student 22",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU022",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Beta College",
+        "createdAt": "2026-10-22T10:00:00+00:00",
+        "email": "student21@example.com",
+        "id": "u-21",
+        "lastActiveAt": "2026-10-02T12:00:00+00:00",
+        "name": "Student 21",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 2
+        },
+        "studentId": "STU021",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-21T10:00:00+00:00",
+        "email": "student20@example.com",
+        "id": "u-20",
+        "lastActiveAt": "2026-10-21T10:00:00+00:00",
+        "name": "Student 20",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU020",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-20T10:00:00+00:00",
+        "email": "student19@example.com",
+        "id": "u-19",
+        "lastActiveAt": "2026-10-20T12:00:00+00:00",
+        "name": "Student 19",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU019",
+        "totalAttempted": 1,
+        "totalSolved": 0,
+        "totalSubmissions": 1
+      }
+    ]
+  },
+  "users_name_p1": {
+    "collegeCounts": {
+      "Alpha Univ": 11,
+      "Beta College": 11,
+      "Delta Inst": 10,
+      "Gamma Tech": 10,
+      "Test University": 1
+    },
+    "colleges": [
+      "Alpha Univ",
+      "Beta College",
+      "Delta Inst",
+      "Gamma Tech",
+      "Test University"
+    ],
+    "limit": 10,
+    "overview": {
+      "topColleges": [
+        {
+          "collegeName": "Alpha Univ",
+          "studentCount": 11,
+          "totalSolved": 12
+        },
+        {
+          "collegeName": "Gamma Tech",
+          "studentCount": 10,
+          "totalSolved": 11
+        },
+        {
+          "collegeName": "Beta College",
+          "studentCount": 11,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Delta Inst",
+          "studentCount": 10,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Test University",
+          "studentCount": 1,
+          "totalSolved": 0
+        }
+      ],
+      "totalColleges": 5,
+      "totalSolvedQuestions": 31,
+      "totalStudents": 43,
+      "totalSubmissions": 64
+    },
+    "page": 1,
+    "totalPages": 5,
+    "totalUsers": 43,
+    "users": [
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Test University",
+        "createdAt": "2026-10-30T10:00:00+00:00",
+        "email": "sn-admin@zap.dev",
+        "id": "sn-admin-id",
+        "lastActiveAt": "2026-10-30T10:00:00+00:00",
+        "name": "Admin",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "SID-sn-admin",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-01T10:00:00+00:00",
+        "email": "student00@example.com",
+        "id": "u-00",
+        "lastActiveAt": "2026-10-01T10:00:00+00:00",
+        "name": "Student 00",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU000",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Beta College",
+        "createdAt": "2026-10-02T10:00:00+00:00",
+        "email": "student01@example.com",
+        "id": "u-01",
+        "lastActiveAt": "2026-10-02T12:00:00+00:00",
+        "name": "Student 01",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU001",
+        "totalAttempted": 1,
+        "totalSolved": 0,
+        "totalSubmissions": 1
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Gamma Tech",
+        "createdAt": "2026-10-03T10:00:00+00:00",
+        "email": "student02@example.com",
+        "id": "u-02",
+        "lastActiveAt": "2026-10-03T12:00:00+00:00",
+        "name": "Student 02",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU002",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-04T10:00:00+00:00",
+        "email": "student03@example.com",
+        "id": "u-03",
+        "lastActiveAt": "2026-10-04T12:00:00+00:00",
+        "name": "Student 03",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU003",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-05T10:00:00+00:00",
+        "email": "student04@example.com",
+        "id": "u-04",
+        "lastActiveAt": "2026-10-05T12:00:00+00:00",
+        "name": "Student 04",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU004",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 0.0,
+        "collegeName": "Beta College",
+        "createdAt": "2026-10-06T10:00:00+00:00",
+        "email": "student05@example.com",
+        "id": "u-05",
+        "lastActiveAt": "2026-10-06T10:00:00+00:00",
+        "name": "Student 05",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU005",
+        "totalAttempted": 0,
+        "totalSolved": 0,
+        "totalSubmissions": 0
+      },
+      {
+        "accuracyRate": 66.7,
+        "collegeName": "Gamma Tech",
+        "createdAt": "2026-10-07T10:00:00+00:00",
+        "email": "student06@example.com",
+        "id": "u-06",
+        "lastActiveAt": "2026-10-07T12:00:00+00:00",
+        "name": "Student 06",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU006",
+        "totalAttempted": 3,
+        "totalSolved": 2,
+        "totalSubmissions": 3
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-08T10:00:00+00:00",
+        "email": "student07@example.com",
+        "id": "u-07",
+        "lastActiveAt": "2026-10-08T12:00:00+00:00",
+        "name": "Student 07",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU007",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      },
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Alpha Univ",
+        "createdAt": "2026-10-09T10:00:00+00:00",
+        "email": "student08@example.com",
+        "id": "u-08",
+        "lastActiveAt": "2026-10-09T12:00:00+00:00",
+        "name": "Student 08",
+        "solvedBreakdown": {
+          "easy": 1,
+          "hard": 0,
+          "medium": 0
+        },
+        "studentId": "STU008",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      }
+    ]
+  },
+  "users_search": {
+    "collegeCounts": {
+      "Alpha Univ": 11,
+      "Beta College": 11,
+      "Delta Inst": 10,
+      "Gamma Tech": 10,
+      "Test University": 1
+    },
+    "colleges": [
+      "Alpha Univ",
+      "Beta College",
+      "Delta Inst",
+      "Gamma Tech",
+      "Test University"
+    ],
+    "limit": 10,
+    "overview": {
+      "topColleges": [
+        {
+          "collegeName": "Alpha Univ",
+          "studentCount": 11,
+          "totalSolved": 12
+        },
+        {
+          "collegeName": "Gamma Tech",
+          "studentCount": 10,
+          "totalSolved": 11
+        },
+        {
+          "collegeName": "Beta College",
+          "studentCount": 11,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Delta Inst",
+          "studentCount": 10,
+          "totalSolved": 4
+        },
+        {
+          "collegeName": "Test University",
+          "studentCount": 1,
+          "totalSolved": 0
+        }
+      ],
+      "totalColleges": 5,
+      "totalSolvedQuestions": 31,
+      "totalStudents": 43,
+      "totalSubmissions": 64
+    },
+    "page": 1,
+    "totalPages": 1,
+    "totalUsers": 1,
+    "users": [
+      {
+        "accuracyRate": 50.0,
+        "collegeName": "Delta Inst",
+        "createdAt": "2026-10-04T10:00:00+00:00",
+        "email": "student03@example.com",
+        "id": "u-03",
+        "lastActiveAt": "2026-10-04T12:00:00+00:00",
+        "name": "Student 03",
+        "solvedBreakdown": {
+          "easy": 0,
+          "hard": 0,
+          "medium": 1
+        },
+        "studentId": "STU003",
+        "totalAttempted": 2,
+        "totalSolved": 1,
+        "totalSubmissions": 2
+      }
+    ]
+  }
+}

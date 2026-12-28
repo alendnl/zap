@@ -39,6 +39,8 @@ def clear_question_cache() -> None:
     with _cache_lock:
         _student_detail_cache.clear()
         _published_list_cache.clear()
+    from app.admin.overview import clear_admin_caches
+    clear_admin_caches()
 
 
 def _is_hidden_tc(tc: Any) -> bool:

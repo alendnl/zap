@@ -259,6 +259,9 @@ def test_lists_slugs_contests_and_deleting_download_nothing(db, monkeypatch):
         assert done.status_code == 200, done.text
         assert "stored" not in done.text and "testCases" not in done.text
     assert "stored" not in str(list(db.contest_submissions.find({}))) and "stored" not in str(list(db.contests.find({})))
+    blocked = client.delete(f"/api/v1/questions/{q['id']}")
+    assert blocked.status_code == 409 and "Contest" in blocked.json()["detail"]
+    db.contests.delete_many({})
     assert client.delete(f"/api/v1/questions/{q['id']}").status_code == 204
 
 

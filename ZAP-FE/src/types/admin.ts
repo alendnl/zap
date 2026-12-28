@@ -37,6 +37,7 @@ export interface AdminUsersOverview {
   totalSubmissions: number;
   topColleges: CollegeMetric[];
   collegeCounts?: Record<string, number>;
+  calculatedAt?: string;
 }
 
 export interface AdminUsersResponse {
@@ -104,6 +105,7 @@ export interface AdminOverviewResponse {
   recentSubmissionsCount?: number;
   contentCounts?: AdminContentCounts;
   generatedAt?: string;
+  calculatedAt?: string;
 }
 
 export interface SolvedQuestionBrief {

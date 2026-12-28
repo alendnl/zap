@@ -1,4 +1,5 @@
 import { api } from "@/lib/apiClient";
+import { escapeCsvCell } from "@/lib/csv";
 import type {
   AdminCheckResponse,
   SolvedDifficultyBreakdown,
@@ -33,10 +34,7 @@ export interface ExportUsersCsvOptions {
   search?: string;
   sortBy?: string;
   limit?: number;
-}
-
-function escapeCsvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
+  onProgress?: (loaded: number, total: number) => void;
 }
 
 function downloadUsersCsv(users: UserAdminStats[], collegeFilter?: string): number {
@@ -133,6 +131,8 @@ async function fetchAndExportFilteredUsersCsv(options: ExportUsersCsvOptions): P
     collected.push(...batch);
 
     totalPages = res.totalPages ?? 1;
+    const total = res.totalUsers ?? collected.length;
+    options.onProgress?.(collected.length, total);
     if (batch.length === 0 || currentPage >= totalPages) break;
     currentPage += 1;
   }
