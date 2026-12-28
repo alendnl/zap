@@ -19,7 +19,7 @@ Teachers are admins. There is no separate faculty role.
 | Playground | `/`, compiler tab | Runs any program with typed input. Nothing is saved on the server |
 | Contests | `/contests`, `/contest/[slug]` | Timed, with MCQs, coding questions or both. Fixed or random selection, can be limited to a college or to email addresses, with proctoring |
 | Live quiz | `/`, quiz tab | An admin leads question by question. Correct answers earn 5 points, plus up to 5 for speed |
-| Attendance | Student menu, `/admin/attendance` | A QR code that changes every 5 to 20 seconds, then a face check |
+| Attendance | Student menu, `/admin/attendance` | **Turned off** on the website. A QR code that changes every 5 to 20 seconds, then a face check |
 | Admin console | `/admin` | Overview, users, questions, MCQs, contests and analytics, quiz, attendance, load test |
 
 Languages: Python, JavaScript, Java, C++ and C. Versions: [02, Languages](02-architecture.md#languages).

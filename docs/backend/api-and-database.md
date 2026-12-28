@@ -16,7 +16,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `mcq` | `/api/v1/mcq/questions`, `/counts`, `/seed` | MCQ bank |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |
 | `live_quiz` | `/api/v1/live-quiz/...` for students, `/api/v1/admin/live-quiz/...` | Off with `ENABLE_LIVE_QUIZ=false` |
-| `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | Face check off with `ENABLE_FACE_AUTH=false` |
+| `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | The website hides attendance (`NEXT_PUBLIC_ENABLE_ATTENDANCE`). These calls still work, but the face check is off: `ENABLE_FACE_AUTH=true` turns it on, together with `NEXT_PUBLIC_ENABLE_FACE_AUTH=true` on the website |
 | `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | |
 | `admin/load_test` | `/api/v1/admin/load-test`: settings, runs, clean-up | Works only on the lower database |
 
@@ -66,7 +66,7 @@ The rules are in [Finishing a contest while code is still running](../architectu
 
 ### Attendance and live quiz
 
-- Attendance has two steps: scan the rolling QR, which gives a short-lived challenge, then pass the face check. Each student can be marked once in a session, and the order of arrival is kept.
+- Attendance needs one step: scan the rolling QR. With the face check on there are two: the QR gives a short-lived challenge, then the face check follows. While it is off, `face/enroll` answers 403. Each student can be marked once in a session, and the order of arrival is kept.
 - A live quiz goes `DRAFT`, `WAITING`, then `QUESTION_ACTIVE` and `QUESTION_LEADERBOARD` for each question, then `FINAL_LEADERBOARD`. The students' pages ask for the state every few seconds; there are no web sockets.
 
 ## Collections
@@ -81,7 +81,8 @@ The rules are in [Finishing a contest while code is still running](../architectu
 | `submissions` | A Run or Submit |
 | `user_activities` | A student's practice record |
 | `contests` | A contest |
-| `contest_submissions` | A student's **attempt** at a contest, despite the name |
+| `contest_submissions` | A student's **attempt** at a contest, despite the name. It holds a copy of its questions (`mcqQuestions`, `codingQuestions`). Finished attempts of old contests were cleaned on 28 December 2026: they have `paper` instead, lists of ids in `contest_papers`. The API does not read `paper` yet, so it returns no question texts for them |
+| `contest_papers` | The questions of cleaned contests, each version once per contest. `_id` is `<contestId>:<hash>`; `question` is the copy as the student saw it |
 | `attendance_sessions`, `attendance_records`, `attendance_attempt_logs`, `attendance_challenges` | A class, a mark, a try, an open first step |
 | `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | A quiz, a participant, an answer |
 | `load_test_configs`, `load_test_runs` | Load tests, only in the lower database |

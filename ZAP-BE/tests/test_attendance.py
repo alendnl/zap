@@ -21,7 +21,9 @@ def _make_face_sig(seed: float) -> list[float]:
 
 
 @pytest.fixture(autouse=True)
-def setup_attendance_db():
+def setup_attendance_db(monkeypatch):
+    # The face check is off by default. These tests also cover it, for when it comes back.
+    monkeypatch.setattr(get_settings(), "ENABLE_FACE_AUTH", True)
     mock_db = mongomock.MongoClient()["zap_platform_prod"]
     ensure_indexes(mock_db)
     set_test_database(mock_db, "production")
@@ -452,12 +454,24 @@ def test_delete_single_and_delete_all_attendance_records():
     assert sessions_after[0]["markedCount"] == 0
 
 
+def test_face_check_is_off_by_default_and_then_takes_no_face_data(monkeypatch, setup_attendance_db):
+    assert type(get_settings()).model_fields["ENABLE_FACE_AUTH"].default is False
+
+    monkeypatch.setattr(get_settings(), "ENABLE_FACE_AUTH", False)
+    before = setup_attendance_db.users.find_one({"id": "u1"})
+    response = TestClient(app).post(
+        "/api/v1/auth/face/enroll", json={"userId": "u1", "faceSignature": _make_face_sig(90)}
+    )
+    assert response.status_code == 403
+    assert setup_attendance_db.users.find_one({"id": "u1"}) == before
+
+
 def test_attendance_config_and_qr_only_mode(monkeypatch, setup_attendance_db):
     client = TestClient(app)
 
-    default_cfg = client.get("/api/v1/attendance/config")
-    assert default_cfg.status_code == 200
-    assert default_cfg.json()["faceAuthEnabled"] is True
+    on_cfg = client.get("/api/v1/attendance/config")
+    assert on_cfg.status_code == 200
+    assert on_cfg.json()["faceAuthEnabled"] is True
 
     monkeypatch.setattr(get_settings(), "ENABLE_FACE_AUTH", False)
     off_cfg = client.get("/api/v1/attendance/config")

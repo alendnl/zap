@@ -40,7 +40,7 @@ Several files directly in `components/`, such as `StudentWorkspace.tsx`, only pa
 | Saving and finishing a contest | `features/contest/hooks/`, `lib/contestFinish.ts` | No answer may be lost, also without a connection |
 | Contest clock | `features/contest/hooks/useContestTimer.ts` | The server decides when an attempt ends |
 | Proctoring | `features/contest/hooks/useContestProctoring.ts` | Browsers differ in full screen and focus |
-| Face check | `lib/faceRecognition.ts`, `features/attendance/` | Runs in the browser, with the models in `public/` |
+| Face check | `lib/faceRecognition.ts`, `features/attendance/` | Turned off (`config/attendance.ts`). Runs in the browser, with the models in `public/` |
 | Python to Java helper | `lib/pythonToJava/` | Only for admins |
 | Load test | `lib/load-test/runner.ts`, `/admin/load-test` | Must stay on the lower database |
 

@@ -1,20 +1,14 @@
 /**
- * Attendance & Two-Step Face Authentication Feature Flag
+ * Both are off until they are needed. The API keeps its attendance calls.
+ * To turn one on, set its variable to "true" and build again.
  *
- * Controlled via:
- * - Backend `ENABLE_FACE_AUTH` env var (returned by `GET /api/v1/attendance/config`)
- * - Frontend `NEXT_PUBLIC_ENABLE_FACE_AUTH` env var (`"false"` or `"0"` to disable)
+ * Next.js puts a value into the page only if the name is written out in full.
  */
-const getEnvBool = (key: string, defaultValue: boolean): boolean => {
-  if (typeof process !== "undefined" && process.env) {
-    const val = process.env[key];
-    if (val === "true" || val === "1") return true;
-    if (val === "false" || val === "0") return false;
-  }
-  return defaultValue;
-};
+const isOn = (value: string | undefined): boolean => value === "true" || value === "1";
 
-export const DEFAULT_FACE_AUTH_ENABLED: boolean = getEnvBool(
-  "NEXT_PUBLIC_ENABLE_FACE_AUTH",
-  true
-);
+/** Attendance with a QR code. Off: students and admins see nothing about attendance. */
+export const ATTENDANCE_ENABLED = isOn(process.env.NEXT_PUBLIC_ENABLE_ATTENDANCE);
+
+/** Face check after the QR code. The API needs ENABLE_FACE_AUTH=true as well and has the last word. */
+export const DEFAULT_FACE_AUTH_ENABLED =
+  ATTENDANCE_ENABLED && isOn(process.env.NEXT_PUBLIC_ENABLE_FACE_AUTH);

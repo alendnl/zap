@@ -10,6 +10,7 @@ import {
   QrCode,
   Radio,
 } from "lucide-react";
+import { ATTENDANCE_ENABLED } from "./attendance";
 import { isTabEnabled } from "./tabs";
 
 export type AdminNavItemId =
@@ -119,16 +120,20 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
         },
       ]
     : []),
-  {
-    id: "attendance",
-    groupId: "studio",
-    groupLabel: "Author Studio",
-    label: "Attendance Studio",
-    shortLabel: "Attendance",
-    description: "Rolling QR attendance sessions and reports",
-    href: "/admin/attendance",
-    icon: QrCode,
-  },
+  ...(ATTENDANCE_ENABLED
+    ? [
+        {
+          id: "attendance" as const,
+          groupId: "studio" as const,
+          groupLabel: "Author Studio",
+          label: "Attendance Studio",
+          shortLabel: "Attendance",
+          description: "Rolling QR attendance sessions and reports",
+          href: "/admin/attendance",
+          icon: QrCode,
+        },
+      ]
+    : []),
   {
     id: "load-test",
     groupId: "operations",
@@ -194,7 +199,10 @@ export function matchAdminNavItem(pathname: string | null | undefined): AdminNav
   if (pathname.startsWith("/admin/quiz") && isTabEnabled("quiz")) {
     return getAdminNavItem("quiz");
   }
-  if (pathname.startsWith("/admin/attendance") || pathname.startsWith("/admin/studio/attendance")) {
+  if (
+    ATTENDANCE_ENABLED &&
+    (pathname.startsWith("/admin/attendance") || pathname.startsWith("/admin/studio/attendance"))
+  ) {
     return getAdminNavItem("attendance");
   }
   if (pathname.startsWith("/admin/load-test")) {

@@ -25,7 +25,7 @@ flowchart LR
 | API | `https://zap-api-394729648143.asia-south1.run.app` |
 | Website | `codezap.in`, `run.codezap.in`, `codezap-arena.vercel.app` |
 | Database password | Secret Manager, `zap-mongodb-uri`, given to the services as `MONGODB_URI` |
-| Bucket for big tests | `zap-platform-prod-question-tests`, not in use yet |
+| Bucket for big tests | `zap-platform-prod-question-tests`. The existing big tests were copied there on 28 December 2026, but no question points to them yet |
 
 ### Service accounts
 

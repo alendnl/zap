@@ -8,7 +8,7 @@ import {
   type StudentAttendanceTab,
 } from "@/features/attendance/StudentAttendanceModal";
 import { AddFaceModal } from "@/features/auth/AddFaceModal";
-import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
+import { ATTENDANCE_ENABLED, DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
 import { attendanceApi } from "@/services/attendanceApi";
 import {
   ENABLED_TABS,
@@ -63,6 +63,7 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!ATTENDANCE_ENABLED) return;
     let active = true;
     attendanceApi
       .getConfig()
@@ -202,15 +203,17 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
           </div>
 
           {/* Attendance Scan QR button right next to Profile button (desktop & mobile) */}
-          <button
-            type="button"
-            onClick={() => openAttendance("scan")}
-            aria-label="Scan QR for attendance"
-            className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>Scan QR</span>
-          </button>
+          {ATTENDANCE_ENABLED && (
+            <button
+              type="button"
+              onClick={() => openAttendance("scan")}
+              aria-label="Scan QR for attendance"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Scan QR</span>
+            </button>
+          )}
 
           {student ? (
             <div className="relative hidden md:block" ref={profileRef}>
@@ -242,7 +245,7 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
                   isAdmin={isAdmin}
                   onClose={() => setProfileMenuOpen(false)}
                   onLogout={handleLogout}
-                  onOpenAttendance={openAttendance}
+                  onOpenAttendance={ATTENDANCE_ENABLED ? openAttendance : undefined}
                   faceAuthEnabled={faceAuthEnabled}
                   onOpenAddFace={() => setAddFaceModalOpen(true)}
                 />
@@ -290,26 +293,30 @@ export const AppTopNav: React.FC<AppTopNavProps> = ({
         isAdmin={isAdmin}
         onLogout={handleLogout}
         onSignInClick={onSignInClick}
-        onOpenAttendance={openAttendance}
+        onOpenAttendance={ATTENDANCE_ENABLED ? openAttendance : undefined}
         faceAuthEnabled={faceAuthEnabled}
         onOpenAddFace={() => setAddFaceModalOpen(true)}
       />
 
-      <StudentAttendanceModal
-        open={attendanceModalOpen}
-        initialTab={attendanceTab}
-        onClose={() => setAttendanceModalOpen(false)}
-        student={student}
-        onSignInClick={onSignInClick}
-        faceAuthEnabled={faceAuthEnabled}
-        onOpenAddFace={() => setAddFaceModalOpen(true)}
-      />
+      {ATTENDANCE_ENABLED && (
+        <>
+          <StudentAttendanceModal
+            open={attendanceModalOpen}
+            initialTab={attendanceTab}
+            onClose={() => setAttendanceModalOpen(false)}
+            student={student}
+            onSignInClick={onSignInClick}
+            faceAuthEnabled={faceAuthEnabled}
+            onOpenAddFace={() => setAddFaceModalOpen(true)}
+          />
 
-      <AddFaceModal
-        open={addFaceModalOpen}
-        onClose={() => setAddFaceModalOpen(false)}
-        student={student ?? null}
-      />
+          <AddFaceModal
+            open={addFaceModalOpen}
+            onClose={() => setAddFaceModalOpen(false)}
+            student={student ?? null}
+          />
+        </>
+      )}
     </>
   );
 };

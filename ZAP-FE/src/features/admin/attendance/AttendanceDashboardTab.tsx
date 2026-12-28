@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, QrCode, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
+import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   attendanceApi,
@@ -474,8 +475,8 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3">
                         <Badge variant="accent" className="font-mono">
-                          {rec.verificationMethod || "QR+FACE"}
-                          {typeof rec.faceMatchScore === "number"
+                          {DEFAULT_FACE_AUTH_ENABLED ? rec.verificationMethod || "QR+FACE" : "QR"}
+                          {DEFAULT_FACE_AUTH_ENABLED && typeof rec.faceMatchScore === "number"
                             ? ` · ${rec.faceMatchScore}%`
                             : ""}
                         </Badge>
@@ -529,7 +530,7 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                     <th className="py-2.5 px-3">Attendance %</th>
                     <th className="py-2.5 px-3">Subjects</th>
                     <th className="py-2.5 px-3">Last Check-In</th>
-                    <th className="py-2.5 px-3 text-right">Face ID</th>
+                    {DEFAULT_FACE_AUTH_ENABLED && <th className="py-2.5 px-3 text-right">Face ID</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-muted)]">
@@ -568,22 +569,24 @@ export const AttendanceDashboardTab: React.FC<AttendanceDashboardTabProps> = ({
                       <td className="py-2.5 px-3 font-mono text-[var(--muted)] whitespace-nowrap">
                         {new Date(row.lastMarkedAt).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={async () => {
-                            try {
-                              await attendanceApi.resetStudentFace(adminEmail, row.email);
-                              toast.success(`Reset Face ID for ${row.studentName}. They will re-enroll on next login.`);
-                            } catch (err: unknown) {
-                              toast.error(err instanceof Error ? err.message : "Failed to reset face signature.");
-                            }
-                          }}
-                        >
-                          Reset Face
-                        </Button>
-                      </td>
+                      {DEFAULT_FACE_AUTH_ENABLED && (
+                        <td className="py-2.5 px-3 text-right">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={async () => {
+                              try {
+                                await attendanceApi.resetStudentFace(adminEmail, row.email);
+                                toast.success(`Reset Face ID for ${row.studentName}. They will re-enroll on next login.`);
+                              } catch (err: unknown) {
+                                toast.error(err instanceof Error ? err.message : "Failed to reset face signature.");
+                              }
+                            }}
+                          >
+                            Reset Face
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

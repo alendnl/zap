@@ -64,7 +64,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
   onClose,
   student,
   onSignInClick,
-  faceAuthEnabled = true,
+  faceAuthEnabled = false,
   onOpenAddFace,
 }) => {
   const toast = useToast();
@@ -669,13 +669,13 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
       title={
         <span className="inline-flex items-center gap-2">
           <QrCode className="w-4 h-4 text-[var(--accent)]" />
-          <span>Attendance (2-Step Auth)</span>
+          <span>{faceAuthEnabled ? "Attendance (2-Step Auth)" : "Attendance"}</span>
         </span>
       }
       subtitle={
         student
           ? `${student.name} · ${student.email} · ${student.studentId}`
-          : "Sign in to scan classroom QR codes and verify your face"
+          : faceAuthEnabled ? "Sign in to scan classroom QR codes and verify your face" : "Sign in to scan classroom QR codes"
       }
     >
       {!student ? (
@@ -875,7 +875,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[var(--muted)] shrink-0">Verification</span>
                         <Badge variant="accent" className="font-mono">
-                          {scanResult.record.verificationMethod || "QR+FACE"}
+                          {scanResult.record.verificationMethod || (faceAuthEnabled ? "QR+FACE" : "QR")}
                           {typeof scanResult.record.faceMatchScore === "number"
                             ? ` (${scanResult.record.faceMatchScore}%)`
                             : ""}
@@ -1074,7 +1074,7 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                           <span className="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-white text-center">
                             {verifyingQr
                               ? "Validating QR..."
-                              : "Step 1: Scan classroom QR code"}
+                              : faceAuthEnabled ? "Step 1: Scan classroom QR code" : "Scan classroom QR code"}
                           </span>
                         </div>
                       )}
@@ -1159,7 +1159,9 @@ export const StudentAttendanceModal: React.FC<StudentAttendanceModalProps> = ({
                     )}
 
                     <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--inset)] px-3.5 py-2.5 text-[11px] text-[var(--muted)]">
-                      Step 1 validates the rolling QR. Step 2 confirms your face signature before marking present.
+                      {faceAuthEnabled
+                        ? "Step 1 validates the rolling QR. Step 2 confirms your face signature before marking present."
+                        : "Scanning the rolling QR marks you present."}
                     </div>
                   </>
                 )}

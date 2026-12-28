@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_FACE_AUTH_ENABLED } from "@/config/attendance";
 import { adminApi } from "@/services/adminApi";
 import { AUTH_CHANGE_EVENT, authApi, getStoredStudent, setStoredStudent } from "@/services/authApi";
 import type { Student } from "@/types/auth";
@@ -104,7 +105,7 @@ export function useAuthSession(
   }, [authInitializing, skipAdminCheck, student?.email, verifyAdmin]);
 
   useEffect(() => {
-    if (authInitializing || !student?.email) {
+    if (!DEFAULT_FACE_AUTH_ENABLED || authInitializing || !student?.email) {
       syncedFaceKeyRef.current = "";
       setFaceChecking(false);
       return;

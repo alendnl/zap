@@ -16,6 +16,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { ATTENDANCE_ENABLED } from "@/config/attendance";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -69,6 +70,7 @@ const MODULE_ROWS: Array<{
   { id: "attendance", title: "Attendance Studio", pillar: "Author Studio", description: "Run 5–20s rolling QR attendance sessions with FCFS caps and student-wise reports.", href: "/admin/attendance", actionLabel: "Open Studio", icon: QrCode },
   { id: "load-test", title: "Load Testing Studio", pillar: "Load Testing", description: "In-browser REST API and compiler sandbox stress runner locked to QA lower DB isolation.", href: "/admin/load-test", actionLabel: "Launch Studio", icon: Flame, qaOnly: true },
 ];
+const VISIBLE_MODULES = MODULE_ROWS.filter((row) => row.id !== "attendance" || ATTENDANCE_ENABLED);
 
 const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }> = ({ student, onLogout }) => {
   const toast = useToast();
@@ -156,10 +158,10 @@ const AdminOverviewContent: React.FC<{ student: Student; onLogout: () => void }>
               <h2 className="text-sm font-semibold text-[var(--ink)]">Platform Module Directory</h2>
               <p className="text-[11px] text-[var(--muted)]">Observe telemetry, Author Studio content, and QA Load Testing.</p>
             </div>
-            <span className="text-[11px] font-mono text-[var(--subtle)]">{MODULE_ROWS.length} modules</span>
+            <span className="text-[11px] font-mono text-[var(--subtle)]">{VISIBLE_MODULES.length} modules</span>
           </div>
           <div className="divide-y divide-[var(--border)]">
-            {MODULE_ROWS.map((row) => {
+            {VISIBLE_MODULES.map((row) => {
               const Icon = row.icon;
               return (
                 <div key={row.id} className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3.5 hover:bg-[var(--surface-hover)] transition-colors">

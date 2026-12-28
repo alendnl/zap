@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from app.config import get_settings
 from app.db.mongodb import get_database
 from app.auth.models import (
     StudentSignUpRequest,
@@ -82,6 +83,8 @@ def enroll_face(
     payload: FaceEnrollRequest,
     service: AuthService = Depends(get_auth_service),
 ):
+    if not get_settings().ENABLE_FACE_AUTH:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The face check is turned off.")
     try:
         return service.enroll_face(
             face_signature=payload.faceSignature,

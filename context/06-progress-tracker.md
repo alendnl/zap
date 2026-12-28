@@ -8,7 +8,8 @@ Last checked against the code: 28 December 2026.
 |---|---|
 | Practice, playground, question bank | Live |
 | Contests with proctoring, analytics and late results | Live |
-| MCQ bank, live quiz, attendance with QR and face | Live |
+| MCQ bank, live quiz | Live |
+| Attendance with QR and face check | Built, turned off until it is needed (`ZAP-FE/src/config/attendance.ts`). Its API stays |
 | Load test page on the lower database | Live |
 | New judge in Go | Live for everyone since 28 December 2026 |
 | Old Python executor | Still deployed as the fallback |
@@ -18,7 +19,8 @@ Last checked against the code: 28 December 2026.
 | What | Where |
 |---|---|
 | Remove the old executor | Task 15 of the [build plan](../docs/architecture/judge-build-plan.md) |
-| Turn on file storage for big tests (`TEST_STORAGE_ENABLED`, off today) and move the existing ones | Task 16 of the same plan, [API and database](../docs/backend/api-and-database.md#big-tests) |
+| Turn on file storage for big tests (`TEST_STORAGE_ENABLED`, off today) and let the questions point to it. The 128 existing big tests are already copied. First the old API in `us-central1` must get no more traffic: it cannot read stored tests | Task 16 of the same plan, [API and database](../docs/backend/api-and-database.md#big-tests) |
+| Let the API read `paper` of cleaned attempts, then clean the contests that are still published, once they are completed | [API and database](../docs/backend/api-and-database.md) |
 | Decide what happens with `PROGRAM` mode and `LINES` output, which the judge ignores | [`ZAP-JUDGE/README.md`](../ZAP-JUDGE/README.md) |
 
 ## 3. Known gaps

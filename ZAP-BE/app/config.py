@@ -77,8 +77,9 @@ class Settings(BaseSettings):
     # 300 is 5 runs a minute for each of 60 students behind one school address.
     COMPILER_RATE_LIMIT_PER_MINUTE: int = 300
 
-    # Two-step attendance face recognition feature flag (toggleable on/off)
-    ENABLE_FACE_AUTH: bool = True
+    # Face check of the attendance. Off: only the QR code is needed, and no face data is accepted.
+    # The website has its own switch, NEXT_PUBLIC_ENABLE_FACE_AUTH.
+    ENABLE_FACE_AUTH: bool = False
 
     # Isolated Live Quiz feature flag (toggleable on/off without affecting other modules)
     ENABLE_LIVE_QUIZ: bool = True
