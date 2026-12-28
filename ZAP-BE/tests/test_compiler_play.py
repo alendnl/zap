@@ -188,6 +188,20 @@ def test_rate_limit_window_and_setting(settings, monkeypatch):
         limiter.check("a")
 
 
+def test_reset_also_starts_a_new_window(settings, monkeypatch):
+    # Otherwise the minute of an earlier test can end in the middle of the next one.
+    settings(COMPILER_RATE_LIMIT_PER_MINUTE=1)
+    limiter, now = rate_limiter.CompilerRateLimiter(), [1000.0]
+    monkeypatch.setattr(rate_limiter.time, "monotonic", lambda: now[0])
+    limiter.check("a")
+    now[0] += 59
+    limiter.reset()
+    limiter.check("a")
+    now[0] += 1
+    with pytest.raises(rate_limiter.HTTPException):
+        limiter.check("a")
+
+
 def test_rate_limit_also_with_the_old_executor_and_apart_from_submissions(settings):
     from app.submissions.rate_limiter import get_submission_rate_limiter
     settings(COMPILER_RATE_LIMIT_PER_MINUTE=1)

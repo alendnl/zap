@@ -58,6 +58,7 @@ class CompilerRateLimiter:
 
     def reset(self) -> None:
         with self._lock:
+            self._window_start = 0.0
             self._runs.clear()
 
 
