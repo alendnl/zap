@@ -3,7 +3,7 @@ import mongomock
 import pytest
 
 from app.config import Settings
-from app.db.mongodb import get_database_for_env
+from app.db.mongodb import db_manager, get_database_for_env
 
 
 def test_env_file_is_not_read(tmp_path, monkeypatch):
@@ -16,5 +16,8 @@ def test_env_file_is_not_read(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("env", ["production", "qa"])
-def test_database_is_in_memory(env):
+def test_database_is_in_memory(env, monkeypatch):
+    # Other tests leave their own database here, so start without one.
+    monkeypatch.setattr(db_manager, "dbs", {})
+    monkeypatch.setattr(db_manager, "clients", {})
     assert isinstance(get_database_for_env(env), mongomock.Database)
