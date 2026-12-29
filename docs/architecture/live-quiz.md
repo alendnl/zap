@@ -32,7 +32,7 @@ flowchart LR
 | `quizzes` | A quiz with its questions. After the end also `result`: the times, numbers for each question, the first 10 |
 | `quiz_results` | One player in one quiz, with all answers. `_id` is `<quizId>:<userId>`, so saving twice makes no double |
 
-`zap-quiz-tool indexes` makes the indexes, a deploy does not. The collections `live_quizzes`, `live_quiz_participants` and `live_quiz_responses` are from the first version, which was part of the API. Only `zap-quiz-tool migrate` and `check` read them.
+`zap-quiz-tool indexes` makes the indexes, a deploy does not. The collections `live_quizzes`, `live_quiz_participants` and `live_quiz_responses` were from the first version, which was part of the API. They were moved over and then dropped from production on 29 December 2026, after a backup.
 
 **Redis**, all keys begin with `quiz:{<quizId>}:`
 

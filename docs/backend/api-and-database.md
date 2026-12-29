@@ -107,7 +107,7 @@ The live quiz is not in the API. It has [its own service](../architecture/live-q
 | `contest_papers` | Contest questions stored once per version per contest (`_id`: `<contestId>:<sha256[:24]>`, indexed on `contestId`). Written only if missing and never overwritten; deleted when the contest is deleted |
 | `attendance_sessions`, `attendance_records`, `attendance_attempt_logs`, `attendance_challenges` | A class, a mark, a try, an open first step |
 | `quizzes`, `quiz_results` | A live quiz, and one player's result. Written only by [`zap-quiz`](../architecture/live-quiz.md) |
-| `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | The live quiz of the first version. Nothing uses them any more |
+| `live_quizzes`, `live_quiz_participants`, `live_quiz_responses` | The live quiz of the first version. Dropped from production on 29 December 2026, after a backup |
 | `load_test_configs`, `load_test_runs` | Load tests, only in the lower database |
 
 The fields are in the `models.py` of each folder. New fields are optional and have a default.
