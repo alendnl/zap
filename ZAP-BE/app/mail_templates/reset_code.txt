@@ -1,9 +1,13 @@
 Hi {first_name},
 
-Use this code to reset your ZAP password:
+Enter this 6-digit code on ZAP to choose a new password:
 
 {code}
 
-It works for 5 minutes.
+This code expires in 5 minutes.
 
-If you did not ask for this, you can ignore this mail. Your password stays the same.
+If you did not request a password reset, you can safely ignore this email. Your password will not change.
+
+--
+ZAP - Online Judge & Assessments
+This is an automated message. Please do not reply.
