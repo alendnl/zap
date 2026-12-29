@@ -77,7 +77,7 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
     setLoading(true);
     setError(null);
     try {
-      setQuestions((await questionsApi.list(undefined, true)) || []);
+      setQuestions((await questionsApi.listAll(undefined, true)) || []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load questions.");
     } finally {

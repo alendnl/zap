@@ -76,6 +76,34 @@ export const questionsApi = {
     };
   },
 
+  /** Fetches every summary page (limit 100 per call, capped at 20 pages / 2,000 items)
+   * so admin bank counts/search and large catalogs are never cut off at 100. */
+  listAll: async (
+    status?: string,
+    summary: boolean = true,
+    signal?: AbortSignal
+  ): Promise<QuestionSummary[]> => {
+    const PAGE_SIZE = 100;
+    const MAX_PAGES = 20;
+    if (!summary) {
+      return questionsApi.list(status, false, undefined, PAGE_SIZE, undefined, undefined, signal);
+    }
+    const first = await questionsApi.listPage({ status, page: 1, limit: PAGE_SIZE }, signal);
+    const seen = new Set(first.items.map((q) => q.id));
+    const all: QuestionSummary[] = [...first.items];
+    const lastPage = Math.min(first.totalPages, MAX_PAGES);
+    for (let page = 2; page <= lastPage; page += 1) {
+      const next = await questionsApi.listPage({ status, page, limit: PAGE_SIZE }, signal);
+      for (const item of next.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          all.push(item);
+        }
+      }
+    }
+    return all;
+  },
+
   get: (id: string, includeHidden: boolean = false, signal?: AbortSignal): Promise<Question> =>
     api.get(`/api/v1/questions/${encodeURIComponent(id)}${includeHidden ? "?include_hidden=true" : ""}`, {
       signal,

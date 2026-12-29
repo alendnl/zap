@@ -497,7 +497,7 @@ class QuestionService:
                     ),
                 }
             },
-            {"$sort": {"createdAt": -1}},
+            {"$sort": {"createdAt": -1, "_id": 1}},
         ]
         if page is not None and limit is not None:
             pipeline.append({"$skip": (page - 1) * effective_limit})
@@ -528,7 +528,7 @@ class QuestionService:
                 doc.pop("testCases", None)
                 questions.append(QuestionSummary(**doc))
         else:
-            pipeline = [{"$match": query}, {"$sort": {"createdAt": -1}}]
+            pipeline = [{"$match": query}, {"$sort": {"createdAt": -1, "_id": 1}}]
             if page is not None and limit is not None:
                 pipeline.append({"$skip": (page - 1) * effective_limit})
             pipeline.append({"$limit": effective_limit})

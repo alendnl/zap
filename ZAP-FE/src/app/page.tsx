@@ -91,7 +91,7 @@ export default function Home() {
 
   const questionsQuery = useQuery({
     queryKey: queryKeys.questions.list({ status: "PUBLISHED", summary: true }),
-    queryFn: ({ signal }) => questionsApi.list("PUBLISHED", true, undefined, undefined, undefined, undefined, signal),
+    queryFn: ({ signal }) => questionsApi.listAll("PUBLISHED", true, signal),
     enabled: Boolean(student),
   });
   const questions = questionsQuery.data ?? [];
