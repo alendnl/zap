@@ -477,7 +477,7 @@ jobs:
       # it and this file say the same. In an emergency: docs/infrastructure/turn-judge-off.md
       JUDGE_V2_ENABLED: "true"       # everyone
       JUDGE_V2_QA_ENABLED: "true"    # the lower database
-      TEST_STORAGE_ENABLED: "false"  # save new big tests in file storage
+      TEST_STORAGE_ENABLED: "true"   # save new big tests in file storage
       CONTEST_PAPERS_ENABLED: "true" # store shared question versions in contest_papers
       # Settings that go with them. They stay set when the switches are off.
       TEST_STORAGE_BUCKET: zap-platform-prod-question-tests
