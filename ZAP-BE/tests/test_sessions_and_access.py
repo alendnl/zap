@@ -367,3 +367,13 @@ def test_complete_contest_flow_with_two_different_logins(mock_db):
     assert analytics.status_code == 200
     assert analytics.json()["totalSubmissions"] == 2
 
+
+def test_deleted_user_with_active_session_returns_401(mock_db):
+    user, token = create_user_and_token(mock_db, email="ghost@example.com", name="Ghost User")
+    deleted = mock_db.users.delete_one({"id": user["id"]})
+    assert deleted.deleted_count == 1
+
+    res = client.get("/api/v1/auth/me", headers=auth_headers(token))
+    assert res.status_code == 401
+    assert res.json()["detail"] == "Please sign in again."
+

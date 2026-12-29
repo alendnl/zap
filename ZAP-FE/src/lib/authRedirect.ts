@@ -13,6 +13,7 @@ export function sanitizeNextPath(value: string | null | undefined): string {
   try {
     const parsed = new URL(trimmed, "https://zap.invalid");
     if (parsed.origin !== "https://zap.invalid") return "/";
+    if (parsed.pathname.replace(/\/+$/, "") === "/login") return "/";
     const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`;
     if (!normalized.startsWith("/") || normalized.startsWith("//") || normalized.startsWith("/\\")) {
       return "/";

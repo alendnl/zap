@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { StudentAuthView } from "@/components/StudentAuthView";
 import { sanitizeNextPath } from "@/lib/authRedirect";
@@ -39,7 +39,6 @@ function buildPostLoginUrl(searchParams: URLSearchParams): string {
 }
 
 function LoginContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const problemParam = searchParams.get("problem") || searchParams.get("id");
   const initialMode =
@@ -61,7 +60,8 @@ function LoginContent() {
       .me(controller.signal)
       .then(() => {
         if (!controller.signal.aborted) {
-          router.replace(destination);
+          // Full navigation bypasses stalled App Router transitions off /login.
+          window.location.replace(destination);
         }
       })
       .catch((err: { status?: number }) => {
@@ -71,7 +71,7 @@ function LoginContent() {
         }
       });
     return () => controller.abort();
-  }, [router, destination]);
+  }, [destination]);
 
   return (
     <StudentAuthView
@@ -80,7 +80,8 @@ function LoginContent() {
       initialEmail={initialEmail}
       passwordChanged={passwordChanged}
       onSuccess={() => {
-        router.replace(destination);
+        // Full navigation bypasses stalled App Router transitions off /login.
+        window.location.replace(destination);
       }}
     />
   );

@@ -193,7 +193,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setStudent(stored);
-      if (verifiedTokenRef.current !== token && !isPublicPath(pathname)) {
+      // authApi.me() dispatches AUTH_CHANGE_EVENT before verifySession sets verifiedTokenRef.
+      if (
+        verifiedTokenRef.current !== token &&
+        verifyingRef.current !== token &&
+        !isPublicPath(pathname)
+      ) {
         void verifySession(true);
       }
     };

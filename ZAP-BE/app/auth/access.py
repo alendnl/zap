@@ -159,6 +159,8 @@ def current_user(request: Request, db=Depends(get_database)) -> StudentProfile:
         {"$or": [{"id": user_id}, {"_id": user_id}]},
         AUTH_USER_PROJECTION,
     )
+    if not user_doc:
+        raise _unauthorized()
     user_id_value = str(user_doc.get("id") or user_doc.get("_id") or "")
     if not user_id_value or not user_doc.get("email"):
         raise _unauthorized()

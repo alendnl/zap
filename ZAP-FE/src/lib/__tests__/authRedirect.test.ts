@@ -29,6 +29,16 @@ test("handles empty and whitespace inputs", () => {
   assert.equal(sanitizeNextPath("/foo\r\nbar"), "/");
 });
 
+test("rejects /login paths to prevent post-login redirect loops", () => {
+  assert.equal(sanitizeNextPath("/login"), "/");
+  assert.equal(sanitizeNextPath("/login/"), "/");
+  assert.equal(sanitizeNextPath("/login?next=%2Fadmin"), "/");
+  assert.equal(sanitizeNextPath("/login#top"), "/");
+  assert.equal(sanitizeNextPath("/login-help"), "/login-help");
+  assert.equal(buildLoginHref("/login"), "/login");
+  assert.equal(buildLoginHref("/login?next=%2Fadmin"), "/login");
+});
+
 test("buildLoginHref omits next for root and encodes relative paths", () => {
   assert.equal(buildLoginHref("/"), "/login");
   assert.equal(buildLoginHref("https://evil.com"), "/login");
