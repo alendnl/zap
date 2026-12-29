@@ -478,6 +478,7 @@ jobs:
       JUDGE_V2_ENABLED: "true"       # everyone
       JUDGE_V2_QA_ENABLED: "true"    # the lower database
       TEST_STORAGE_ENABLED: "false"  # save new big tests in file storage
+      CONTEST_PAPERS_ENABLED: "true" # store shared question versions in contest_papers
       # Settings that go with them. They stay set when the switches are off.
       TEST_STORAGE_BUCKET: zap-platform-prod-question-tests
       JUDGE_QUEUE_NAME: zap-judge
@@ -601,7 +602,7 @@ jobs:
 
           API_SWITCHES="$(./infra/scripts/api-switches.sh)"
           echo "  Switches: ${API_SWITCHES}"
-          API_SETTINGS="${API_SWITCHES}~JUDGE_QUEUE_NAME=${JUDGE_QUEUE_NAME}~JUDGE_URL=${JUDGE_URL}~JUDGE_PLAY_URL=${JUDGE_PLAY_URL}~COMPILER_RATE_LIMIT_PER_MINUTE=${COMPILER_RATE_LIMIT_PER_MINUTE}${TEST_STORAGE_BUCKET:+~TEST_STORAGE_BUCKET=${TEST_STORAGE_BUCKET}}"
+          API_SETTINGS="${API_SWITCHES}~JUDGE_QUEUE_NAME=${JUDGE_QUEUE_NAME}~JUDGE_URL=${JUDGE_URL}~JUDGE_PLAY_URL=${JUDGE_PLAY_URL}~COMPILER_RATE_LIMIT_PER_MINUTE=${COMPILER_RATE_LIMIT_PER_MINUTE}~CONTEST_PAPERS_ENABLED=${CONTEST_PAPERS_ENABLED}${TEST_STORAGE_BUCKET:+~TEST_STORAGE_BUCKET=${TEST_STORAGE_BUCKET}}"
 
           # --------------------------------------------------------------------
           # MANUAL COMMENT / UNCOMMENT ALTERNATIVE:

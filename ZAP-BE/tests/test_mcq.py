@@ -242,24 +242,23 @@ def test_mcq_summary_code_language_updated_at_and_global_counts():
     assert match["codeLanguage"] == "cpp"
     assert match["updatedAt"] is not None
 
-    # Check /mcq/counts and /api/v1/mcq/counts
-    for counts_path in ("/mcq/counts", "/api/v1/mcq/counts"):
-        counts_res = client.get(counts_path)
-        assert counts_res.status_code == 200
-        counts = counts_res.json()
-        assert counts["total"] == 3
-        assert counts["byCategory"] == {
-            "DSA": 1,
-            "DBMS": 0,
-            "NETWORKS": 0,
-            "OOPS": 0,
-            "OS": 1,
-            "GENERAL": 1,
-        }
-        assert counts["byStatus"] == {
-            "PUBLISHED": 1,
-            "DRAFT": 1,
-            "ARCHIVED": 1,
-        }
+    # Check /api/v1/mcq/counts (legacy /mcq/counts alias removed)
+    counts_res = client.get("/api/v1/mcq/counts")
+    assert counts_res.status_code == 200
+    counts = counts_res.json()
+    assert counts["total"] == 3
+    assert counts["byCategory"] == {
+        "DSA": 1,
+        "DBMS": 0,
+        "NETWORKS": 0,
+        "OOPS": 0,
+        "OS": 1,
+        "GENERAL": 1,
+    }
+    assert counts["byStatus"] == {
+        "PUBLISHED": 1,
+        "DRAFT": 1,
+        "ARCHIVED": 1,
+    }
 
 

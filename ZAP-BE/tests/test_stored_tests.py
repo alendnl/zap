@@ -285,8 +285,9 @@ def test_students_see_nothing_of_hidden_tests(db, monkeypatch):
     hidden = db.questions.find_one({})["testCases"][1]["stored"]["object"]
     read, opened = stored_tests._read, []
     monkeypatch.setattr(stored_tests, "_read", lambda name: opened.append(name) or read(name))
-    for r in (client.get("/api/v1/questions"), client.get("/api/v1/questions?summary=false"), client.get("/questions?summary=false&page=1&limit=5"),
-              client.get(f"/api/v1/questions/{q['id']}"), client.get("/questions/q")):
+    for r in (client.get("/api/v1/questions"), client.get("/api/v1/questions?summary=false"),
+              client.get("/api/v1/questions?summary=false&page=1&limit=5"),
+              client.get(f"/api/v1/questions/{q['id']}")):
         assert r.status_code == 200
         for secret in ("hhhh", "SECRET", "stored", "54321", hidden, '"h"'):
             assert secret not in r.text

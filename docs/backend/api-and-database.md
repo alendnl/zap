@@ -18,7 +18,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | The website hides attendance (`NEXT_PUBLIC_ENABLE_ATTENDANCE`). These calls still work, but the face check is off: `ENABLE_FACE_AUTH=true` turns it on, together with `NEXT_PUBLIC_ENABLE_FACE_AUTH=true` on the website |
 | `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | Split into `service.py` (facade + `is_admin`), `overview.py` (60 s single-flight overview & question difficulty map), `users.py` (one aggregation), and `user_detail.py` (one `$in` lookup, 15 slim subs) |
 
-`questions`, `mcq` and `contests` also answer without `/api/v1`, for old callers. Use the full path.
+All endpoints live under `/api/v1`.
 
 ## Things to know
 
@@ -74,7 +74,7 @@ Allowed: `timeMs` 100 to 30000, `memoryMb` 16 to 1536, `outputKb` 1 to 16384. A 
 - A contest is `DRAFT`, `PUBLISHED`, `COMPLETED` or `ARCHIVED`. Students see a completed one only if they took it. `targetCollege` and `targetEmails` limit who sees it.
 - **Marks**: MCQs are counted against all MCQs of the attempt. A coding question gives the share of hidden tests passed by its best Submit. With both sections, each counts half of the total.
 - `POST /api/v1/contests/{id}/sync` accepts both legacy single deltas (`mcqDelta`, `reviewDelta`, `codingDelta`, `proctoringDelta`) and batched lists (`mcqDeltas`, `reviewDeltas`, `codingDeltas`, `proctoringDeltas`). Newest entry wins per question.
-- `CONTEST_PAPERS_ENABLED` (default `false`) switches whether new attempts write `paper` references into `contest_papers` or embedded copies. Reading always understands both, and `papers.py` caches pools and paper docs for 30 s.
+- `CONTEST_PAPERS_ENABLED` (default `false` in `config.py`, set to `"true"` in `.github/workflows/ci.yml`) switches whether new attempts write `paper` references into `contest_papers` or embedded copies. Reading always understands both, and `papers.py` caches pools and paper docs for 30 s.
 - `GET /api/v1/contests/{id}/analytics` computes all statistics from one projected MongoDB read (no `sourceCode`, `statement`, tests, or full question lists).
 - `POST /api/v1/contests/{id}/start` and `/sync` also return `endsAt` and `serverNow`, the student's end and the time now by the server's clock.
 - `POST /api/v1/contests/{id}/submit` finishes the contest. With `onlyIfEnded: true` it answers 409 with `endsAt` and `serverNow` if there is time left. The result has `pendingSubmits` (ids still running; empty means final), and each question `pending` and `systemError`. New question states: `CHECKING` (nothing finished yet) and `ATTEMPTED` (code typed, no Submit).

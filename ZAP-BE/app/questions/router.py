@@ -25,7 +25,6 @@ def get_question_service(db=Depends(get_database)) -> QuestionService:
     return QuestionService(db)
 
 
-@router.get("/questions", response_model=Union[List[QuestionSummary], List[Question]])
 @router.get("/api/v1/questions", response_model=Union[List[QuestionSummary], List[Question]])
 def list_questions(
     response: Response,
@@ -62,7 +61,6 @@ def list_questions(
     return result
 
 
-@router.get("/questions/{question_id}", response_model=Union[AdminQuestionDetail, Question])
 @router.get("/api/v1/questions/{question_id}", response_model=Union[AdminQuestionDetail, Question])
 def get_question(
     question_id: str,
@@ -100,7 +98,6 @@ def get_question(
     return question
 
 
-@router.get("/questions/{question_id}/tests/{test_id}", response_model=TestCaseTextResponse)
 @router.get("/api/v1/questions/{question_id}/tests/{test_id}", response_model=TestCaseTextResponse)
 def get_question_test_case(
     question_id: str,
@@ -117,7 +114,6 @@ def get_question_test_case(
     return result
 
 
-@router.post("/questions/starter-code", response_model=Dict[str, str])
 @router.post("/api/v1/questions/starter-code", response_model=Dict[str, str])
 def build_starter_code(
     payload: IOSchema,
@@ -126,7 +122,6 @@ def build_starter_code(
     return generate_starter_code(payload)
 
 
-@router.post("/questions", response_model=Question, status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/questions", response_model=Question, status_code=status.HTTP_201_CREATED)
 def create_question(
     payload: QuestionCreate,
@@ -148,7 +143,6 @@ def create_question(
         )
 
 
-@router.put("/questions/{question_id}", response_model=Question)
 @router.put("/api/v1/questions/{question_id}", response_model=Question)
 def update_question(
     question_id: str,
@@ -183,7 +177,6 @@ def update_question(
     return updated
 
 
-@router.delete("/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
 @router.delete("/api/v1/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_question(
     question_id: str,

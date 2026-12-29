@@ -52,7 +52,6 @@ def _owns_contest_session(db, contest_id: str, session_id: str, user: StudentPro
     return (sid and user_matches_identifier(user, sid)) or (email and email.lower() == user.email.lower())
 
 
-@router.get("/contests", response_model=Union[List[ContestSummary], List[Contest]])
 @router.get("/api/v1/contests", response_model=Union[List[ContestSummary], List[Contest]])
 def list_contests(
     status: Optional[str] = Query(None, description="Filter by status (PUBLISHED, COMPLETED, DRAFT, ARCHIVED, or comma-separated)"),
@@ -79,7 +78,6 @@ def list_contests(
     return [c.model_copy(update={"targetEmails": []}) for c in contests]
 
 
-@router.get("/contests/{contest_id_or_slug}", response_model=Contest)
 @router.get("/api/v1/contests/{contest_id_or_slug}", response_model=Contest)
 def get_contest(
     contest_id_or_slug: str,
@@ -108,7 +106,6 @@ def get_contest(
     return contest
 
 
-@router.post("/contests", response_model=Contest, status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/contests", response_model=Contest, status_code=status.HTTP_201_CREATED)
 def create_contest(
     payload: ContestCreate,
@@ -118,7 +115,6 @@ def create_contest(
     return service.create_contest(payload, created_by=admin_email)
 
 
-@router.put("/contests/{contest_id}", response_model=Contest)
 @router.put("/api/v1/contests/{contest_id}", response_model=Contest)
 def update_contest(
     contest_id: str,
@@ -135,7 +131,6 @@ def update_contest(
     return updated
 
 
-@router.delete("/contests/{contest_id}", status_code=status.HTTP_204_NO_CONTENT)
 @router.delete("/api/v1/contests/{contest_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_contest(
     contest_id: str,
@@ -151,7 +146,6 @@ def delete_contest(
     return None
 
 
-@router.post("/contests/{contest_id_or_slug}/start", response_model=ContestStartResponse)
 @router.post("/api/v1/contests/{contest_id_or_slug}/start", response_model=ContestStartResponse)
 def start_contest(
     contest_id_or_slug: str,
@@ -175,7 +169,6 @@ def start_contest(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.post("/contests/{contest_id_or_slug}/sync")
 @router.post("/api/v1/contests/{contest_id_or_slug}/sync")
 def sync_contest(
     contest_id_or_slug: str,
@@ -199,7 +192,6 @@ def sync_contest(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.post("/contests/{contest_id_or_slug}/submit", response_model=ContestSubmitResponse)
 @router.post("/api/v1/contests/{contest_id_or_slug}/submit", response_model=ContestSubmitResponse)
 def submit_contest(
     contest_id_or_slug: str,
@@ -252,7 +244,6 @@ def get_contest_result(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.get("/contests/{contest_id_or_slug}/analytics", response_model=ContestAnalyticsResponse)
 @router.get("/api/v1/contests/{contest_id_or_slug}/analytics", response_model=ContestAnalyticsResponse)
 def get_contest_analytics(
     contest_id_or_slug: str,
@@ -281,7 +272,6 @@ def get_contest_analytics(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.get("/contests/{contest_id_or_slug}/submissions", response_model=ContestSubmissionsResponse)
 @router.get("/api/v1/contests/{contest_id_or_slug}/submissions", response_model=ContestSubmissionsResponse)
 def get_contest_submissions(
     contest_id_or_slug: str,
@@ -308,7 +298,6 @@ def get_contest_submissions(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.get("/contests/{contest_id_or_slug}/submissions/{student_id_or_sub_id}")
 @router.get("/api/v1/contests/{contest_id_or_slug}/submissions/{student_id_or_sub_id}")
 def get_contest_candidate_submission(
     contest_id_or_slug: str,
@@ -328,7 +317,6 @@ def get_contest_candidate_submission(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.delete("/contests/{contest_id_or_slug}/submissions/{student_id_or_sub_id}")
 @router.delete("/api/v1/contests/{contest_id_or_slug}/submissions/{student_id_or_sub_id}")
 def reset_contest_candidate_submission(
     contest_id_or_slug: str,

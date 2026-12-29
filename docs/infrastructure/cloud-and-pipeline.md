@@ -128,7 +128,7 @@ A new test binary must be added to a shard of `judge-sandbox-tests`; a new test 
 - **If the services do not exist yet**, it only builds the image and shows a warning with the command that creates them. With a switch on in `ci.yml` it fails instead.
 - **"The judge of this commit is not live, and its tests did not run this time"**: an earlier run with a change of the judge failed. Start the workflow by hand on `main` with the target `all`.
 
-**Switches** are in `ci.yml`, in the `env` of `deploy`: `JUDGE_V2_ENABLED`, `JUDGE_V2_QA_ENABLED` and `TEST_STORAGE_ENABLED`, with the settings that belong to them. Every deploy of the API sets them. `infra/scripts/api-switches.sh` makes one exception: if somebody changed a switch by hand after the last deploy, the live value stays, with a warning, until it and `ci.yml` are the same. For this, the variable `PIPELINE_SWITCHES` on `zap-api` remembers what the pipeline set. In an emergency: [Turn the new judge off](turn-judge-off.md).
+**Switches** are in `ci.yml`, in the `env` of `deploy`: `JUDGE_V2_ENABLED`, `JUDGE_V2_QA_ENABLED` and `TEST_STORAGE_ENABLED`, with the settings that belong to them (plus `CONTEST_PAPERS_ENABLED`, set directly to `"true"` in `API_SETTINGS`). Every deploy of the API sets them. `infra/scripts/api-switches.sh` makes one exception: if somebody changed a switch by hand after the last deploy, the live value stays, with a warning, until it and `ci.yml` are the same. For this, the variable `PIPELINE_SWITCHES` on `zap-api` remembers what the pipeline set. In an emergency: [Turn the new judge off](turn-judge-off.md).
 
 ### 3.5 The Live Quiz in the Pipeline
 

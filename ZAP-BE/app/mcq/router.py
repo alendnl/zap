@@ -39,7 +39,6 @@ def get_mcq_service(db=Depends(get_database)) -> MCQService:
     return MCQService(db)
 
 
-@router.get("/mcq/counts", response_model=MCQCountsResponse)
 @router.get("/api/v1/mcq/counts", response_model=MCQCountsResponse)
 def get_mcq_counts(
     _admin: StudentProfile = Depends(require_admin),
@@ -48,7 +47,6 @@ def get_mcq_counts(
     return service.get_counts()
 
 
-@router.get("/mcq/questions", response_model=Union[List[MCQQuestionSummary], List[MCQQuestion]])
 @router.get("/api/v1/mcq/questions", response_model=Union[List[MCQQuestionSummary], List[MCQQuestion]])
 def list_mcq_questions(
     response: Response,
@@ -84,7 +82,6 @@ def list_mcq_questions(
     return result
 
 
-@router.get("/mcq/questions/{question_id}", response_model=MCQQuestion)
 @router.get("/api/v1/mcq/questions/{question_id}", response_model=MCQQuestion)
 def get_mcq_question(
     question_id: str,
@@ -107,7 +104,6 @@ def get_mcq_question(
     return question
 
 
-@router.post("/mcq/questions", response_model=MCQQuestion, status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/mcq/questions", response_model=MCQQuestion, status_code=status.HTTP_201_CREATED)
 def create_mcq_question(
     payload: MCQQuestionCreate,
@@ -138,7 +134,6 @@ def create_mcq_question(
     return service.create_question(payload)
 
 
-@router.put("/mcq/questions/{question_id}", response_model=MCQQuestion)
 @router.put("/api/v1/mcq/questions/{question_id}", response_model=MCQQuestion)
 def update_mcq_question(
     question_id: str,
@@ -166,7 +161,6 @@ def update_mcq_question(
     return updated
 
 
-@router.delete("/mcq/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
 @router.delete("/api/v1/mcq/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_mcq_question(
     question_id: str,
