@@ -1,0 +1,1233 @@
+{
+ "displayName": "ZAP overview",
+ "mosaicLayout": {
+  "columns": 48,
+  "tiles": [
+   {
+    "xPos": 0,
+    "yPos": 0,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "All services",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 3,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Instances running, all services (stacked)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 3,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Requests per second",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_RATE",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests/s"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 19,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Errors: 4xx and 5xx per second",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\") AND metric.label.response_code_class=one_of(\"4xx\",\"5xx\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_RATE",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.service_name",
+            "metric.label.response_code_class"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name} ${metric.labels.response_code_class}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "errors/s"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 19,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Response time, slowest 5% (p95)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/request_latencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "ms"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 35,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "CPU used, busiest instances (p95)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 35,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Memory used (p95)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.service_name}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 51,
+    "width": 16,
+    "height": 16,
+    "widget": {
+     "title": "Submissions waiting in the queue",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"cloudtasks.googleapis.com/queue/depth\" AND resource.type=\"cloud_tasks_queue\" AND resource.label.queue_id=one_of(\"zap-judge\",\"zap-submissions\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.queue_id"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.queue_id}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "tasks"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 16,
+    "yPos": 51,
+    "width": 16,
+    "height": 16,
+    "widget": {
+     "title": "Queue: deliveries per second",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"cloudtasks.googleapis.com/queue/task_attempt_count\" AND resource.type=\"cloud_tasks_queue\" AND resource.label.queue_id=one_of(\"zap-judge\",\"zap-submissions\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_RATE",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.queue_id"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.queue_id}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "tasks/s"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 67,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "API (zap-api)",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 70,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "API: instances (active, idle)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-api\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "metric.label.state"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${metric.labels.state}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 12,
+    "yPos": 70,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "API: requests at once on one instance",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/max_request_concurrencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-api\" AND metric.label.state=\"active\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "busiest instance"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 70,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "API: CPU used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-api\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "CPU p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 36,
+    "yPos": 70,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "API: memory used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-api\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "memory p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 84,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "Judge (Submit) (zap-judge)",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 87,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Judge (Submit): instances (active, idle)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "metric.label.state"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${metric.labels.state}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 12,
+    "yPos": 87,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Judge (Submit): requests at once on one instance",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/max_request_concurrencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge\" AND metric.label.state=\"active\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "busiest instance"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 87,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Judge (Submit): CPU used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "CPU p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 36,
+    "yPos": 87,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Judge (Submit): memory used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "memory p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 101,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "Compiler (Run) (zap-judge-play)",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 104,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Compiler (Run): instances (active, idle)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge-play\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "metric.label.state"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${metric.labels.state}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 12,
+    "yPos": 104,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Compiler (Run): requests at once on one instance",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/max_request_concurrencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge-play\" AND metric.label.state=\"active\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "busiest instance"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 104,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Compiler (Run): CPU used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge-play\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "CPU p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 36,
+    "yPos": 104,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Compiler (Run): memory used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-judge-play\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "memory p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 118,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "Live quiz (zap-quiz)",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 121,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Live quiz: instances (active, idle)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-quiz\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "metric.label.state"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${metric.labels.state}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 12,
+    "yPos": 121,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Live quiz: requests at once on one instance",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/max_request_concurrencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-quiz\" AND metric.label.state=\"active\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "busiest instance"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 121,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Live quiz: CPU used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-quiz\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "CPU p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 36,
+    "yPos": 121,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Live quiz: memory used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-quiz\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "memory p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 135,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "Old executor (fallback) (zap-executor)",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 138,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Old executor (fallback): instances (active, idle)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-executor\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_MAX",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "metric.label.state"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${metric.labels.state}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "instances"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 12,
+    "yPos": 138,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Old executor (fallback): requests at once on one instance",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/max_request_concurrencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-executor\" AND metric.label.state=\"active\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "busiest instance"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "requests"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 138,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Old executor (fallback): CPU used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/cpu/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-executor\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "CPU p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 36,
+    "yPos": 138,
+    "width": 12,
+    "height": 14,
+    "widget": {
+     "title": "Old executor (fallback): memory used",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"zap-executor\"",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "memory p95"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 152,
+    "width": 48,
+    "height": 3,
+    "widget": {
+     "title": "Cost and storage",
+     "sectionHeader": {}
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 155,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Billed running time, by service (drives the cost)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "STACKED_AREA",
+        "targetAxis": "Y1",
+        "legendTemplate": "${resource.labels.service_name}",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/billable_instance_time\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_RATE",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.service_name"
+           ]
+          }
+         }
+        }
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "billed seconds each second"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 24,
+    "yPos": 155,
+    "width": 24,
+    "height": 16,
+    "widget": {
+     "title": "Billed running time, all services together",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "legendTemplate": "all services",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"run.googleapis.com/container/billable_instance_time\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=one_of(\"zap-api\",\"zap-judge\",\"zap-judge-play\",\"zap-quiz\",\"zap-executor\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_RATE",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": []
+          }
+         }
+        }
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "billed seconds each second"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 0,
+    "yPos": 171,
+    "width": 20,
+    "height": 14,
+    "widget": {
+     "title": "Object storage: size of each bucket",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "legendTemplate": "${resource.labels.bucket_name}",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"storage.googleapis.com/storage/total_bytes\" AND resource.type=\"gcs_bucket\"",
+          "aggregation": {
+           "alignmentPeriod": "3600s",
+           "perSeriesAligner": "ALIGN_MEAN",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.bucket_name"
+           ]
+          }
+         }
+        }
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "bytes"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 20,
+    "yPos": 171,
+    "width": 20,
+    "height": 14,
+    "widget": {
+     "title": "Object storage: files in each bucket",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "legendTemplate": "${resource.labels.bucket_name}",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"storage.googleapis.com/storage/object_count\" AND resource.type=\"gcs_bucket\"",
+          "aggregation": {
+           "alignmentPeriod": "3600s",
+           "perSeriesAligner": "ALIGN_MEAN",
+           "crossSeriesReducer": "REDUCE_SUM",
+           "groupByFields": [
+            "resource.label.bucket_name"
+           ]
+          }
+         }
+        }
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "files"
+      }
+     }
+    }
+   },
+   {
+    "xPos": 40,
+    "yPos": 171,
+    "width": 8,
+    "height": 14,
+    "widget": {
+     "title": "Real money",
+     "text": {
+      "format": "MARKDOWN",
+      "content": "The charts here do not show money.\n\n[Open billing reports](https://console.cloud.google.com/billing) and choose this project, grouped by service."
+     }
+    }
+   },
+   {
+    "xPos": 32,
+    "yPos": 51,
+    "width": 16,
+    "height": 16,
+    "widget": {
+     "title": "Queue: delay before a task is sent (p95)",
+     "xyChart": {
+      "dataSets": [
+       {
+        "plotType": "LINE",
+        "targetAxis": "Y1",
+        "timeSeriesQuery": {
+         "timeSeriesFilter": {
+          "filter": "metric.type=\"cloudtasks.googleapis.com/queue/task_attempt_delays\" AND resource.type=\"cloud_tasks_queue\" AND resource.label.queue_id=one_of(\"zap-judge\",\"zap-submissions\")",
+          "aggregation": {
+           "alignmentPeriod": "60s",
+           "perSeriesAligner": "ALIGN_DELTA",
+           "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+           "groupByFields": [
+            "resource.label.queue_id"
+           ]
+          }
+         }
+        },
+        "legendTemplate": "${resource.labels.queue_id}"
+       }
+      ],
+      "yAxis": {
+       "scale": "LINEAR",
+       "label": "ms"
+      }
+     }
+    }
+   }
+  ]
+ }
+}

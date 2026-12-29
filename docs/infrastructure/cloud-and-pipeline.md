@@ -71,6 +71,8 @@ Three ways to change the profile:
 
 A later deploy sets the profile from `ci.yml` again. So during a contest, do not deploy with `normal`.
 
+**Dashboard.** Cloud Monitoring has one dashboard, "ZAP overview": all services together, one row per service, both queues, billed running time and object storage. Its source is [`infra/monitoring/dashboard.json`](../../infra/monitoring/dashboard.json). A change to the file does not update the live dashboard: run `gcloud monitoring dashboards update <name> --config-from-file=...` with the current `name` and `etag` added. It shows no money (see Billing reports) and nothing of Redis.
+
 ## 3. The pipeline
 
 `.github/workflows/ci.yml`. **A push to `main` tests and then deploys to live students.** A pull request only tests.
