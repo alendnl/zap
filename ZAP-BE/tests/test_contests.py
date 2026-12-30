@@ -1434,7 +1434,7 @@ def test_contest_additive_summary_coding_limits_server_now_and_mcq_review():
         "description": "Test summary, coding limits, serverNow, and MCQ review fields",
         "durationMinutes": 60,
         "startTime": "2026-12-01T09:00:00Z",
-        "endTime": "2026-12-30T18:00:00Z",
+        "endTime": "2099-12-30T18:00:00Z",
         "hasMcq": True,
         "hasCoding": True,
         "mcqConfig": {
@@ -1468,7 +1468,7 @@ def test_contest_additive_summary_coding_limits_server_now_and_mcq_review():
     assert list_res.status_code == 200
     summary = next(c for c in list_res.json() if c["id"] == contest_id)
     assert summary["startTime"].startswith("2026-12-01T09:00:00")
-    assert summary["endTime"].startswith("2026-12-30T18:00:00")
+    assert summary["endTime"].startswith("2099-12-30T18:00:00")
     assert summary["proctoringConfig"]["copyPasteInterceptionEnabled"] is False
     assert summary["mcqMode"] == "MANUAL"
     assert summary["codingMode"] == "MANUAL"
