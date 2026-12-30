@@ -61,7 +61,7 @@ There is one profile, [`infra/profiles/normal.env`](../../infra/profiles/normal.
 - `zap-quiz` is not in the profile: 1 CPU, 512 MiB, 0 to 2 machines, 1,000 open connections each, set by `create-quiz.sh`. Two, because a copy uses about 11 connections to Redis and a free plan allows 30.
 - Queue `zap-judge`: 10 attempts, for at least 7200 s, with waits of 5 to 60 s. Queue `zap-submissions`: 3 attempts.
 - The project allows 100 machines in Mumbai. All maximums together are 87.
-- Each `zap-api` machine opens at most 10 connections to the database for one environment (`MAX_CONNECTIONS_PER_INSTANCE` in `app/db/mongodb.py`).
+- Each `zap-api` machine opens at most 20 connections to the database for one environment (`MAX_CONNECTIONS_PER_INSTANCE` in `app/db/mongodb.py`).
 
 To change a number, edit the profile and push. To apply it at once, without a deploy: `./infra/scripts/switch-scaling.sh`.
 

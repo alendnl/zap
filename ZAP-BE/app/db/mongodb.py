@@ -108,7 +108,7 @@ def ensure_indexes(db) -> None:
 
 # The free database allows about 500 connections for everything together (the driver's own
 # default is 100 for each instance). Requests beyond this wait their turn for a moment.
-MAX_CONNECTIONS_PER_INSTANCE = 10
+MAX_CONNECTIONS_PER_INSTANCE = 20
 
 
 def get_database_for_env(env: str):
