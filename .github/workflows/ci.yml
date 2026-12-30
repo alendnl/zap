@@ -37,15 +37,6 @@ on:
           - frontend
           - judge
           - quiz
-      scaling_profile:
-        description: 'Scaling profile to deploy (default = read from ci.yml, normal = scale-to-zero, contest = pre-warmed)'
-        required: false
-        default: 'default'
-        type: choice
-        options:
-          - default
-          - normal
-          - contest
 
 permissions:
   contents: read
@@ -463,13 +454,9 @@ jobs:
       # ========================================================================
       # SCALING PROFILE CONFIGURATION
       # ========================================================================
-      # Choose between normal (scale-to-zero) and contest (pre-warmed high capacity):
-      # Option 1: Toggle/uncomment one of the two lines below:
+      # There is one profile, infra/profiles/normal.env, for every day and for contests.
+      # To apply it without a deploy: ./infra/scripts/switch-scaling.sh
       SCALING_PROFILE: normal
-      # SCALING_PROFILE: contest
-      # Option 2: When triggering manually via workflow_dispatch, select from the dropdown.
-      # Option 3: For immediate live switching without full CI deploy, run:
-      #           ./infra/scripts/switch-scaling.sh [normal|contest]
       # ========================================================================
       # SWITCHES OF THE NEW JUDGE ("true" or "false")
       # ========================================================================
@@ -530,12 +517,8 @@ jobs:
             --project="$PROJECT_ID" \
             --member="serviceAccount:${TASK_CALLER_SA}" \
             --role=roles/iam.serviceAccountTokenCreator --quiet &
-          # Load scaling profile configuration (infra/profiles/normal.env or contest.env)
-          CHOSEN_PROFILE="${SCALING_PROFILE}"
-          if [ -n "${{ inputs.scaling_profile }}" ] && [ "${{ inputs.scaling_profile }}" != "default" ]; then
-            CHOSEN_PROFILE="${{ inputs.scaling_profile }}"
-          fi
-          source "infra/profiles/${CHOSEN_PROFILE}.env"
+          # Load scaling profile configuration (infra/profiles/normal.env)
+          source "infra/profiles/${SCALING_PROFILE}.env"
           echo "Configuring Cloud Tasks with profile: [${PROFILE_NAME^^}] (rate=${TASKS_MAX_RATE}/s, max=${TASKS_MAX_CONCURRENT})"
 
           for queue in zap-submissions; do
@@ -590,12 +573,8 @@ jobs:
         if: needs.detect-changes.outputs.backend == 'true'
         run: |
           set -euo pipefail
-          # Load scaling profile configuration (infra/profiles/normal.env or contest.env)
-          CHOSEN_PROFILE="${SCALING_PROFILE}"
-          if [ -n "${{ inputs.scaling_profile }}" ] && [ "${{ inputs.scaling_profile }}" != "default" ]; then
-            CHOSEN_PROFILE="${{ inputs.scaling_profile }}"
-          fi
-          source "infra/profiles/${CHOSEN_PROFILE}.env"
+          # Load scaling profile configuration (infra/profiles/normal.env)
+          source "infra/profiles/${SCALING_PROFILE}.env"
           echo "Deploying Cloud Run services with profile: [${PROFILE_NAME^^}]"
           echo "  API: CPU=${API_CPU}, Memory=${API_MEMORY}, min=${API_MIN_INSTANCES}, max=${API_MAX_INSTANCES}, concurrency=${API_CONCURRENCY}"
           echo "  Executor: CPU=${EXECUTOR_CPU}, Memory=${EXECUTOR_MEMORY}, min=${EXECUTOR_MIN_INSTANCES}, max=${EXECUTOR_MAX_INSTANCES}, concurrency=${EXECUTOR_CONCURRENCY}"

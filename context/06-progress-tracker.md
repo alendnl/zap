@@ -154,6 +154,7 @@ Old records keep their words. Lines that start with **Changed by** or **Today** 
   1. Create explicit, version-controlled configuration profiles:
      - `infra/profiles/normal.env`: Scale-to-zero (`min=0`, `max=5`), 1 vCPU / 1 GiB for `zap-api`, 2 vCPU / 2 GiB for `zap-executor`, Cloud Tasks 5 dispatches/sec. $0 idle cost.
      - `infra/profiles/contest.env`: Pre-warmed (`min=2`, `max=15` for API; `min=3`, `max=25` [capped at 14] for Executor), 2 vCPU / 2 GiB for API, 4 vCPU / 4 GiB for Executor, Cloud Tasks 10 dispatches/sec (max 40 concurrent).
+  - Changed on 30 December 2026: one profile (`normal.env`, API 0 to 10) for every day and contests; `contest.env` is removed.
   2. Implement an automated CLI profile switcher script `infra/scripts/switch-scaling.sh [normal|contest]` that immediately applies settings to GCP Cloud Run and Cloud Tasks via `gcloud` with regional quota fallback handling.
   3. Integrate profile sourcing into `.github/workflows/ci.yml` supporting comment/uncomment toggle (`SCALING_PROFILE: normal`), manual UI dispatch selection (`workflow_dispatch`), and path filtering on `infra/**`.
 - **Consequences**: Zero idle cloud cost on regular days while allowing instant 1-click or 1-command ramp-up to peak contest scale whenever an assessment is scheduled.

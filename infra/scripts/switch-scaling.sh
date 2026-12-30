@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ZAP Scaling Profile Switcher
+# ZAP Scaling: applies infra/profiles/normal.env, the only profile, without a deploy
 # Usage:
-#   ./infra/scripts/switch-scaling.sh normal
-#   ./infra/scripts/switch-scaling.sh contest
+#   ./infra/scripts/switch-scaling.sh
 # ==============================================================================
 
 set -euo pipefail
@@ -11,11 +10,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-PROFILE="${1:-}"
-if [[ "$PROFILE" != "normal" && "$PROFILE" != "contest" ]]; then
-  echo "Usage: $0 [normal|contest]"
-  echo "  normal  : Scales down to 0 instances when idle, reduces CPU/RAM (zero idle cost)"
-  echo "  contest : Pre-warms instances, sets 4 CPU / 4 GiB executor, high queue throughput"
+PROFILE="${1:-normal}"
+if [[ "$PROFILE" != "normal" ]]; then
+  echo "Usage: $0 [normal]"
   exit 1
 fi
 

@@ -106,6 +106,11 @@ def ensure_indexes(db) -> None:
         logger.warning(f"Index creation warning: {exc}")
 
 
+# The free database allows about 500 connections for everything together (the driver's own
+# default is 100 for each instance). Requests beyond this wait their turn for a moment.
+MAX_CONNECTIONS_PER_INSTANCE = 10
+
+
 def get_database_for_env(env: str):
     """Return the MongoDB database for the given environment, creating and
     caching it on first use."""
@@ -125,6 +130,7 @@ def get_database_for_env(env: str):
         client = MongoClient(
             settings.MONGODB_URI,
             serverSelectionTimeoutMS=10000,
+            maxPoolSize=MAX_CONNECTIONS_PER_INSTANCE,
             retryReads=True,
             retryWrites=True,
         )

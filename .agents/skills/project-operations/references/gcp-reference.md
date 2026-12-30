@@ -129,17 +129,11 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 
 ## 6. Scaling Profiles & Resource Modification
 
-ZAP defines two scaling profiles:
-- **`normal`** (`infra/profiles/normal.env`): Scale-to-zero when idle, 1 vCPU / 1 GiB for API (`min=0, max=5`), 2 vCPU / 2 GiB for Executor (`min=0, max=5`).
-- **`contest`** (`infra/profiles/contest.env`): Pre-warmed high capacity, 2 vCPU / 2 GiB for API (`min=2, max=15`), 4 vCPU / 4 GiB for Executor (`min=3, max=25` [capped at 14 by regional quota]), Cloud Tasks 10 dispatches/sec (max 40 concurrent).
+ZAP has one scaling profile, `infra/profiles/normal.env`, for every day and for contests: scale to zero when idle, API `min=0, max=10`, 1 vCPU / 1 GiB, 40 requests each, a new machine from about 26. The old executor keeps `min=0, max=5`.
 
-### Switching Scaling Profiles via Script
 ```bash
-# Switch to normal day-to-day mode (zero idle cost):
-./infra/scripts/switch-scaling.sh normal
-
-# Switch to high-capacity contest mode:
-./infra/scripts/switch-scaling.sh contest
+# Apply it at once, without a deploy:
+./infra/scripts/switch-scaling.sh
 ```
 
 ### Manual Scaling via `zap-ops` or `gcloud`

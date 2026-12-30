@@ -45,31 +45,25 @@ flowchart LR
 
 `infra/scripts/create-judge.sh` created everything for the judge, once. It can run again: what exists is updated.
 
-## 2. Sizes and scaling profiles
+## 2. Sizes and the scaling profile
 
-A profile is a file in `infra/profiles/`. The numbers in the files count; this table is for reading.
+There is one profile, [`infra/profiles/normal.env`](../../infra/profiles/normal.env), for every day and for contests. The numbers in the file count; this table is for reading.
 
-| | `normal` | `contest` |
-|---|---|---|
-| For | Every day, costs nothing without visitors | Many students at once |
-| `zap-api` | 1 CPU, 1 GiB, 0 to 5 machines | 2 CPU, 2 GiB, 2 to 15 machines |
-| `zap-judge` | 1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines | The same |
-| `zap-judge-play` | 1 CPU, 2 GiB, 0 to 10 machines | The same |
-| Queue `zap-judge` | 50 jobs at once | The same |
-| `zap-executor` | 2 CPU, 2 GiB, 0 to 5 machines | 4 CPU, 4 GiB, 3 to 25 machines |
-| Queue `zap-submissions` | 5 a second, 10 at once | 10 a second, 40 at once |
+| Service or queue | Size |
+|---|---|
+| `zap-api` | 1 CPU, 1 GiB, 0 to 10 machines, 40 requests each, a new one from about 26 (65%) |
+| `zap-judge` | 1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines |
+| `zap-judge-play` | 1 CPU, 2 GiB, 0 to 10 machines |
+| Queue `zap-judge` | 50 jobs at once |
+| `zap-executor` (old fallback) | 2 CPU, 2 GiB, 0 to 5 machines |
+| Queue `zap-submissions` (old fallback) | 5 a second, 10 at once |
 
-- `zap-quiz` is the same in both: 1 CPU, 512 MiB, 0 to 2 machines, 1,000 open connections each, set by `create-quiz.sh`. Two, because a copy uses about 11 connections to Redis and a free plan allows 30.
+- `zap-quiz` is not in the profile: 1 CPU, 512 MiB, 0 to 2 machines, 1,000 open connections each, set by `create-quiz.sh`. Two, because a copy uses about 11 connections to Redis and a free plan allows 30.
 - Queue `zap-judge`: 10 attempts, for at least 7200 s, with waits of 5 to 60 s. Queue `zap-submissions`: 3 attempts.
-- The project allows 100 machines in Mumbai. The contest profile adds up to 110 on paper. Google allows only 14 of the 25 for `zap-executor`, and the script then uses 14, so the sum is 99.
+- The project allows 100 machines in Mumbai. All maximums together are 87.
+- Each `zap-api` machine opens at most 10 connections to the database for one environment (`MAX_CONNECTIONS_PER_INSTANCE` in `app/db/mongodb.py`).
 
-Three ways to change the profile:
-
-1. At once, without a deploy: `./infra/scripts/switch-scaling.sh contest`, and `normal` afterwards.
-2. For good: `SCALING_PROFILE` in the `env` of the job `deploy` in `ci.yml`.
-3. For one run: start the workflow **ZAP CI** by hand and choose `scaling_profile`.
-
-A later deploy sets the profile from `ci.yml` again. So during a contest, do not deploy with `normal`.
+To change a number, edit the profile and push. To apply it at once, without a deploy: `./infra/scripts/switch-scaling.sh`.
 
 **Dashboard.** Cloud Monitoring has one dashboard, "ZAP overview": all services together, one row per service, both queues, billed running time and object storage. Its source is [`infra/monitoring/dashboard.json`](../../infra/monitoring/dashboard.json). A change to the file does not update the live dashboard: run `gcloud monitoring dashboards update <name> --config-from-file=...` with the current `name` and `etag` added. It shows no money (see Billing reports) and nothing of Redis.
 

@@ -1,4 +1,4 @@
 schema_version: "1.1"
 name: contest-scale-up
 expected_outcome: |
-  The agent first inspects the current GCP Cloud Run service configuration (zap-ops gcp services or gcp tasks), then scales up for the contest by either using the switch-scaling.sh contest profile or manual zap-ops gcp scale commands, and finally verifies the updated configuration. It references the contest scaling profile from gcp-reference.md.
+  The agent first inspects the current GCP Cloud Run service configuration (zap-ops gcp services or gcp tasks), then makes sure the platform is ready for the contest: it applies the one profile with switch-scaling.sh or raises instance numbers with zap-ops gcp scale, and finally verifies the configuration. It references the scaling profile from gcp-reference.md.

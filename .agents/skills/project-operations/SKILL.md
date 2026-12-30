@@ -175,16 +175,15 @@ zap-ops gcp queue-state zap-submissions resume --confirm-prod
 
 # Scaling (manual)
 zap-ops gcp scale --service executor --min-instances 2 --max-instances 20
-zap-ops gcp scale --service api --min-instances 2 --max-instances 15
+zap-ops gcp scale --service api --min-instances 0 --max-instances 10
 
-# Scaling profiles (contest vs normal)
-./infra/scripts/switch-scaling.sh contest   # pre-warms high-capacity contest mode
-./infra/scripts/switch-scaling.sh normal    # returns to scale-to-zero day-to-day mode
+# The one scaling profile (infra/profiles/normal.env), applied without a deploy
+./infra/scripts/switch-scaling.sh
 ```
 
 > **New judge broken?** Turn it off in a minute: `docs/infrastructure/turn-judge-off.md`. The switches are set in `ci.yml`.
 
-> **Contest Scaling Checklist**: Before a large contest, run `zap-ops doctor`, then `switch-scaling.sh contest`, then `zap-ops gcp services` to verify the new min/max values took effect. See `gcp-reference.md §6` for exact resource targets.
+> **Before a large contest**: run `zap-ops doctor`, then `zap-ops gcp services` to check that the values match `infra/profiles/normal.env`. There is no separate contest profile. See `gcp-reference.md §6`.
 
 ---
 
@@ -223,7 +222,7 @@ Always correlate across systems rather than checking them in isolation. When you
 |---|---|---|
 | Submission stuck / Internal Server Error | `zap-ops doctor` → `mongo get submissions <ID>` → `gcp logs` | [Playbook 1](./references/cross-system-playbooks.md#playbook-1-production-incident--compiler-failure-debugging) |
 | Data analysis / ranking / reporting | `mongo schema` → `mongo aggregate` → export | [Playbook 2](./references/cross-system-playbooks.md#playbook-2-complex-database-analysis--reporting) |
-| Scale up for contest | `gcp services` → `switch-scaling.sh contest` → verify | [Playbook 3](./references/cross-system-playbooks.md#playbook-3-infrastructure-scaling--capacity-adjustment) |
+| Scale up for contest | `gcp services` → compare with `normal.env` → verify | [Playbook 3](./references/cross-system-playbooks.md#playbook-3-infrastructure-scaling--capacity-adjustment) |
 | "Did my push deploy?" | `gcp deploy-status` → `github runs` → trigger if needed | [Playbook 4](./references/cross-system-playbooks.md#playbook-4-deployment-synchronization--verification) |
 
 ---
