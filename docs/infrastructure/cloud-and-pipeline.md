@@ -73,6 +73,8 @@ A later deploy sets the profile from `ci.yml` again. So during a contest, do not
 
 **Dashboard.** Cloud Monitoring has one dashboard, "ZAP overview": all services together, one row per service, both queues, billed running time and object storage. Its source is [`infra/monitoring/dashboard.json`](../../infra/monitoring/dashboard.json). A change to the file does not update the live dashboard: run `gcloud monitoring dashboards update <name> --config-from-file=...` with the current `name` and `etag` added. It shows no money (see Billing reports) and nothing of Redis.
 
+**Old images.** The `zap-images` repository keeps only the latest build of each image (3 versions: index, image, attestation); Artifact Registry deletes older ones by itself. To go back to older code, redeploy it from Git. The rule is [`infra/artifact-cleanup.json`](../../infra/artifact-cleanup.json), applied with `gcloud artifacts repositories set-cleanup-policies`.
+
 ## 3. The pipeline
 
 `.github/workflows/ci.yml`. **A push to `main` tests and then deploys to live students.** A pull request only tests.

@@ -1,0 +1,4 @@
+[
+  {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"tagState": "any"}},
+  {"name": "keep-latest-build", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 3}}
+]
