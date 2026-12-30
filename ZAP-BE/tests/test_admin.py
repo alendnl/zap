@@ -1,6 +1,8 @@
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
+from app.admin import service as admin_service
+from app.admin.service import AdminService
 from app.main import app
 from app.db.mongodb import set_test_database, clear_database_cache
 from tests.conftest import auth_headers, create_user_and_token
@@ -454,3 +456,26 @@ def test_admin_overview_and_enriched_user_details_and_college_counts(setup_test_
     assert rs["timeSpentSeconds"] == 245
 
 
+def test_only_the_admin_collection_makes_an_admin():
+    db = mongomock.MongoClient()["who_is_admin"]
+    db.admin.insert_one({"email": "Boss@zap.dev"})
+    db.admins.insert_one({"email": "old-list@zap.dev"})
+    db.users.insert_one({"email": "role@zap.dev", "role": "admin", "isAdmin": True})
+    service = AdminService(db)
+
+    assert service.is_admin("boss@zap.dev")
+    assert not service.is_admin("old-list@zap.dev")
+    assert not service.is_admin("role@zap.dev")
+
+
+def test_admin_answer_is_remembered_for_a_short_time(monkeypatch):
+    db = mongomock.MongoClient()["remembered_admin"]
+    db.admin.insert_one({"email": "boss@zap.dev"})
+    clock = [1000.0]
+    monkeypatch.setattr(admin_service.time, "monotonic", lambda: clock[0])
+
+    assert AdminService(db).is_admin("boss@zap.dev")
+    db.admin.delete_many({})
+    assert AdminService(db).is_admin("boss@zap.dev")
+    clock[0] += admin_service.ADMIN_CHECK_TTL_SECONDS + 1
+    assert not AdminService(db).is_admin("boss@zap.dev")

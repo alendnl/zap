@@ -12,7 +12,7 @@ from app.auth.models import StudentProfile
 from app.auth.service import _MEMORY_SESSIONS, hash_token
 from app.db.mongodb import get_database, get_request_environment
 
-SESSION_CACHE_TTL_SECONDS = 60.0
+SESSION_CACHE_TTL_SECONDS = 3600.0
 SESSION_CACHE_MAX_ENTRIES = 5000
 
 SIGN_IN_DETAIL = "Please sign in again."

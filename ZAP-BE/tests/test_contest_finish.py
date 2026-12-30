@@ -49,7 +49,7 @@ def client(db):
 
 
 def prepare(db):
-    db.admins.insert_one({"email": "admin@zap.dev"})
+    db.admin.insert_one({"email": "admin@zap.dev"})
     db.users.insert_one({"_id": "sam", "id": "sam", "studentId": "ROLL-1", "email": EMAIL, "name": "Sam", "collegeName": "Test College"})
     for n in range(2):
         db.mcq_questions.insert_one({

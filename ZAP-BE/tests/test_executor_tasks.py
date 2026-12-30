@@ -217,8 +217,8 @@ def test_execute_task_uses_environment_database():
         qa_db.users.insert_one(dict(u))
     for s in db_manager.dbs["production"].sessions.find({}):
         qa_db.sessions.insert_one(dict(s))
-    for a in db_manager.dbs["production"].admins.find({}):
-        qa_db.admins.insert_one(dict(a))
+    for a in db_manager.dbs["production"].admin.find({}):
+        qa_db.admin.insert_one(dict(a))
     qa_question = _create_question("qa")
     sub_id = _create_submission(
         qa_question["id"],

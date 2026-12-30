@@ -8,7 +8,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 
 | Folder | Paths | Notes |
 |---|---|---|
-| `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll`, `password/code`, `password/reset` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (60 s / 5,000-entry cache), `evict_session`, `evict_user_sessions` and `require_admin`; login rate limit counts **failed** attempts only (10/5 min per name, 60/5 min per IP; success clears the name bucket); password reset codes in `password_resets` via `app/mail.py` (IP limits: 25/10 min on `password/code`, 30/5 min on `password/reset`) |
+| `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll`, `password/code`, `password/reset` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (1 hour / 5,000-entry cache per instance, so a sign-out, password reset or profile change made on one instance can take 1 hour to reach the others), `evict_session`, `evict_user_sessions` and `require_admin`; login rate limit counts **failed** attempts only (10/5 min per name, 60/5 min per IP; success clears the name bucket); password reset codes in `password_resets` via `app/mail.py` (IP limits: 25/10 min on `password/code`, 30/5 min on `password/reset`) |
 | `questions` | `/api/v1/questions`, `/api/v1/questions/starter-code` | Question bank, limits, big tests |
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
 | `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
@@ -16,7 +16,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `mcq` | `/api/v1/mcq/questions`, `/counts` | MCQ bank (no auto-seeding or seed endpoint) |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |
 | `attendance` | `/api/v1/attendance/...` for students, `/api/v1/admin/attendance/...` | The website hides attendance (`NEXT_PUBLIC_ENABLE_ATTENDANCE`). These calls still work, but the face check is off: `ENABLE_FACE_AUTH=true` turns it on, together with `NEXT_PUBLIC_ENABLE_FACE_AUTH=true` on the website |
-| `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | Split into `service.py` (facade + `is_admin`), `overview.py` (60 s single-flight overview & question difficulty map), `users.py` (one aggregation), and `user_detail.py` (one `$in` lookup, 15 slim subs) |
+| `admin` | `/api/v1/admin`: `check-access`, `overview`, `users`, `users/{id}` | Split into `service.py` (facade + `is_admin`, which reads only the `admin` collection and remembers each answer 1 hour per instance), `overview.py` (60 s single-flight overview & question difficulty map), `users.py` (one aggregation), and `user_detail.py` (one `$in` lookup, 15 slim subs) |
 
 All endpoints live under `/api/v1`.
 
@@ -96,7 +96,7 @@ The live quiz is not in the API. It has [its own service](../architecture/live-q
 | `users` | An account, with the face signature if enrolled |
 | `sessions` | An active login session (`_id` is SHA-256 of the token, `userId`, `createdAt`, `expiresAt` with TTL index) |
 | `password_resets` | One active 6-digit password reset code per email (`_id` is trimmed lowercase email, `codeHash`, `tries`, `createdAt`, `expiresAt` with TTL index; code always checks `expiresAt` itself) |
-| `admin`, `admins` | An admin's email |
+| `admin` | An admin's email. Nothing else makes an admin: no other collection and no field of the user. The API remembers the answer for 1 hour, so adding or removing one takes that long (and up to 1 minute more in the live quiz) |
 | `catalog` | A shared list, such as the colleges |
 | `questions` | A question with its tests |
 | `mcq_questions` | An MCQ |

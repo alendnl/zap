@@ -26,7 +26,7 @@ The platform database comprises 9 primary collections:
 |---|---|---|
 | `questions` | Coding challenges, starter code templates, problem statements, test cases | `slug`, `id`, `_id` |
 | `submissions` | Student code submissions, execution status, verdicts, test case results | `id`, `_id`, `userId` |
-| `users` | User accounts, profiles, roles (`student`, `faculty`, `admin`), college affiliation | `email`, `id`, `studentId` |
+| `users` | User accounts, profiles, college affiliation (a role here does not make an admin; see `admin`) | `email`, `id`, `studentId` |
 | `user_activities` | User session logs, daily activity streaks, problem completion tracking | `userId`, `_id` |
 | `contests` | Timed contest metadata, scheduled windows, problem references, rules | `slug`, `id` |
 | `contest_submissions`| Submissions tied to active contest sessions | `contestId`, `studentId` |

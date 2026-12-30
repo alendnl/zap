@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import time
+from threading import Lock
 from typing import Optional
 
 from app.admin.models import (
@@ -19,6 +21,18 @@ from app.admin.user_detail import get_user_details as _get_user_details
 from app.admin.users import get_users_dashboard as _get_users_dashboard
 
 DEFAULT_ADMIN_EMAILS: set[str] = set()
+
+# Nearly every request asks who is an admin, so the answer is remembered. A change in the
+# `admin` collection counts within this time.
+ADMIN_CHECK_TTL_SECONDS = 3600.0
+ADMIN_CHECK_MAX_ENTRIES = 5000
+_admin_check_lock = Lock()
+_admin_check_cache: dict[tuple[str, int, str], tuple[float, bool]] = {}
+
+
+def clear_admin_check_cache() -> None:
+    with _admin_check_lock:
+        _admin_check_cache.clear()
 
 __all__ = [
     "AdminService",
@@ -52,47 +66,36 @@ class AdminService:
         if self.db is None:
             return False
 
-        for coll_name in ("admin", "admins"):
-            coll = get_collection(self.db, coll_name)
-            if coll is None:
-                continue
-            try:
-                doc = coll.find_one({
-                    "$or": [
-                        {"email": clean_email},
-                        {"email": email.strip()},
-                        {"email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"}},
-                        {"admin_email": clean_email},
-                        {"adminEmail": clean_email},
-                    ]
-                })
-                if doc:
-                    return True
-            except Exception:
-                continue
+        coll = get_collection(self.db, "admin")
+        if coll is None:
+            return False
 
-        users_coll = get_collection(self.db, "users")
-        if users_coll is not None:
-            try:
-                user_doc = users_coll.find_one({
-                    "$or": [
-                        {"email": clean_email},
-                        {"email": email.strip()},
-                        {"email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"}},
-                    ]
-                })
-                if user_doc:
-                    role = str(user_doc.get("role", "")).lower()
-                    if (
-                        role in ("admin", "superadmin", "administrator")
-                        or user_doc.get("isAdmin") is True
-                        or user_doc.get("is_admin") is True
-                    ):
-                        return True
-            except Exception:
-                pass
+        key = (str(getattr(self.db, "name", "") or ""), id(self.db), clean_email)
+        now = time.monotonic()
+        with _admin_check_lock:
+            entry = _admin_check_cache.get(key)
+            if entry is not None and now < entry[0]:
+                return entry[1]
 
-        return False
+        try:
+            doc = coll.find_one({
+                "$or": [
+                    {"email": clean_email},
+                    {"email": email.strip()},
+                    {"email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"}},
+                    {"admin_email": clean_email},
+                    {"adminEmail": clean_email},
+                ]
+            })
+        except Exception:
+            # Not remembered: the next request asks again.
+            return False
+
+        with _admin_check_lock:
+            if len(_admin_check_cache) >= ADMIN_CHECK_MAX_ENTRIES:
+                _admin_check_cache.clear()
+            _admin_check_cache[key] = (now + ADMIN_CHECK_TTL_SECONDS, bool(doc))
+        return bool(doc)
 
     def get_overview(self) -> AdminOverviewResponse:
         return get_cached_overview(self.db).overview

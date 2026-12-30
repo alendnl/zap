@@ -12,6 +12,7 @@ from app.config import Settings
 Settings.model_config["env_file"] = None
 
 from app.admin.overview import clear_admin_caches
+from app.admin.service import clear_admin_check_cache
 from app.auth.access import clear_session_cache
 from app.auth.rate_limiter import (
     login_rate_limiter,
@@ -38,6 +39,7 @@ def reset_rate_limiter():
     clear_question_cache()
     clear_contest_paper_cache()
     clear_admin_caches()
+    clear_admin_check_cache()
     clear_mcq_counts_cache()
     reset_daily_mail_counter()
     yield
@@ -50,6 +52,7 @@ def reset_rate_limiter():
     clear_question_cache()
     clear_contest_paper_cache()
     clear_admin_caches()
+    clear_admin_check_cache()
     clear_mcq_counts_cache()
     reset_daily_mail_counter()
 
@@ -85,7 +88,7 @@ def create_user_and_token(
     }
     db.users.insert_one(user_doc)
     if is_admin:
-        db.admins.insert_one({"email": email_clean})
+        db.admin.insert_one({"email": email_clean})
     token = AuthService(db).create_session(uid)
     return user_doc, token
 

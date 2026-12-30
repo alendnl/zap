@@ -245,7 +245,7 @@ def test_lists_slugs_contests_and_deleting_download_nothing(db, monkeypatch):
     assert client.post("/api/v1/questions", json={"slug": "q", "title": "T", "statement": "s"}).status_code == 409
     assert put("x", slug="q").status_code == 409
 
-    db.admins.insert_one({"email": "admin@example.com"})
+    db.admin.insert_one({"email": "admin@example.com"})
     contest = {"title": "Contest", "description": "d", "durationMinutes": 30, "hasMcq": False, "hasCoding": True, "status": "PUBLISHED"}
     for config in ({"mode": "MANUAL", "questionIds": [q["id"]]}, {"mode": "RANDOM", "randomRules": [{"difficulty": "EASY", "count": 1}]}):
         made = client.post("/api/v1/contests", json={**contest, "slug": config["mode"].lower(), "codingConfig": {"enabled": True, "totalQuestions": 1, **config}},

@@ -202,6 +202,10 @@ class ContestService:
     def _resolve_student_college(
         self, student_id: Optional[str], student_email: Optional[str], student_college: Optional[str]
     ) -> Optional[str]:
+        """The college read at sign-in, or else the one in the user's record."""
+        known = self._normalize_college(student_college)
+        if known:
+            return known
         if self.db is not None and hasattr(self.db, "users"):
             conditions = []
             if student_id and student_id.strip() and student_id.strip() != "student-anonymous":
@@ -212,10 +216,8 @@ class ContestService:
             if conditions:
                 user_doc = self.db.users.find_one({"$or": conditions}, {"collegeName": 1})
                 if isinstance(user_doc, dict) and user_doc.get("collegeName"):
-                    resolved = self._normalize_college(user_doc.get("collegeName"))
-                    if resolved:
-                        return resolved
-        return self._normalize_college(student_college)
+                    return self._normalize_college(user_doc.get("collegeName"))
+        return None
 
     def list_contests(
         self,
