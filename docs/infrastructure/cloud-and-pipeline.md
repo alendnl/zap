@@ -63,6 +63,8 @@ There is one profile, [`infra/profiles/normal.env`](../../infra/profiles/normal.
 - The project allows 100 machines in Mumbai. All maximums together are 87.
 - Each `zap-api` machine opens at most 20 connections to the database for one environment (`MAX_CONNECTIONS_PER_INSTANCE` in `app/db/mongodb.py`).
 
+`zap-api` runs in Cloud Run's first generation environment (`--execution-environment=gen1` in `ci.yml`), which starts new machines faster.
+
 To change a number, edit the profile and push. To apply it at once, without a deploy: `./infra/scripts/switch-scaling.sh`.
 
 **Dashboard.** Cloud Monitoring has one dashboard, "ZAP overview": all services together, one row per service, both queues, billed running time and object storage. Its source is [`infra/monitoring/dashboard.json`](../../infra/monitoring/dashboard.json). A change to the file does not update the live dashboard: run `gcloud monitoring dashboards update <name> --config-from-file=...` with the current `name` and `etag` added. It shows no money (see Billing reports) and nothing of Redis.
