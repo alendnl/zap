@@ -51,7 +51,7 @@ There is one profile, [`infra/profiles/normal.env`](../../infra/profiles/normal.
 
 | Service or queue | Size |
 |---|---|
-| `zap-api` | 1 CPU, 1 GiB, 0 to 10 machines, 60 requests each, a new one from about 39 (65%) |
+| `zap-api` | 1 CPU, 1 GiB, 0 to 10 machines, 60 requests each, a new one from about 45 (75%) |
 | `zap-judge` | 1 CPU, 2 GiB, 1 submission at a time, 0 to 60 machines |
 | `zap-judge-play` | 1 CPU, 2 GiB, 0 to 10 machines |
 | Queue `zap-judge` | 50 jobs at once |

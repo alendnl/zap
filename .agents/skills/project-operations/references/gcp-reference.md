@@ -129,7 +129,7 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 
 ## 6. Scaling Profiles & Resource Modification
 
-ZAP has one scaling profile, `infra/profiles/normal.env`, for every day and for contests: scale to zero when idle, API `min=0, max=10`, 1 vCPU / 1 GiB, 60 requests each, a new machine from about 39. The old executor keeps `min=0, max=5`.
+ZAP has one scaling profile, `infra/profiles/normal.env`, for every day and for contests: scale to zero when idle, API `min=0, max=10`, 1 vCPU / 1 GiB, 60 requests each, a new machine from about 45. The old executor keeps `min=0, max=5`.
 
 ```bash
 # Apply it at once, without a deploy:
