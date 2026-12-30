@@ -19,7 +19,7 @@ Last checked against the code: 28 December 2026.
 | What | Where |
 |---|---|
 | Remove the old executor | Task 15 of the [build plan](../docs/architecture/judge-build-plan.md) |
-| Old attempts with copied questions: 17 are left (30 December 2026), 16 never finished and 1 just finished. The cleanup changes only submitted attempts of contests quiet for 2 days | [API and database](../docs/backend/api-and-database.md) |
+| Old attempts with copied questions: 17 are left, all submitted (30 December 2026). The cleanup can change them from 1 January 2027, once their contests have been quiet for 2 days | [API and database](../docs/backend/api-and-database.md) |
 | Decide what happens with `PROGRAM` mode and `LINES` output, which the judge ignores | [`ZAP-JUDGE/README.md`](../ZAP-JUDGE/README.md) |
 
 ## 3. Known gaps
