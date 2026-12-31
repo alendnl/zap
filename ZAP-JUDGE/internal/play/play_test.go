@@ -89,3 +89,26 @@ func TestResponse(t *testing.T) {
 		t.Errorf("too much output: %s, %d bytes, %s", got.Status, len(got.Stdout), got.Stderr)
 	}
 }
+
+func TestBatchLimits(t *testing.T) {
+	inputs := func(n int) []string { return make([]string, n) }
+	for _, b := range []Batch{
+		{Language: "python"},
+		{Language: "python", Stdins: inputs(maxBatch + 1)},
+		{Language: "cobol", Stdins: inputs(1)},
+		{Language: "python", SourceCode: strings.Repeat("a", maxSource+1), Stdins: inputs(1)},
+		{Language: "python", Stdins: []string{"", strings.Repeat("a", maxInput+1)}},
+	} {
+		_, err := batchLimits(language.Name(b.Language), b)
+		var refused *RequestError
+		if !errors.As(err, &refused) {
+			t.Errorf("%s with %d inputs was not refused: %v", b.Language, len(b.Stdins), err)
+		}
+	}
+	for asked, want := range map[int64]time.Duration{0: maxBatchTime, 500: 500 * time.Millisecond, 60_000: maxBatchTime} {
+		limits, err := batchLimits("java", Batch{Language: "java", Stdins: inputs(maxBatch), TimeoutMs: asked})
+		if err != nil || limits.Time != want || limits.Memory != 512<<20 {
+			t.Errorf("asked %d: %+v %v", asked, limits, err)
+		}
+	}
+}

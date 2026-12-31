@@ -109,13 +109,13 @@ def _validate_strict_contest(question: QuestionCreate) -> list[str]:
         errors.append(f"expected exactly 10 testCases, got {len(tcs)}")
     public_tcs = [tc for tc in tcs if tc.visibility.value == "PUBLIC"]
     hidden_tcs = [tc for tc in tcs if tc.visibility.value == "HIDDEN"]
-    if len(public_tcs) != 3 or len(hidden_tcs) != 7:
-        errors.append(f"expected 3 PUBLIC and 7 HIDDEN testCases, got {len(public_tcs)} PUBLIC / {len(hidden_tcs)} HIDDEN")
+    if len(public_tcs) != 2 or len(hidden_tcs) != 8:
+        errors.append(f"expected 2 PUBLIC and 8 HIDDEN testCases, got {len(public_tcs)} PUBLIC / {len(hidden_tcs)} HIDDEN")
     if any(not tc.enabled for tc in tcs):
         errors.append("all testCases must have enabled=true")
 
-    if len(question.examples) != 3:
-        errors.append(f"expected exactly 3 examples, got {len(question.examples)}")
+    if len(question.examples) != 2:
+        errors.append(f"expected exactly 2 examples, got {len(question.examples)}")
     else:
         for idx, ex in enumerate(question.examples):
             if ex.image is not None:
@@ -200,7 +200,7 @@ def main() -> int:
     parser.add_argument(
         "--strict-contest",
         action="store_true",
-        help="Enforce authoring-mode checks (10 testCases: 3 PUBLIC + 7 HIDDEN, 3 matching examples, DRAFT, solve)",
+        help="Enforce authoring-mode checks (10 testCases: 2 PUBLIC + 8 HIDDEN, 2 matching examples, DRAFT, solve)",
     )
     args = parser.parse_args()
 

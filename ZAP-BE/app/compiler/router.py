@@ -1,13 +1,15 @@
 import logging
+from typing import Optional
 from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
-from app.auth.access import current_user
+from app.auth.access import current_user, require_admin
 from app.auth.models import StudentProfile
 from app.compiler.rate_limiter import client_address, compiler_rate_limiter
 from app.config import get_settings
 from app.db.mongodb import get_request_environment
+from pydantic import BaseModel, Field
 from executor.compiler_runner import (
     CompilerRunRequest,
     CompilerRunResponse,
@@ -19,6 +21,21 @@ logger = logging.getLogger(__name__)
 
 # Waiting for a free machine and starting it (up to 20 s), compiling (20 s) and running (5 s).
 PLAY_TIMEOUT_SECONDS = 45.0
+# Compiling (20 s) and 10 runs of 3 s. Cloud Run ends the request of zap-judge-play after 60 s.
+BATCH_TIMEOUT_SECONDS = 58.0
+
+
+class CompilerBatchRequest(BaseModel):
+    """One program and several inputs, each run on its own. See ZAP-JUDGE/internal/play/batch.go."""
+    language: str
+    sourceCode: str
+    stdins: list[str] = Field(min_length=1, max_length=10)
+    timeoutMs: Optional[int] = None
+    memoryMb: Optional[int] = None
+
+
+class CompilerBatchResponse(BaseModel):
+    results: list[CompilerRunResponse]
 
 
 def _resolve_executor_compiler_url(settings) -> str:
@@ -88,6 +105,10 @@ def _forward_to_executor(payload: CompilerRunRequest, settings) -> CompilerRunRe
 
 
 async def _run_on_new_judge(payload: CompilerRunRequest, settings) -> CompilerRunResponse:
+    return await _ask_play("run", payload, CompilerRunResponse, PLAY_TIMEOUT_SECONDS, settings)
+
+
+async def _ask_play(route: str, payload: BaseModel, answer: type, timeout: float, settings):
     """Runs the code on zap-judge-play. Waiting takes no thread, so a busy playground cannot
     use up the threads that submissions need."""
     base = settings.JUDGE_PLAY_URL.rstrip("/")
@@ -101,15 +122,15 @@ async def _run_on_new_judge(payload: CompilerRunRequest, settings) -> CompilerRu
         headers = {}
         if settings.GCP_PROJECT_ID:
             headers["Authorization"] = f"Bearer {await run_in_threadpool(_fetch_executor_oidc_token, base)}"
-        async with httpx.AsyncClient(timeout=PLAY_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             # Only what the caller set: the judge knows the memory each language needs.
             resp = await client.post(
-                f"{base}/internal/compiler/run",
+                f"{base}/internal/compiler/{route}",
                 json=payload.model_dump(exclude_unset=True),
                 headers=headers,
             )
         if resp.status_code == status.HTTP_200_OK:
-            return CompilerRunResponse(**resp.json())
+            return answer(**resp.json())
         if resp.status_code == status.HTTP_400_BAD_REQUEST:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=resp.json()["detail"])
     except HTTPException:
@@ -148,3 +169,21 @@ async def run_compiler_code(
     if settings.GCP_PROJECT_ID:
         return await run_in_threadpool(_forward_to_executor, payload, settings)
     return await run_in_threadpool(execute_compiler_run, payload)
+
+
+@router.post("/batch", response_model=CompilerBatchResponse)
+async def run_compiler_batch(
+    payload: CompilerBatchRequest,
+    request: Request,
+    _admin: StudentProfile = Depends(require_admin),
+):
+    """For admin scripts, such as timing the tests of a new question. Admins only: one call
+    can keep a machine of the plain compiler for most of a minute. The new judge only."""
+    compiler_rate_limiter.check(client_address(request))
+    settings = get_settings()
+    if not settings.judge_v2_enabled(get_request_environment(request)):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Batch runs need the new judge.",
+        )
+    return await _ask_play("batch", payload, CompilerBatchResponse, BATCH_TIMEOUT_SECONDS, settings)

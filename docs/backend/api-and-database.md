@@ -11,7 +11,7 @@ One folder for each subject. `router.py` checks and answers, `service.py` holds 
 | `auth` | `/api/v1/auth`: `signup`, `login`, `logout`, `me`, `profile`, `colleges`, `face/status`, `face/enroll`, `password/code`, `password/reset` | Sessions in `sessions` (SHA-256 `_id`, 30-day TTL); `access.py` provides `current_user` (1 hour / 5,000-entry cache per instance, so a sign-out, password reset or profile change made on one instance can take 1 hour to reach the others), `evict_session`, `evict_user_sessions` and `require_admin`; login rate limit counts **failed** attempts only (10/5 min per name, 60/5 min per IP; success clears the name bucket); password reset codes in `password_resets` via `app/mail.py` (IP limits: 25/10 min on `password/code`, 30/5 min on `password/reset`) |
 | `questions` | `/api/v1/questions`, `/api/v1/questions/starter-code` | Question bank, limits, big tests |
 | `submissions` | `/api/v1/submissions`, `/{id}`, `/{id}/cancel` | [Submission flow](../architecture/compiler-request-lifecycle.md) |
-| `compiler` | `/api/v1/compiler/run` | Playground, a direct call |
+| `compiler` | `/api/v1/compiler/run`, `/api/v1/compiler/batch` | Playground, a direct call. `batch` runs one program on several inputs, admins only |
 | `contests` | `/api/v1/contests`, with `/start`, `/sync`, `/submit`, `/results/{session}`, `/analytics`, `/submissions` | Split into `service.py` (CRUD), `papers.py` (question selection + `contest_papers`), `sessions.py` (start, batched sync), `finish.py` (marks, lock, late results), `candidates.py`, `statistics.py` and `submits.py` |
 | `mcq` | `/api/v1/mcq/questions`, `/counts` | MCQ bank (no auto-seeding or seed endpoint) |
 | `activity` | `/api/v1/users/{id}/activity`, `/activity/summary` | Practice record |

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.compiler import rate_limiter, router
 from app.config import get_settings
-from app.db.mongodb import set_test_database
+from app.db.mongodb import get_database, set_test_database
 from app.main import app
 from tests.conftest import auth_headers, create_user_and_token
 
@@ -239,3 +239,34 @@ def test_client_address(header, address):
     headers = [(b"x-forwarded-for", b"9.9.9.9"), (b"x-forwarded-for", header.encode())] if header else []
     headers.append((b"x-real-ip", b"8.8.8.8"))
     assert rate_limiter.client_address(Request({"type": "http", "headers": headers, "client": ("testclient", 1)})) == address
+
+
+BATCH = {"language": "python", "sourceCode": "print(input())", "stdins": ["1", "2"]}
+
+
+def post_batch(body=BATCH, admin=True):
+    _, token = create_user_and_token(get_database(), email=f"batch-{admin}@example.com", is_admin=admin)
+    return client.post("/api/v1/compiler/batch", json=body, headers=auth_headers(token))
+
+
+def test_batch_is_for_admins(play, settings):
+    settings(JUDGE_V2_ENABLED="true", JUDGE_PLAY_URL=play.url)
+    assert post_batch(admin=False).status_code == 403
+    assert not play.calls
+
+
+def test_batch_goes_to_the_batch_route(play, settings):
+    settings(JUDGE_V2_ENABLED="true", JUDGE_PLAY_URL=play.url)
+    play.body = json.dumps({"results": [RESULT, RESULT]})
+    answer = post_batch()
+    assert answer.status_code == 200 and answer.json() == {"results": [RESULT, RESULT]}
+    assert play.calls == [("/internal/compiler/batch", None, BATCH)]
+
+
+def test_batch_refused(play, settings):
+    settings(JUDGE_PLAY_URL=play.url)
+    assert post_batch().status_code == 503  # the new judge is off
+    settings(JUDGE_V2_ENABLED="true", JUDGE_PLAY_URL=play.url)
+    assert post_batch({**BATCH, "stdins": []}).status_code == 422
+    assert post_batch({**BATCH, "stdins": ["1"] * 11}).status_code == 422
+    assert not play.calls

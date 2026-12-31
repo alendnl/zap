@@ -84,7 +84,8 @@ func run() error {
 	runner := language.NewRunner(box)
 	var handler http.Handler
 	if c.play {
-		handler = server.PlayHandler(box.MemoryMethod(), c.caller, play.New(runner).Run)
+		player := play.New(runner)
+		handler = server.PlayHandler(box.MemoryMethod(), c.caller, player.Run, player.RunBatch)
 	} else {
 		handler = server.Handler(box.MemoryMethod(), c.caller, judge.New(db, c.storage, runner, c.store.Lease/renewals).Handle)
 	}

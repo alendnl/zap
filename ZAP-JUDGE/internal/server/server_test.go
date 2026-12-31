@@ -68,6 +68,8 @@ func TestPlayRoutes(t *testing.T) {
 	h := PlayHandler("cgroup v2", nil, func(_ context.Context, r play.Request) (play.Response, error) {
 		got = r
 		return response, failure
+	}, func(_ context.Context, b play.Batch) (play.BatchResponse, error) {
+		return play.BatchResponse{Results: make([]play.Response, len(b.Stdins))}, failure
 	})
 	const run = "/internal/compiler/run"
 	call := func(method, path, body string) (int, string) {
@@ -103,6 +105,13 @@ func TestPlayRoutes(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &fields); err != nil || code != 200 || len(fields) != 6 || fields["status"] != "SUCCESS" ||
 		fields["stdout"] != "<é>\n" || fields["stderr"] != "" || fields["exitCode"] != 0.0 || fields["executionTimeMs"] != 7.0 || fields["timedOut"] != false {
 		t.Errorf("response: %d %s", code, body)
+	}
+	const batch = "/internal/compiler/batch"
+	if code, body := call("POST", batch, `{"language":"c","sourceCode":"x","stdins":["1","2"]}`); code != 200 || strings.Count(body, `"status"`) != 2 {
+		t.Errorf("batch: %d %s", code, body)
+	}
+	if code, body := call("GET", batch, ""); code != 405 {
+		t.Errorf("batch by GET: %d %s", code, body)
 	}
 	failure = &play.RequestError{Text: "Too long."}
 	if code, body := call("POST", run, "{}"); code != 400 || !strings.Contains(body, `{"detail":"Too long."}`) {
@@ -198,7 +207,7 @@ func TestCaller(t *testing.T) {
 	if a, b := call(good), call("Bearer x"); a != 200 || b != 401 {
 		t.Errorf("route: %d %d", a, b)
 	}
-	playing := PlayHandler("", c, func(context.Context, play.Request) (play.Response, error) { return play.Response{}, nil })
+	playing := PlayHandler("", c, func(context.Context, play.Request) (play.Response, error) { return play.Response{}, nil }, nil)
 	for authorization, want := range map[string]int{good: 200, "": 401} {
 		r := httptest.NewRequest("POST", "/internal/compiler/run", strings.NewReader("{}"))
 		r.Header.Set("Authorization", authorization)

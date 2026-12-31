@@ -17,7 +17,7 @@ import (
 // which is only for development and tests. handle judges one submission.
 func Handler(memoryLimit string, caller *Caller, handle func(context.Context, judge.Job) judge.Reply) http.Handler {
 	// The same path and body as the first executor, so that only the host differs.
-	return routes(memoryLimit, caller, "POST /internal/tasks/execute", func(w http.ResponseWriter, r *http.Request) {
+	return routes(memoryLimit, caller, map[string]http.HandlerFunc{"POST /internal/tasks/execute": func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			SubmissionID string `json:"submissionId"`
 			Environment  string `json:"environment"`
@@ -38,16 +38,24 @@ func Handler(memoryLimit string, caller *Caller, handle func(context.Context, ju
 			Retry:        retry,
 		})
 		answer(w, reply.Code, reply)
-	})
+	}})
 }
 
 const maxPlayBody = 32 << 20 // Cloud Run lets no larger request through
 
-// PlayHandler returns the routes for the plain compiler. An error is {"detail": "..."}, as
-// in the first executor.
-func PlayHandler(memoryLimit string, caller *Caller, run func(context.Context, play.Request) (play.Response, error)) http.Handler {
-	return routes(memoryLimit, caller, "POST /internal/compiler/run", func(w http.ResponseWriter, r *http.Request) {
-		var request play.Request
+// PlayHandler returns the routes for the plain compiler: one run, and one program with several
+// inputs. An error is {"detail": "..."}, as in the first executor.
+func PlayHandler(memoryLimit string, caller *Caller, run func(context.Context, play.Request) (play.Response, error),
+	batch func(context.Context, play.Batch) (play.BatchResponse, error)) http.Handler {
+	return routes(memoryLimit, caller, map[string]http.HandlerFunc{
+		"POST /internal/compiler/run":   playRoute(run),
+		"POST /internal/compiler/batch": playRoute(batch),
+	})
+}
+
+func playRoute[Q, A any](run func(context.Context, Q) (A, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request Q
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPlayBody)).Decode(&request); err != nil {
 			slog.Error("run refused: the request cannot be read")
 			answer(w, http.StatusBadRequest, map[string]string{"detail": "The request cannot be read."})
@@ -65,17 +73,17 @@ func PlayHandler(memoryLimit string, caller *Caller, run func(context.Context, p
 		default:
 			answer(w, http.StatusInternalServerError, map[string]string{"detail": "Internal judge error."})
 		}
-	})
+	}
 }
 
-// routes are /health, for everybody, and one route that only the caller may use.
-func routes(memoryLimit string, caller *Caller, pattern string, work http.HandlerFunc) http.Handler {
+// routes are /health, for everybody, and the routes that only the caller may use.
+func routes(memoryLimit string, caller *Caller, guarded map[string]http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
 	// Cloud Run keeps /healthz for itself, so the route is /health.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, http.StatusOK, map[string]string{"status": "ok", "memoryLimit": memoryLimit})
 	})
-	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+	check := func(w http.ResponseWriter, r *http.Request) bool {
 		if caller != nil {
 			if err := caller.Check(r.Context(), r.Header.Get("Authorization")); err != nil {
 				code := http.StatusServiceUnavailable
@@ -84,11 +92,18 @@ func routes(memoryLimit string, caller *Caller, pattern string, work http.Handle
 				}
 				slog.Error("caller refused", "code", code, "error", err.Error())
 				answer(w, code, map[string]string{"status": "refused"})
-				return
+				return false
 			}
 		}
-		work(w, r)
-	})
+		return true
+	}
+	for pattern, work := range guarded {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if check(w, r) {
+				work(w, r)
+			}
+		})
+	}
 	return mux
 }
 

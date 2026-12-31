@@ -26,6 +26,7 @@ The pipeline tests and deploys it, see `docs/infrastructure/cloud-and-pipeline.m
 |---|---|
 | `POST /internal/tasks/execute` | Not in play mode. Judges one submission. The path and body of the first executor: `{"submissionId": "...", "environment": "production"}`; other fields are ignored. Any environment but `qa` means production |
 | `POST /internal/compiler/run` | Only in play mode, see [Plain compiler](#plain-compiler) |
+| `POST /internal/compiler/batch` | Only in play mode: one program, several inputs, see [Plain compiler](#plain-compiler) |
 | `GET /health` | `{"status": "ok", "memoryLimit": "..."}` |
 
 A code of 200 ends the task. After any other code Cloud Tasks calls again: 500 a failed try, a shutdown or file storage down, 409
@@ -159,6 +160,10 @@ curl localhost:8081/internal/compiler/run -d '{"language": "python", "sourceCode
 - **If the caller disconnects,** the run stops. Cloud Run does not pass this on, so there a run goes on until its limit.
 - **SIGTERM:** a run has 4 seconds to end, then it is stopped.
 - **Log:** one line `play` for each run, with sizes and times. No code, input or output.
+- **Batch** (`/internal/compiler/batch`, `internal/play/batch.go`): the body has `stdins`, 1 to 10 texts, in place of
+  `stdin`, and the answer is `{"results": [...]}`, one for each input. It compiles once, starts a new process for each
+  input and stops each after at most 3 s, so that a batch ends before Cloud Run's 60 s. A compile error is every
+  result. The other limits are those of one run. The API offers it to admins only, as `POST /api/v1/compiler/batch`.
 
 ## How a run works
 

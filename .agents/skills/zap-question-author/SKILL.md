@@ -7,6 +7,7 @@ description: >-
   Activate whenever the user asks to generate coding/contest/assessment questions,
   create story-based DSA problems, produce 10-testcase ZAP JSON batches, format or
   convert an existing problem into ZAP's ioSchema + 5-language starterCode format,
+  set per-language time limits by timing optimal and brute-force solutions,
   or upload questions to ZAP.
 ---
 
@@ -19,7 +20,7 @@ This skill targets ZAP's **function-based** execution engine (`mode: "FUNCTION"`
 ## Modes & Clarification Rule
 
 1. **Authoring Mode (default)** — User asks to generate 1 or N questions on a topic (e.g., "generate 5 medium hashing questions", "create contest problems on trees"). Follow every authoring, story, no-leakage, test-case, and validation rule below.
-2. **Conversion Mode** — User supplies a complete problem statement, constraints, and raw test cases to format for ZAP. Preserve the original requirements, constraints, test-case inputs, and `expectedOutput` values faithfully — do not invent, simplify, or alter them. Structure them into ZAP JSON + `ioSchema`, align `starterCode`, and validate (skip `--strict-contest` if the supplied problem doesn't have 10 test cases / 3 examples).
+2. **Conversion Mode** — User supplies a complete problem statement, constraints, and raw test cases to format for ZAP. Preserve the original requirements, constraints, test-case inputs, and `expectedOutput` values faithfully — do not invent, simplify, or alter them. Structure them into ZAP JSON + `ioSchema`, align `starterCode`, and validate (skip `--strict-contest` if the supplied problem doesn't have 10 test cases / 2 examples).
 3. **Ask Only on Genuine Ambiguity** — Never ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `languageLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
 
 ---
@@ -35,11 +36,11 @@ Authoring Mode accepts:
 
 Defaults (unless explicitly overridden):
 - `difficulty`: `"MEDIUM"`
-- Test cases per question: **10** (**3 `PUBLIC`** + **7 `HIDDEN`**)
-- Examples per question: **3** (matching the 3 `PUBLIC` test cases)
+- Test cases per question: **10** (**2 `PUBLIC`** + **8 `HIDDEN`**)
+- Examples per question: **2** (matching the 2 `PUBLIC` test cases)
 - `supportedLanguages`: `["python", "c", "cpp", "java", "node"]`
-- `languageLimits`, the limits of each language: `timeMs` 1000 for all; `memoryMb` 512 for `java` and `node`, 256 for `python`, `cpp` and `c`; `outputKb` 1024
-- `executionLimits`: `{ "timeMs": 2000, "memoryMb": 256, "outputKb": 1024 }` (one set for all languages, used by the old executor and for anything that `languageLimits` leaves out)
+- `languageLimits`, the limits of each language: `timeMs` measured (see [Time limits](#time-limits-required), never above 1000); `memoryMb` 512 for `java` and `node`, 256 for `python`, `cpp` and `c`; `outputKb` 1024
+- `executionLimits`: `{ "timeMs": 1000, "memoryMb": 256, "outputKb": 1024 }` (one set for all languages, used by the old executor and for anything that `languageLimits` leaves out)
 - `ioSchema`: `{ "mode": "FUNCTION", "methodName": "solve", "outputFormat": "JSON", "compareMode": "EXACT", "mutateParamIndex": 0 }`
 - `status`: `"DRAFT"` (keeps contest questions off the public catalog; use `"PUBLISHED"` only when explicitly requested)
 
@@ -141,7 +142,7 @@ Populate every field below and omit undocumented fields. Do **not** include top-
     }
   ],
   "executionLimits": {
-    "timeMs": 2000,
+    "timeMs": 1000,
     "memoryMb": 256,
     "outputKb": 1024
   },
@@ -178,12 +179,21 @@ Populate every field below and omit undocumented fields. Do **not** include top-
 ## Test Cases, Examples & Serialization
 
 ### Test Case Distribution (Authoring Mode)
-Generate **exactly 10** test cases per question — **3 `PUBLIC`** and **7 `HIDDEN`** — each with a unique UUID `id` and `enabled: true`:
-- **3 `PUBLIC` cases**: (1) basic operation, (2) important rule/condition, (3) less obvious scenario.
-- **7 `HIDDEN` cases**: non-redundant, constraint-valid cases tailored to the problem — choose from minimum/maximum boundaries, single-element (or empty, if allowed), duplicate-heavy/all-identical/all-distinct, negative/zero (if allowed), impossible/no-answer, multiple-valid (verifying tie-break), already-valid, repeated patterns, large/overflow-risk values, off-by-one boundaries, anti-greedy traps, anti-brute-force stress cases, and special-restriction edge cases. Never make all cases pass with a constant return value.
+Generate **exactly 10** test cases per question — **2 `PUBLIC`** and **8 `HIDDEN`**, in this order — each with a unique UUID `id` and `enabled: true`:
+
+| Tests | Visibility | Kind |
+|---|---|---|
+| 1–2 | `PUBLIC` | Simple: the basic operation, then an important rule |
+| 3–5 | `HIDDEN` | Three normal scenarios, each different from the public two |
+| 6–7 | `HIDDEN` | Two edge cases |
+| 8–10 | `HIDDEN` | Three big cases |
+
+Choose the scenarios and edges from minimum/maximum boundaries, single-element (or empty, if allowed), duplicate-heavy/all-identical/all-distinct, negative/zero (if allowed), impossible/no-answer, multiple-valid (verifying tie-break), already-valid, repeated patterns, large/overflow-risk values, off-by-one boundaries, anti-greedy traps and special-restriction edge cases. Never make all cases pass with a constant return value.
+
+**Big cases:** for `MEDIUM` and `HARD`, at the largest size in `constraints`, in the shape that hurts brute force most (space complexity, if that is what the question is about). Generate them with a seeded script and compute `expectedOutput` with the optimal solution. Never type them out.
 
 ### Sample Explanations
-Generate **exactly 3 `examples`** matching the 3 `PUBLIC` test cases (`image: null`). Each `explanation` must clearly trace which elements, positions, paths, or operations produce the output, why rules are satisfied, and why a better answer is impossible (when relevant) — without naming or explaining the optimized algorithm.
+Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: null`). Each `explanation` must clearly trace which elements, positions, paths, or operations produce the output, why rules are satisfied, and why a better answer is impossible (when relevant) — without naming or explaining the optimized algorithm.
 
 ### Input & Output Encoding
 - `testCases[i].input`: a JSON-encoded array of the logical function arguments matching `ioSchema.params` order. Array parameters stay nested inside the outer array, and C array size parameters are **never** included.
@@ -200,10 +210,10 @@ Generate **exactly 3 `examples`** matching the 3 `PUBLIC` test cases (`image: nu
 
 Never guess an expected output. Before finalizing or uploading:
 
-1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Never include the solver or its analysis in the final JSON output.
+1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Never include the solver or its analysis in the final JSON output. The Python reference solver can be `optimal.py` of [Time limits](#time-limits-required).
 2. **Deterministic Schema & Starter Code Validation**:
    ```bash
-   # Authoring Mode (strict 10-case / 3-example / DRAFT / solve checks + starterCode generation):
+   # Authoring Mode (strict 10-case / 2-example / DRAFT / solve checks + starterCode generation):
    .venv/bin/python .agents/skills/zap-question-author/scripts/validate_question_json.py --fill-starter --strict-contest <path-to-question-or-batch.json>
 
    # Conversion Mode (flexible count/status/methodName):
@@ -213,11 +223,32 @@ Never guess an expected output. Before finalizing or uploading:
 
 ---
 
+## Time limits (required)
+
+A limit must pass the intended solution and stop brute force, in every language. No language gets more than **1 second**, so that a slow submission does not keep a student waiting: tests run one after another. Measure; never guess.
+
+1. In a scratch folder write `optimal.{py,js,java,cpp,c}` and `brute.{py,js,java,cpp,c}`. Each is only the function or class, with the signature of `starterCode`. Read input the way a normal student would, nothing tuned.
+2. Run the script. It wraps each solution as the judge does, runs it through ZAP's **live** compiler, compares the answers and sets `languageLimits`. It first times both solutions on the three big cases (30 runs, each stopped at 3 s), and only when those pass runs the optimal one once over the other cases (35 runs). The admin-only batch route compiles once for several cases; where it is not available the script sends one case a call:
+   ```bash
+   .venv/bin/python .agents/skills/zap-question-author/scripts/measure_limits.py <question.json> --solutions <folder> --write
+   ```
+   It signs in with `ZAP_QUESTION_EMAIL` and `ZAP_QUESTION_PASSWORD` from `.env`. If they are missing or refused, ask the user to fill them in; never ask for the password in chat or write it anywhere. The live compiler is the only source of limits: a local run is on a faster computer. Do not run it during a contest, students use the same compiler.
+3. Fix what it reports and run again until it exits 0:
+   - **Optimal over 500 ms** in any language: lower the largest size in `constraints` in proportion to the time (3 times too slow needs about a third, for near-linear code) and regenerate the big cases.
+   - **Brute force passes:** raise the size. One size serves all languages, so the slowest optimal language caps it and the fastest brute-force language (usually C or C++) needs it large. An input is at most 1 MB.
+   - **Both cannot be met:** the brute force is not slow enough for a time limit to catch (for example `O(n log² n)` against `O(n log n)`, or `n²` in C). Tell the user, and only with their agreement pass `--brute-may-pass c,cpp`.
+
+In Conversion Mode the supplied tests stay as they are: if a check fails for lack of big cases, report it and offer to add them.
+
+For `EASY` questions where brute force is meant to pass, run it with `--brute-may-pass python,node,java,cpp,c`.
+
+---
+
 ## Output Rules
 
 - **Authoring Mode (JSON output)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, intro/outro, solution explanations, algorithm hints, or complexity analysis.
 - **Conversion Mode (JSON output)**: Return **only** the single valid JSON object unless the user asked for a file, summary, or upload.
-- **Large batches**: If the batch is too large for a single response, write a complete `.json` file with every question intact — never truncate JSON, shrink test cases, shorten statements, omit starter code, or drop example explanations.
+- **Large batches and big cases**: If a question has big cases, or the batch is too large for a single response, write a complete `.json` file with every question intact — never truncate JSON, shrink test cases, shorten statements, omit starter code, or drop example explanations.
 
 ---
 
