@@ -8,7 +8,7 @@ description: >-
   create story-based DSA problems, produce 10-testcase ZAP JSON batches, format or
   convert an existing problem into ZAP's ioSchema + 5-language starterCode format,
   set per-language time limits by timing optimal and brute-force solutions,
-  or upload questions to ZAP.
+  save those solutions with explanations for admins, or upload questions to ZAP.
 ---
 
 # ZAP Question Author (`zap-question-author`)
@@ -114,7 +114,7 @@ Preserve ZAP's function-based execution model. Every problem must follow:
 - **`tags`**: lowercase DSA topic tags (primary + relevant secondary techniques only).
 
 ### Exact JSON Structure (Authoring Default)
-Populate every field below and omit undocumented fields. Do **not** include top-level `explanation` or `solutions` unless the user explicitly asks for them (ZAP's model accepts them as optional fields, while contest-bank payloads omit them to avoid leaking solutions).
+Populate every field below and omit undocumented fields. Do **not** write `solutions` by hand: `measure_limits.py --write` adds it (see [Solutions](#solutions-and-explanations-required)). Leave out the top-level `explanation`.
 
 ```json
 {
@@ -210,7 +210,7 @@ Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: nu
 
 Never guess an expected output. Before finalizing or uploading:
 
-1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Never include the solver or its analysis in the final JSON output. The Python reference solver can be `optimal.py` of [Time limits](#time-limits-required).
+1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Student-facing text never includes the solver or its analysis; they belong only in `solutions`, which students cannot read. The Python reference solver can be `optimal.py` of [Time limits](#time-limits-required).
 2. **Deterministic Schema & Starter Code Validation**:
    ```bash
    # Authoring Mode (strict 10-case / 2-example / DRAFT / solve checks + starterCode generation):
@@ -244,16 +244,71 @@ For `EASY` questions where brute force is meant to pass, run it with `--brute-ma
 
 ---
 
+## Solutions and explanations (required)
+
+The solutions you time are kept in the question, and admins read them in its **Solutions** tab. Students never get them. In the solutions folder write, before the `--write` run:
+
+- `brute.md`: explains the brute-force approach.
+- `optimal.md`: explains the optimal approach.
+
+Both files are one text for all languages, so name no language's own features.
+
+### How to explain
+
+Write for a student who could not solve the question. They should be able to write the code after reading it.
+
+- Plain English and short sentences. Explain a term the first time you use it.
+- Point by point: a bold line names each part, then `- ` points or `1.` steps under it. The tab shows paragraphs, lists, `code`, **bold** and ``` blocks; it does not show `#` headings, tables or images.
+- `optimal.md`, in this order: **Idea** (the one observation, and how you could have noticed it), **Steps**, **Why it works**, **Example** (one small input traced step by step, showing what each variable holds), **Complexity** (time and space, each with its reason).
+- `brute.md`, shorter: **Idea**, **Steps**, **Complexity**, **Why it is too slow** (count the operations at the biggest input). For an `EASY` question where it is fast enough, say so instead.
+
+Give the explanations of the public examples in the question the same care.
+
+### How to write the code
+
+Students read this code, so it must explain itself. It still has to pass the time limits.
+
+- Names that say what they hold (`seen_count`, not `d`; `left` and `right`, not `l` and `r`).
+- One step a line: no `;` chains, no nested one-liners, no clever tricks. Split a long expression and name its parts. A built-in or a comprehension is fine where it reads more clearly than a loop.
+- A short comment above each step, saying why, in the words of the explanation's steps.
+- The same names and the same order of steps in all five languages.
+- Normal formatting and indentation for the language. The tab shows the code exactly as written.
+
+Time this code, never a shorter version of it: what is saved is what was measured.
+
+### Diagrams
+
+Add one only when the idea is hard to follow in words: moving pointers, a tree, a grid, a graph, a stack or a table that fills step by step. A plain loop, a counter, a formula or a sort needs none.
+
+- Draw it as text in a ``` block, next to the step it explains. No image files.
+- Small: at most about 12 lines and 60 characters wide, so it fits the tab without scrolling.
+- Use the example's real values and label what each mark is. Show the state before and after a step rather than every step.
+- Read it without the text around it. If it is not clear, simplify it or leave it out.
+
+```
+index:   0  1  2  3
+nums:    3  1  4  1
+         L        R     L + R = 4, the target: count this pair
+```
+
+`--write` puts `solutions` in the JSON: brute force and optimal, one per language, each with `kind` (`BRUTE_FORCE` or `OPTIMAL`), `explanation` and `code`.
+
+---
+
 ## Output Rules
 
-- **Authoring Mode (JSON output)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, intro/outro, solution explanations, algorithm hints, or complexity analysis.
+- **Authoring Mode (JSON output)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, and no intro, outro, hints or analysis around it (the `solutions` field stays inside).
 - **Conversion Mode (JSON output)**: Return **only** the single valid JSON object unless the user asked for a file, summary, or upload.
 - **Large batches and big cases**: If a question has big cases, or the batch is too large for a single response, write a complete `.json` file with every question intact — never truncate JSON, shrink test cases, shorten statements, omit starter code, or drop example explanations.
 
 ---
 
-## API Upload Workflow (When Requested)
+## Upload (last step)
 
-1. **Resolve API Base URL**: read `NEXT_PUBLIC_API_URL` from `ZAP-FE/.env.local` (or local `http://localhost:8000`).
-2. **Check Slug Uniqueness**: query `GET <API_BASE>/api/v1/questions?summary=true&status=PUBLISHED`, `DRAFT`, and `ARCHIVED` with `Authorization: Bearer $ZAP_ADMIN_TOKEN` (from an environment variable; never hardcode or commit it) so no slug triggers `409 Conflict`.
-3. **Upload & Verify**: `POST <API_BASE>/api/v1/questions` with `Content-Type: application/json` and `Authorization: Bearer $ZAP_ADMIN_TOKEN` for each validated question object. Confirm HTTP `201 Created` and report each created `id`, `slug`, `difficulty`, `status`, and `PUBLIC`/`HIDDEN` test case counts.
+After validation and timing pass, upload the question, unless the user asked for JSON only:
+
+```bash
+.venv/bin/python .agents/skills/zap-question-author/scripts/upload_question.py <question.json>
+```
+
+It signs in with the question account in `.env` and creates each question as `DRAFT`, so students see nothing until an admin publishes it. A taken slug is refused (409): choose another, never overwrite. Report each id, slug and test counts.

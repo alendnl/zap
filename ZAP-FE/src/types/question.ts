@@ -118,6 +118,8 @@ export interface QuestionExample {
 }
 
 export interface Question {
+  /** Sent to admins only. */
+  solutions?: QuestionSolution[];
   id: string;
   slug: string;
   title: string;
@@ -259,3 +261,11 @@ export const EMPTY_QUESTION_FORM: QuestionFormData = {
   ioSchema: DEFAULT_IO_SCHEMA,
   status: "PUBLISHED",
 };
+
+/** A reference solution of a question. Only admins can load them. */
+export interface QuestionSolution {
+  language: string;
+  code: string;
+  kind: "OPTIMAL" | "BRUTE_FORCE";
+  explanation: string;
+}

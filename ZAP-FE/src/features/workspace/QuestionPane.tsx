@@ -59,10 +59,10 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   });
 }
 
-function renderStatementBlocks(statement: string): React.ReactNode {
+export function renderStatementBlocks(statement: string): React.ReactNode {
   return statement.split(/(```[\s\S]*?```)/g).map((seg, idx) => {
     if (seg.startsWith("```") && seg.endsWith("```")) {
-      const inner = seg.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, "").trimEnd();
+      const inner = seg.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\n/, "").trimEnd();
       return (
         <pre
           key={idx}

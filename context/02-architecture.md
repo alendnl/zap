@@ -35,7 +35,7 @@ Folder by folder: [system design](../docs/architecture/system-design.md).
 A change that breaks one of these needs a push-back first ([04](04-workflow-rules.md#push-back)).
 
 1. **Student code never runs inside `zap-api`.** The API holds the database password. Code runs in the judge's sandbox: no network, own user, limits for time, memory, output and processes.
-2. **Hidden tests stay hidden.** For a hidden test, student pages get only id, passed, status and time. The API removes the rest inside the MongoDB query (`SubmissionService.get_submission`), so it never leaves the database.
+2. **Hidden tests stay hidden**, and so do reference solutions (`solutions` of a question). For a hidden test, student pages get only id, passed, status and time. The API removes the rest inside the MongoDB query (`SubmissionService.get_submission`), so it never leaves the database.
 3. **Loose coupling.** The judge gets code, language, limits, schema and tests. A new question needs no change in the judge.
 4. **Runs and Submits are asynchronous.** The API saves the submission, creates a job and answers 202. The page asks for the result. Only the playground is a direct call.
 5. **One machine judges one submission, and it ends once.** A machine claims it in one database update. A finished submission is never changed.

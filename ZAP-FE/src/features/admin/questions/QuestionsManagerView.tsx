@@ -131,6 +131,7 @@ export const QuestionsManagerView: React.FC<QuestionsManagerViewProps> = ({ stud
           statement: detail.statement ?? "",
           examples: detail.examples ?? [],
           constraints: detail.constraints ?? [],
+          solutions: detail.solutions ?? [],
           testCases: savedTests.map((tc) => ({
             id: tc.id,
             visibility: tc.visibility,

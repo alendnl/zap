@@ -9,6 +9,7 @@ from app.questions.limits import check_language_limits, edited_limits, limits_by
 from app.questions.models import (
     TEST_PREVIEW_CHARS,
     AdminQuestionDetail,
+    Solution,
     AdminTestCaseSummary,
     IOSchema,
     Question,
@@ -320,7 +321,8 @@ class QuestionService:
         return (str(getattr(self.db, "name", "") or ""), id(self.db))
 
     def get_student_question(self, question_id: str) -> Optional[Question]:
-        """Student detail: hidden tests filtered in MongoDB; big public tests omit text."""
+        """Student detail: no reference solutions, hidden tests filtered in MongoDB, big public
+        tests omit text."""
         cache_key = (*self._cache_scope(), question_id)
         now = time.monotonic()
         with _cache_lock:
@@ -332,10 +334,16 @@ class QuestionService:
         if not doc:
             return None
         doc["testCases"] = _strip_big_public_tests(doc.get("testCases") or [])
+        doc["solutions"] = []
         question = Question(**doc)
         with _cache_lock:
             _student_detail_cache[cache_key] = (now + CACHE_TTL_SECONDS, question.model_dump())
         return question
+
+    def get_solutions(self, question_id: str) -> Optional[List[Solution]]:
+        """Admin only: the reference solutions of a question."""
+        doc = self._find_document(question_id, include_hidden=False, include_tests=False)
+        return None if doc is None else [Solution(**item) for item in doc.get("solutions") or []]
 
     def get_admin_question_detail(self, question_id: str) -> Optional[AdminQuestionDetail]:
         """Admin editor view: all fields, but tests have only sizes and 200-char previews."""

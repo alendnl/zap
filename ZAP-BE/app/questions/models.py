@@ -143,9 +143,12 @@ class TestCaseTextResponse(BaseModel):
 
 
 class Solution(BaseModel):
+    """A reference solution. Never sent to students, see service.get_student_question."""
     language: str
     code: str
     visibility: str = "FACULTY_ONLY"
+    kind: Literal["OPTIMAL", "BRUTE_FORCE"] = "OPTIMAL"
+    explanation: str = ""  # Markdown: text, `code`, **bold** and ``` blocks
 
 
 class ExecutionLimits(BaseModel):

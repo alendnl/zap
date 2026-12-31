@@ -7,6 +7,7 @@ import {
   FileCode,
   FileJson,
   Layers,
+  Lightbulb,
   Loader2,
   RefreshCw,
   Sliders,
@@ -32,6 +33,7 @@ import { TestCasesTab } from "./TestCasesTab";
 import { LimitsLanguagesTab } from "./LimitsLanguagesTab";
 import { IoSchemaStarterTab } from "./IoSchemaStarterTab";
 import { RawJsonTab } from "./RawJsonTab";
+import { SolutionsView } from "@/features/workspace/SolutionsPane";
 
 export type QuestionModalTab =
   | "basic"
@@ -39,6 +41,7 @@ export type QuestionModalTab =
   | "testcases"
   | "limits"
   | "starter"
+  | "solutions"
   | "json";
 
 export interface QuestionEditorModalProps {
@@ -364,8 +367,9 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
     { id: "basic", label: "Basic Info", icon: Sliders },
     { id: "statement", label: "Statement & Examples", icon: FileCode },
     { id: "testcases", label: `Test Cases (${form.testCases.length})`, icon: Layers },
-    { id: "limits", label: "Limits & Languages", icon: Sparkles },
-    { id: "starter", label: "I/O Schema & Starter", icon: Code2 },
+    { id: "limits", label: "Limits", icon: Sparkles },
+    { id: "starter", label: "I/O & Starter", icon: Code2 },
+    { id: "solutions", label: "Solutions", icon: Lightbulb },
     { id: "json", label: "Raw JSON", icon: FileJson },
   ];
 
@@ -495,6 +499,9 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
                 onUpdate={updateForm}
                 onError={(msg) => setFormError(msg)}
               />
+            )}
+            {activeTab === "solutions" && (
+              <SolutionsView solutions={form.solutions ?? []} language="python" />
             )}
             {activeTab === "json" && (
               <RawJsonTab

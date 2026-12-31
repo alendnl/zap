@@ -4,6 +4,7 @@ import type {
   IOSchema,
   PaginatedQuestions,
   Question,
+  QuestionSolution,
   QuestionFormData,
   QuestionSummary,
   QuestionUpdatePayload,
@@ -119,6 +120,10 @@ export const questionsApi = {
       `/api/v1/questions/${encodeURIComponent(id)}/tests/${encodeURIComponent(testId)}`,
       { signal }
     ),
+
+  /** Admin only. */
+  getSolutions: (id: string, signal?: AbortSignal): Promise<QuestionSolution[]> =>
+    api.get(`/api/v1/questions/${encodeURIComponent(id)}/solutions`, { signal }),
 
   create: (data: QuestionFormData): Promise<Question> =>
     api.post("/api/v1/questions", { body: data }),

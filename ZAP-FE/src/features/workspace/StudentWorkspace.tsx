@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { mergeSubmissionIntoHistory } from "@/lib/submissionHistory";
 import { submissionsApi, type Submission, type SubmissionMode, type SubmissionSummary } from "@/services/submissionsApi";
 import { QuestionPane, type QuestionData } from "./QuestionPane";
+import { SolutionsPane } from "./SolutionsPane";
 import { SubmissionDetailsModal } from "./SubmissionDetailsModal";
 import { SubmissionsTab } from "./SubmissionsTab";
 import { SyntaxHelperPanel } from "./SyntaxHelperPanel";
@@ -82,6 +83,9 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
   const shouldHideHeader = Boolean(contestMode || hideHeader);
   const { student, isAdmin, logout } = useAuthSession({ skipAdminCheck: !isPractice });
   const canUsePythonToJava = isPractice && isAdmin;
+  // Never in a contest, also not for an admin.
+  const canSeeSolutions = isPractice && isAdmin;
+  const [leftTab, setLeftTab] = useState<"description" | "solutions">("description");
   const isDesktop = useMediaQuery("(min-width: 768px)", true);
   const toast = useToast();
 
@@ -228,6 +232,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
 
   useEffect(() => {
     problemOpenedAtRef.current = Date.now();
+    setLeftTab("description");
     setLanguage(resolveInitialLang());
     setCodes(computeInitialCodes());
     setSelectedCaseIdx(0);
@@ -417,6 +422,25 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
     />
   );
 
+  const questionPane = <QuestionPane question={question} language={language} preventCopyPaste={preventCopyPaste} />;
+  const problemNode = !canSeeSolutions ? questionPane : (
+    <div className="h-full min-h-0 flex flex-col">
+      <div className="h-10 px-3 flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--bg-elevated)] shrink-0">
+        {(["description", "solutions"] as const).map((tab) => (
+          <button
+            key={tab} type="button" aria-pressed={leftTab === tab} onClick={() => setLeftTab(tab)}
+            className={cn("px-3 py-1 rounded-lg text-xs font-semibold capitalize cursor-pointer transition-colors", leftTab === tab ? "bg-[var(--surface)] text-[var(--ink)] border border-[var(--border)]" : "text-[var(--muted)] hover:text-[var(--ink)]")}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 min-h-0">
+        {leftTab === "solutions" ? <SolutionsPane questionId={question.id} language={language} /> : questionPane}
+      </div>
+    </div>
+  );
+
   return (
     <div className={cn(shouldHideHeader || contestId ? "h-full" : "h-screen", "flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)]")}>
       {!shouldHideHeader && (
@@ -443,7 +467,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
           direction="horizontal" defaultRatio={0.4} storageKey={isPractice ? "zap.workspace.split.horizontal" : undefined}
           minPrimaryPx={280} minSecondaryPx={400} minPrimaryRatio={0.24} maxPrimaryRatio={0.58}
           ariaLabel="Resize problem statement and coding workspace" className="flex-1"
-          primary={<QuestionPane question={question} language={language} preventCopyPaste={preventCopyPaste} />}
+          primary={problemNode}
           secondary={
             <ResizableSplitPane
               direction="vertical" defaultRatio={0.62} storageKey={isPractice ? "zap.workspace.split.vertical" : undefined}
@@ -468,7 +492,7 @@ export const StudentWorkspace: React.FC<StudentWorkspaceProps> = ({
       ) : (
         <div className="flex flex-1 min-h-0 overflow-hidden flex-col">
           <div className={cn("flex-1 min-h-0 overflow-hidden", mobileTab !== "problem" && "hidden")}>
-            <QuestionPane question={question} language={language} preventCopyPaste={preventCopyPaste} />
+            {problemNode}
           </div>
           <div className={cn("flex-1 min-h-0 overflow-hidden flex flex-col", mobileTab !== "code" && "hidden")}>{editorNode}</div>
           <div className={cn("flex-1 min-h-0 overflow-hidden flex flex-col", mobileTab !== "results" && "hidden")}>

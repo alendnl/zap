@@ -14,6 +14,7 @@ from app.questions.models import (
     QuestionSummary,
     QuestionUpdate,
     TestCaseTextResponse,
+    Solution,
 )
 from app.questions.schema_utils import generate_starter_code
 from app.questions.service import QuestionService, QuestionVersionConflictError
@@ -57,8 +58,27 @@ def list_questions(
         response.headers["X-Total-Count"] = str(result["total"])
         response.headers["X-Page"] = str(result["page"])
         response.headers["X-Total-Pages"] = str(result["totalPages"])
-        return result["items"]
-    return result
+        return _without_solutions(result["items"], is_admin)
+    return _without_solutions(result, is_admin)
+
+
+def _without_solutions(questions: list, is_admin: bool) -> list:
+    """Full questions (summary=false) carry the reference solutions: only admins get them."""
+    if is_admin:
+        return questions
+    return [q.model_copy(update={"solutions": []}) if isinstance(q, Question) else q for q in questions]
+
+
+@router.get("/api/v1/questions/{question_id}/solutions", response_model=List[Solution])
+def get_question_solutions(
+    question_id: str,
+    _admin: StudentProfile = Depends(require_admin),
+    service: QuestionService = Depends(get_question_service),
+):
+    solutions = service.get_solutions(question_id)
+    if solutions is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Question '{question_id}' not found")
+    return solutions
 
 
 @router.get("/api/v1/questions/{question_id}", response_model=Union[AdminQuestionDetail, Question])

@@ -7,7 +7,8 @@ with the same text the judge adds, then sent to the compiler once for each test.
 
 Each big test runs both solutions; only if they all pass do the other tests run the optimal one.
 
-Solutions folder: optimal.py .js .java .cpp .c and brute.py .js .java .cpp .c
+Solutions folder: optimal.py .js .java .cpp .c and brute.py .js .java .cpp .c, and for --write
+optimal.md and brute.md, which explain each approach to a reader of the solutions.
 
 The runner is ZAP's live compiler. The script signs in with ZAP_QUESTION_EMAIL and
 ZAP_QUESTION_PASSWORD from the environment or the repository's .env, and signs out at the end.
@@ -178,6 +179,8 @@ def main() -> int:
         f"{kind}.{EXTENSIONS[language]}" for language in languages for kind in ("optimal", "brute")
         if not (folder / f"{kind}.{EXTENSIONS[language]}").is_file()
     ]
+    if args.write:
+        missing += [name for name in ("optimal.md", "brute.md") if not (folder / name).is_file()]
     if missing:
         raise SystemExit(f"Missing in {folder}: {', '.join(missing)}")
     for number, test in enumerate(tests, 1):
@@ -254,6 +257,17 @@ def main() -> int:
             language: {**memory[language], "timeMs": ms} for language, ms in chosen.items()
         }}
         question["executionLimits"] = {**(question.get("executionLimits") or {}), "timeMs": max(chosen.values())}
+        question["solutions"] = [
+            {
+                "language": language,
+                "code": sources[language, kind],
+                "kind": saved_as,
+                "explanation": (folder / f"{kind}.md").read_text(encoding="utf-8").strip(),
+                "visibility": "FACULTY_ONLY",
+            }
+            for kind, saved_as in (("brute", "BRUTE_FORCE"), ("optimal", "OPTIMAL"))
+            for language in languages
+        ]
         path.write_text(json.dumps(question, indent=2) + "\n", encoding="utf-8")
         print(f"Saved in {path}")
     return 0
