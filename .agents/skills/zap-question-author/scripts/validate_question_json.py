@@ -2,10 +2,12 @@
 """Deterministic validator for ZAP Question JSON payloads (single object or batch array)."""
 
 import argparse
+import base64
 import json
 from pathlib import Path
 import re
 import sys
+from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ZAP_BE_DIR = REPO_ROOT / "ZAP-BE"
@@ -37,16 +39,64 @@ _LEAKS = re.compile(
 )
 
 
+# A picture of the statement: ![what it shows](address) on a line of its own.
+_PICTURE = re.compile(r"^!\[([^\]\n]*)\]\(([^()\s]+)\)[ \t]*$", re.MULTILINE)
+
+
 def _check_student_text(question: QuestionCreate) -> list[str]:
-    texts = {"title": question.title, "statement": question.statement, "constraints": "\n".join(question.constraints)}
+    pictures = _PICTURE.findall(question.statement)
+    statement = _PICTURE.sub(r"\1", question.statement)
+    texts = {"title": question.title, "statement": statement, "constraints": "\n".join(question.constraints)}
     texts |= {f"examples[{i}].explanation": ex.explanation or "" for i, ex in enumerate(question.examples)}
     errors = [f"{name} gives the solution away: '{leak.group(0)}'" for name, text in texts.items()
               for leak in [_LEAKS.search(text)] if leak]
+    for number, (shows, address) in enumerate(pictures, 1):
+        errors += _check_picture(f"statement picture {number}", address)
+        if not shows.strip():
+            errors.append(f"statement picture {number} needs words in ![...] that say what it shows")
+    if "![" in statement:
+        errors.append("statement: a picture must be ![what it shows](data:...) alone on its line")
     for name, text in texts.items():
         if name.startswith("examples") and text.strip():
             errors += explanation_problems(name, text)
             if any(len(line) > 400 for line in text.splitlines()):
                 errors.append(f"{name} has a paragraph over 400 characters, hard to read: split it into points or shorter paragraphs")
+    return errors
+
+
+def _check_picture(name: str, image: str) -> list[str]:
+    """A picture is an SVG inside the question, so it needs no upload and no other website."""
+    prefix = "data:image/svg+xml;base64,"
+    if not image.startswith(prefix):
+        return [f"{name} must start with {prefix}"]
+    try:
+        svg = base64.b64decode(image[len(prefix):], validate=True)
+        if b"<!" in svg:
+            return [f"{name}: leave out DOCTYPE, comments and CDATA"]
+        root = ElementTree.fromstring(svg)
+    except (ValueError, ElementTree.ParseError) as exc:
+        return [f"{name} is not a readable SVG: {exc}"]
+    errors = [f"{name} is over 15 KB, draw less"] if len(svg) > 15_000 else []
+    if root.tag != "{http://www.w3.org/2000/svg}svg":
+        errors.append(f"{name}: the root must be <svg xmlns=\"http://www.w3.org/2000/svg\">")
+    try:
+        width, height = float(root.get("width", "")), float(root.get("height", ""))
+        if not (300 <= width <= 560 and 80 <= height <= 260 and root.get("viewBox")):
+            raise ValueError
+    except ValueError:
+        errors.append(f"{name} needs a viewBox, a width of 300 to 560 and a height of 80 to 260, in plain numbers")
+    for node in root.iter():
+        tag = str(node.tag).rsplit("}", 1)[-1]
+        if tag in {"script", "style", "foreignObject", "image", "animate", "animateTransform"}:
+            errors.append(f"{name}: <{tag}> is not allowed")
+        size = node.get("font-size")
+        if size and not (re.fullmatch(r"[\d.]+", size) and float(size) >= 13):
+            errors.append(f"{name}: font-size {size} is too small to read, use 13 or more")
+    words = " ".join(" ".join(root.itertext()).split())
+    if leak := _LEAKS.search(words):
+        errors.append(f"{name} gives the solution away: '{leak.group(0)}'")
+    if not any(str(node.tag).endswith("}title") and (node.text or "").strip() for node in root):
+        errors.append(f"{name} needs a <title> that says what it shows")
     return errors
 
 
@@ -141,7 +191,7 @@ def _validate_strict_contest(question: QuestionCreate) -> list[str]:
     else:
         for idx, ex in enumerate(question.examples):
             if ex.image is not None:
-                errors.append(f"examples[{idx}].image must be null")
+                errors += _check_picture(f"examples[{idx}].image", ex.image)
             if not (ex.explanation and ex.explanation.strip()):
                 errors.append(f"examples[{idx}].explanation must be non-empty")
             if idx < len(public_tcs):

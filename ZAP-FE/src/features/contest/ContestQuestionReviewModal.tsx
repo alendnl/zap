@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { getDifficultyStyle } from "@/config/statusStyles";
+import { renderStatementBlocks } from "@/features/workspace/QuestionPane";
 import { cn } from "@/lib/cn";
 import type { CodingProblemState, ContestCodingQuestion } from "@/types/contest";
 
@@ -95,8 +96,8 @@ export const ContestQuestionReviewModal: React.FC<ContestQuestionReviewModalProp
             <FileText className="w-3.5 h-3.5" />
             <span>Problem Statement</span>
           </div>
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-4 text-sm leading-relaxed whitespace-pre-wrap">
-            {question.statement}
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--inset)] p-4 text-sm leading-relaxed">
+            {renderStatementBlocks(question.statement)}
           </div>
         </section>
 
@@ -122,7 +123,7 @@ export const ContestQuestionReviewModal: React.FC<ContestQuestionReviewModalProp
                   {ex.explanation && (
                     <div className="text-[var(--muted)] leading-relaxed">
                       <span className="font-semibold text-[var(--ink)]">Explanation: </span>
-                      {ex.explanation}
+                      {renderStatementBlocks(ex.explanation)}
                     </div>
                   )}
                 </div>

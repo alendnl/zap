@@ -170,7 +170,7 @@ def explanation_problems(name: str, text: str) -> list:
             if len(lines) > 15 or any(len(line) > 64 for line in lines):
                 found.append(f"{name}: a ``` block is too big, keep it to 12 lines of 60 characters")
         elif any(re.match(r"\s*(#{1,6} |\|.*\|\s*$|!\[)", line) for line in lines):
-            found.append(f"{name}: the page does not show # headings, tables or images")
+            found.append(f"{name}: no # headings, tables or pictures here")
     return found
 
 

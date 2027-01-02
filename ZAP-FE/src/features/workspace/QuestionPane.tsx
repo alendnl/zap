@@ -5,6 +5,7 @@ import { Check, Clock, Copy, Cpu, Lock } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { getLanguageConfig } from "@/config/languages";
 import { splitLists } from "@/lib/listBlocks";
+import { parsePicture, splitQuestionText } from "@/lib/questionText";
 import { formatSeconds, limitsFor } from "@/lib/questionLimits";
 import type { Difficulty, ExecutionLimits, LanguageLimits, QuestionExample } from "@/types/question";
 
@@ -60,10 +61,10 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   });
 }
 
-/** Formats every text of a question: paragraphs, lists, `code`, **bold** and ``` blocks. */
+/** Formats every text of a question: paragraphs, lists, `code`, **bold**, ``` blocks and pictures. */
 export function renderStatementBlocks(statement: string): React.ReactNode {
-  return statement.split(/(```[\s\S]*?```)/g).map((part, idx, parts) => {
-    // A ``` block has its own margin, so the empty lines around it are dropped.
+  return splitQuestionText(statement).map((part, idx, parts) => {
+    // A ``` block or a picture has its own margin, so the empty lines around it are dropped.
     let seg = part;
     if (idx > 0) seg = seg.replace(/^(\s*\n)+/, "");
     if (idx < parts.length - 1) seg = seg.trimEnd();
@@ -79,6 +80,17 @@ export function renderStatementBlocks(statement: string): React.ReactNode {
       );
     }
     if (!seg) return null;
+    const picture = parsePicture(seg);
+    if (picture) {
+      return (
+        <div
+          key={idx}
+          className="my-3 flex justify-center rounded-lg border border-[var(--border-muted)] bg-[var(--surface)] p-2"
+        >
+          <img src={picture.src} alt={picture.alt} className="max-h-72 max-w-full rounded object-contain" />
+        </div>
+      );
+    }
     return (
       <React.Fragment key={idx}>
         {splitLists(seg).map((block, blockIdx) =>
