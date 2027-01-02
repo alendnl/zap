@@ -212,7 +212,7 @@ Choose the scenarios and edges from minimum/maximum boundaries, single-element (
 **Big cases:** for `MEDIUM` and `HARD`, at the largest size in `constraints`, in the shape that hurts brute force most (space complexity, if that is what the question is about). Generate them with a seeded script and compute `expectedOutput` with the optimal solution. Never type them out.
 
 ### Sample Explanations
-Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases. `image` is normally `null`; a [picture](#pictures) belongs in the statement.
+Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases. `image` is `null` unless that example needs a [picture](#pictures).
 
 The student has just read a long statement, so each `explanation` must be quick to follow. Cover which elements, positions, paths or operations give the output, the calculation with the real values, and why no other choice is better (when relevant). No full proof, and nothing that names or explains the optimized algorithm.
 
@@ -224,7 +224,7 @@ The student has just read a long statement, so each `explanation` must be quick 
 - `code` marks around values, names and calculations; **bold** for the result or a key word.
 - A small text diagram in a ``` block, under the same rules as [Diagrams](#diagrams), for rows of values or moving positions.
 
-Never one long paragraph: the validator refuses more than 400 characters without a line break. The page shows the same formatting in the statement, the example explanations and the Solutions tab; none of them shows `#` headings or tables, and only the statement takes pictures. For example:
+Never one long paragraph: the validator refuses more than 400 characters without a line break. The page shows the same formatting in the statement, the example explanations and the Solutions tab: all of this and [pictures](#pictures), but no `#` headings or tables. For example:
 
 ```
 The best pair is marker `0` and marker `4`, both of height `5`.
@@ -238,23 +238,37 @@ Using the tall gate at marker `2` gives only `2 * 5 = 10`, so the answer is **20
 
 ### Pictures
 
-Decide this for every question: **must the student imagine a shape, a place or a movement to understand the task?** Trees, graphs, grids, walls and water, intervals on a line, geometry: yes, draw one. Counting, sums, strings or plain rules: no, `null`. A picture exists to make the question easier. If the words are already clear without it, or it needs explaining itself, leave it out.
+Judge each question on its own; there is no fixed place and no fixed number. A picture exists to make something easier to understand, so first find **what is hard to follow in words, and where**:
 
-Draw it as an SVG and put it **in the statement**, right after the rule that it explains, with one line before it that says what it shows. Use a small input of its own, and never the best choice or the answer of an example. One picture is enough for nearly every question; a second only for a second rule. Leave `image` of the examples `null`, unless an example itself cannot be followed without one (the input is a tree, say).
+| What is hard to follow | Where the picture goes |
+|---|---|
+| The task or a rule itself: a shape, a layout, a movement, how something is measured | The statement, next to that rule |
+| The input of an example, or why its output is right: a tree, a graph, a grid, bars | That example, drawn from its own input |
+| An idea of the solution | The explanation in the Solutions tab |
+| Nothing: counting, sums, strings, plain rules | No picture |
+
+- A question can need none, one, or several. An example gets one because it needs it, not because another example has one.
+- One picture can do two jobs. If Example 1's picture also makes the rule clear, a line in the statement can point to it. If the rule has to be understood before the examples, draw it in the statement.
+- When the source problem has a picture, that is a strong sign that yours needs one, at the same kind of place. Draw your own for your story and your input; never copy theirs.
+- Prefer the input of an example over a new one, so the student has less to learn. Use a small separate input when it shows the rule more clearly.
+- If the user says where to put it, do that, and say so if you think that another place is clearer.
 
 What makes it good:
 
 - **One idea.** Before drawing, write the sentence that the picture must say ("water stops at the shorter gate"). Leave out everything that does not serve it.
+- **Recognizable.** A student must be able to match it to the input or the rule it explains. For an example this usually means drawing every element, with the chosen ones solid and the others faint or dashed.
 - **Real proportions.** A value of 8 is drawn twice as tall as 4. Compute positions in a script from the input; never place them by eye.
 - **Few colors, with a meaning:** dark for what is chosen, one accent for the result, gray for the rest. Nothing decorative: no gradients, shadows, icons or 3D.
-- **Short labels next to what they name**, at most about four, in the words of the statement. Indexes and values stand under their elements. Nothing overlaps or touches the edge.
-- **No hint.** It shows what the rules mean, never how to find the answer: no pointers, search order or steps of the algorithm.
+- **Short labels next to what they name**, few, and in the words of the statement. Indexes and values stand under their elements. Nothing overlaps or touches the edge.
+- **No hint** (statement and examples). It shows what the rules mean and why the output is right, never how to find it: no pointers, search order or steps of the algorithm.
 
-The format, which the validator checks: about 520 by 230 (so that it fits beside the editor), a `viewBox`, `font-size` 13 or more, a `<title>`, and a full light background (`#f8fafc`) with dark text, so that it reads in the dark and the light theme. Shapes and text only. Save it as `picture.svg` in the scratch folder. In the statement it stands alone on a line between two empty lines, as `![what it shows](address)`, where the address is:
+The format, which the validator checks: about 520 by 230 (so that it fits beside the editor), a `viewBox`, `font-size` 13 or more, a `<title>`, and a full light background (`#f8fafc`) with dark text, so that it reads in the dark and the light theme. Shapes and text only. Save it in the scratch folder. Its address is:
 
 ```python
 "data:image/svg+xml;base64," + base64.b64encode(Path("picture.svg").read_bytes()).decode()
 ```
+
+For an example, that is the value of `image`. In a statement or an explanation, write `![what it shows](address)` alone on a line, between two empty lines.
 
 **Look at it before you go on:** open the file in a browser or turn it into an image, and check every number against its input. Ask yourself if a student gets the idea in five seconds. If not, simplify it, or leave it out. If you cannot look at it, tell the user so.
 
@@ -322,7 +336,7 @@ Both files are one text for all languages, so name no language's own features.
 Write for a student who could not solve the question. They should be able to write the code after reading it.
 
 - Plain English and short sentences. Explain a term the first time you use it.
-- Point by point: a bold line names each part, then `- ` points or `1.` steps under it. The tab shows paragraphs, lists, `code`, **bold** and ``` blocks; it does not show `#` headings, tables or images.
+- Point by point: a bold line names each part, then `- ` points or `1.` steps under it. The tab shows paragraphs, lists, `code`, **bold**, ``` blocks and pictures; it does not show `#` headings or tables.
 - `optimal.md`, in this order: **Idea** (the one observation, and how you could have noticed it), **Steps**, **Why it works**, **Example** (one small input traced step by step, showing what each variable holds), **Complexity** (time and space, each with its reason).
 - `brute.md`, shorter: **Idea**, **Steps**, **Complexity**, **Why it is too slow** (count the operations at the biggest input). For an `EASY` question where it is fast enough, say so instead.
 
@@ -342,8 +356,8 @@ Time this code, never a shorter version of it: what is saved is what was measure
 
 Add one only when the idea is hard to follow in words: moving pointers, a tree, a grid, a graph, a stack or a table that fills step by step. A plain loop, a counter, a formula or a sort needs none.
 
-- Draw it as text in a ``` block, next to the step it explains. No pictures here.
-- Small: at most about 12 lines and 60 characters wide, so it fits the tab without scrolling.
+- Put it next to the step it explains. Rows of values with marks under them are clearest as text in a ``` block; a shape, such as a tree or bars, as a [picture](#pictures).
+- A text diagram is small: at most about 12 lines and 60 characters wide, so it fits the tab without scrolling.
 - Use the example's real values and label what each mark is. Show the state before and after a step rather than every step.
 - Read it without the text around it. If it is not clear, simplify it or leave it out.
 

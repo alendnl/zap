@@ -159,18 +159,22 @@ def measure(compiler: Compiler, question: dict, language: str, source: str, test
     return measured
 
 
+# A picture inside a text: ![what it shows](address) on a line of its own.
+PICTURE = re.compile(r"^!\[([^\]\n]*)\]\(([^()\s]+)\)[ \t]*$", re.MULTILINE)
+
+
 def explanation_problems(name: str, text: str) -> list:
     """What the page would show badly. Solutions and examples use the same formatting."""
     found = [] if text.strip() else [f"{name} is empty"]
     if text.count("```") % 2:
         found.append(f"{name}: a ``` block is not closed")
-    for index, part in enumerate(text.split("```")):
+    for index, part in enumerate(PICTURE.sub("", text).split("```")):
         lines = part.strip("\n").splitlines()
         if index % 2:
             if len(lines) > 15 or any(len(line) > 64 for line in lines):
                 found.append(f"{name}: a ``` block is too big, keep it to 12 lines of 60 characters")
-        elif any(re.match(r"\s*(#{1,6} |\|.*\|\s*$|!\[)", line) for line in lines):
-            found.append(f"{name}: no # headings, tables or pictures here")
+        elif any(re.match(r"\s*(#{1,6} |\|.*\|\s*$|.*!\[)", line) for line in lines):
+            found.append(f"{name}: no # headings or tables here, and a picture is ![what it shows](data:...) alone on its line")
     return found
 
 

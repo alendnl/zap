@@ -16,7 +16,7 @@ if str(ZAP_BE_DIR) not in sys.path:
 
 from app.questions.limits import check_language_limits
 from app.questions.models import QuestionCreate
-from measure_limits import explanation_problems
+from measure_limits import PICTURE, explanation_problems
 from app.questions.schema_utils import generate_starter_code, validate_io_schema_and_testcases
 
 EXPECTED_LANGUAGES = ["python", "c", "cpp", "java", "node"]
@@ -39,23 +39,16 @@ _LEAKS = re.compile(
 )
 
 
-# A picture of the statement: ![what it shows](address) on a line of its own.
-_PICTURE = re.compile(r"^!\[([^\]\n]*)\]\(([^()\s]+)\)[ \t]*$", re.MULTILINE)
-
-
 def _check_student_text(question: QuestionCreate) -> list[str]:
-    pictures = _PICTURE.findall(question.statement)
-    statement = _PICTURE.sub(r"\1", question.statement)
-    texts = {"title": question.title, "statement": statement, "constraints": "\n".join(question.constraints)}
+    texts = {"title": question.title, "statement": question.statement, "constraints": "\n".join(question.constraints)}
     texts |= {f"examples[{i}].explanation": ex.explanation or "" for i, ex in enumerate(question.examples)}
-    errors = [f"{name} gives the solution away: '{leak.group(0)}'" for name, text in texts.items()
+    errors = [error for name, text in texts.items() for error in _check_text_pictures(name, text)]
+    texts = {name: PICTURE.sub(r"\1", text) for name, text in texts.items()}
+    errors += [f"{name} gives the solution away: '{leak.group(0)}'" for name, text in texts.items()
               for leak in [_LEAKS.search(text)] if leak]
-    for number, (shows, address) in enumerate(pictures, 1):
-        errors += _check_picture(f"statement picture {number}", address)
-        if not shows.strip():
-            errors.append(f"statement picture {number} needs words in ![...] that say what it shows")
-    if "![" in statement:
-        errors.append("statement: a picture must be ![what it shows](data:...) alone on its line")
+    # Students never see these, so they may name the technique.
+    for text in {solution.explanation or "" for solution in question.solutions or []}:
+        errors += _check_text_pictures("a solution's explanation", text, student=False)
     for name, text in texts.items():
         if name.startswith("examples") and text.strip():
             errors += explanation_problems(name, text)
@@ -64,7 +57,18 @@ def _check_student_text(question: QuestionCreate) -> list[str]:
     return errors
 
 
-def _check_picture(name: str, image: str) -> list[str]:
+def _check_text_pictures(name: str, text: str, student: bool = True) -> list[str]:
+    errors: list[str] = []
+    for number, (shows, address) in enumerate(PICTURE.findall(text), 1):
+        errors += _check_picture(f"{name}, picture {number}", address, student)
+        if not shows.strip():
+            errors.append(f"{name}, picture {number} needs words in ![...] that say what it shows")
+    if "![" in PICTURE.sub("", text):
+        errors.append(f"{name}: a picture must be ![what it shows](data:...) alone on its line")
+    return errors
+
+
+def _check_picture(name: str, image: str, student: bool = True) -> list[str]:
     """A picture is an SVG inside the question, so it needs no upload and no other website."""
     prefix = "data:image/svg+xml;base64,"
     if not image.startswith(prefix):
@@ -93,7 +97,7 @@ def _check_picture(name: str, image: str) -> list[str]:
         if size and not (re.fullmatch(r"[\d.]+", size) and float(size) >= 13):
             errors.append(f"{name}: font-size {size} is too small to read, use 13 or more")
     words = " ".join(" ".join(root.itertext()).split())
-    if leak := _LEAKS.search(words):
+    if student and (leak := _LEAKS.search(words)):
         errors.append(f"{name} gives the solution away: '{leak.group(0)}'")
     if not any(str(node.tag).endswith("}title") and (node.text or "").strip() for node in root):
         errors.append(f"{name} needs a <title> that says what it shows")
