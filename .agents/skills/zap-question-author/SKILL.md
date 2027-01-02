@@ -212,7 +212,29 @@ Choose the scenarios and edges from minimum/maximum boundaries, single-element (
 **Big cases:** for `MEDIUM` and `HARD`, at the largest size in `constraints`, in the shape that hurts brute force most (space complexity, if that is what the question is about). Generate them with a seeded script and compute `expectedOutput` with the optimal solution. Never type them out.
 
 ### Sample Explanations
-Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: null`). Each `explanation` is 2 to 5 short sentences: which elements, positions, paths or operations give the output, the calculation with the real values, then why no other choice is better (when relevant). No full proof, and nothing that names or explains the optimized algorithm. Plain text in one paragraph: the page shows no backticks, bold or line breaks there.
+Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: null`).
+
+The student has just read a long statement, so each `explanation` must be quick to follow. Cover which elements, positions, paths or operations give the output, the calculation with the real values, and why no other choice is better (when relevant). No full proof, and nothing that names or explains the optimized algorithm.
+
+**Choose the form that explains this example best**, and mix them freely:
+
+- One or two sentences, when that is enough.
+- `- ` points, for separate facts or for comparing choices.
+- `1.` steps, when things happen in an order.
+- `code` marks around values, names and calculations; **bold** for the result or a key word.
+- A small text diagram in a ``` block, under the same rules as [Diagrams](#diagrams), when a position or a shape is hard to picture.
+
+Never one long paragraph: the validator refuses more than 400 characters without a line break. The page shows the same formatting in the statement, the example explanations and the Solutions tab; none of them shows `#` headings, tables or images. For example:
+
+```
+The best pair is marker `0` and marker `4`, both of height `5`.
+
+- Width: `4 - 0 = 4`
+- Water height: `min(5, 5) = 5`
+- Volume: `4 * 5 = 20`
+
+Using the tall gate at marker `2` gives only `2 * 5 = 10`, so the answer is **20**.
+```
 
 ### Input & Output Encoding
 - `testCases[i].input`: a JSON-encoded array of the logical function arguments matching `ioSchema.params` order. Array parameters stay nested inside the outer array, and C array size parameters are **never** included.

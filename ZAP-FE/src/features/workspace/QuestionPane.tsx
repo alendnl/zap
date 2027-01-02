@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Check, Clock, Copy, Cpu, Lock } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { getLanguageConfig } from "@/config/languages";
+import { splitLists } from "@/lib/listBlocks";
 import { formatSeconds, limitsFor } from "@/lib/questionLimits";
 import type { Difficulty, ExecutionLimits, LanguageLimits, QuestionExample } from "@/types/question";
 
@@ -59,8 +60,13 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   });
 }
 
+/** Formats every text of a question: paragraphs, lists, `code`, **bold** and ``` blocks. */
 export function renderStatementBlocks(statement: string): React.ReactNode {
-  return statement.split(/(```[\s\S]*?```)/g).map((seg, idx) => {
+  return statement.split(/(```[\s\S]*?```)/g).map((part, idx, parts) => {
+    // A ``` block has its own margin, so the empty lines around it are dropped.
+    let seg = part;
+    if (idx > 0) seg = seg.replace(/^(\s*\n)+/, "");
+    if (idx < parts.length - 1) seg = seg.trimEnd();
     if (seg.startsWith("```") && seg.endsWith("```")) {
       const inner = seg.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\n/, "").trimEnd();
       return (
@@ -74,9 +80,24 @@ export function renderStatementBlocks(statement: string): React.ReactNode {
     }
     if (!seg) return null;
     return (
-      <div key={idx} className="whitespace-pre-wrap">
-        {renderInlineFormatting(seg)}
-      </div>
+      <React.Fragment key={idx}>
+        {splitLists(seg).map((block, blockIdx) =>
+          block.kind === "text" ? (
+            <div key={blockIdx} className="whitespace-pre-wrap">
+              {renderInlineFormatting(block.text)}
+            </div>
+          ) : (
+            <ul key={blockIdx} className="my-2 space-y-1">
+              {block.items.map((item, itemIdx) => (
+                <li key={itemIdx} className={`flex gap-2 ${item.depth ? "pl-5" : ""}`}>
+                  <span className="shrink-0 select-none text-[var(--subtle)]">{item.marker}</span>
+                  <span className="min-w-0 break-words">{renderInlineFormatting(item.text)}</span>
+                </li>
+              ))}
+            </ul>
+          ),
+        )}
+      </React.Fragment>
     );
   });
 }
@@ -219,7 +240,7 @@ export const QuestionPane: React.FC<QuestionPaneProps> = ({
                     <span className="text-[var(--subtle)] font-mono text-xs select-none">
                       Explanation:{" "}
                     </span>
-                    {ex.explanation}
+                    {renderStatementBlocks(ex.explanation)}
                   </div>
                 )}
               </div>

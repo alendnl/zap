@@ -14,6 +14,7 @@ if str(ZAP_BE_DIR) not in sys.path:
 
 from app.questions.limits import check_language_limits
 from app.questions.models import QuestionCreate
+from measure_limits import explanation_problems
 from app.questions.schema_utils import generate_starter_code, validate_io_schema_and_testcases
 
 EXPECTED_LANGUAGES = ["python", "c", "cpp", "java", "node"]
@@ -42,8 +43,10 @@ def _check_student_text(question: QuestionCreate) -> list[str]:
     errors = [f"{name} gives the solution away: '{leak.group(0)}'" for name, text in texts.items()
               for leak in [_LEAKS.search(text)] if leak]
     for name, text in texts.items():
-        if name.startswith("examples") and re.search(r"`|\*\*|\n", text):
-            errors.append(f"{name} must be plain text in one paragraph: the page shows no backticks, bold or line breaks there")
+        if name.startswith("examples") and text.strip():
+            errors += explanation_problems(name, text)
+            if any(len(line) > 400 for line in text.splitlines()):
+                errors.append(f"{name} has a paragraph over 400 characters, hard to read: split it into points or shorter paragraphs")
     return errors
 
 

@@ -151,14 +151,14 @@ export const StatementExamplesTab: React.FC<StatementExamplesTabProps> = ({
                   <label className="block text-[11px] font-medium text-[var(--muted)] mb-1">
                     Explanation (Optional)
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={3}
                     value={ex.explanation ?? ""}
                     onChange={(e) =>
                       updateExample(idx, { explanation: e.target.value })
                     }
                     placeholder="Because nums[0] + nums[1] == 9..."
-                    className="w-full h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--ink)] resize-y focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div>
