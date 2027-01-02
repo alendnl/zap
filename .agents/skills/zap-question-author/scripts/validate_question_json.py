@@ -27,6 +27,25 @@ _FORBIDDEN_STARTER_PATTERNS = [
     (re.compile(r"\bprint\s*\("), "print()"),
 ]
 
+# Names of techniques that give the solution away to a student.
+_LEAKS = re.compile(
+    r"\b(hash ?(map|set|table)s?|two[- ]pointers?|sliding window|prefix sums?|binary search|dynamic programming"
+    r"|memoi[sz]ation|monotonic (stack|queue)|priority queue|union[- ]find|topological sort|breadth[- ]first"
+    r"|depth[- ]first|BFS|DFS|brute[- ]force|time complexity|O\([^)]*\))(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _check_student_text(question: QuestionCreate) -> list[str]:
+    texts = {"title": question.title, "statement": question.statement, "constraints": "\n".join(question.constraints)}
+    texts |= {f"examples[{i}].explanation": ex.explanation or "" for i, ex in enumerate(question.examples)}
+    errors = [f"{name} gives the solution away: '{leak.group(0)}'" for name, text in texts.items()
+              for leak in [_LEAKS.search(text)] if leak]
+    for name, text in texts.items():
+        if name.startswith("examples") and re.search(r"`|\*\*|\n", text):
+            errors.append(f"{name} must be plain text in one paragraph: the page shows no backticks, bold or line breaks there")
+    return errors
+
 
 def _check_starter_signatures(question: QuestionCreate) -> list[str]:
     errors: list[str] = []
@@ -128,6 +147,7 @@ def _validate_strict_contest(question: QuestionCreate) -> list[str]:
                 if not _outputs_equivalent(ex.output, public_tcs[idx].expectedOutput):
                     errors.append(f"examples[{idx}].output does not match PUBLIC testCases[{idx}].expectedOutput")
 
+    errors += _check_student_text(question)
     if not question.constraints:
         errors.append("constraints must not be empty")
     if not question.tags:

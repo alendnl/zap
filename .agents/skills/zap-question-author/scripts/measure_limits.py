@@ -5,7 +5,8 @@ and set the time limit of each language from the result.
 Each solution is only the student's function or class, as in starterCode. It is wrapped here
 with the same text the judge adds, then sent to the compiler once for each test.
 
-Each big test runs both solutions; only if they all pass do the other tests run the optimal one.
+The big tests run first; only if they all pass do both solutions run the other tests, which proves
+that the brute force that is saved is right too.
 
 Solutions folder: optimal.py .js .java .cpp .c and brute.py .js .java .cpp .c, and for --write
 optimal.md and brute.md, which explain each approach to a reader of the solutions.
@@ -17,6 +18,7 @@ ZAP_QUESTION_PASSWORD from the environment or the repository's .env, and signs o
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -103,6 +105,7 @@ def run(url: str, request: dict, token: str, optional: bool = False):
         except OSError as exc:  # no connection, or it was dropped before the answer
             if pause is None:
                 raise SystemExit(f"Cannot reach the compiler at {url}: {exc}")
+        print(f"The compiler did not answer, trying again in {pause} s.", file=sys.stderr, flush=True)
         time.sleep(pause)
 
 
@@ -156,6 +159,21 @@ def measure(compiler: Compiler, question: dict, language: str, source: str, test
     return measured
 
 
+def explanation_problems(name: str, text: str) -> list:
+    """What the Solutions tab would show badly."""
+    found = [] if text.strip() else [f"{name} is empty"]
+    if text.count("```") % 2:
+        found.append(f"{name}: a ``` block is not closed")
+    for index, part in enumerate(text.split("```")):
+        lines = part.strip("\n").splitlines()
+        if index % 2:
+            if len(lines) > 15 or any(len(line) > 64 for line in lines):
+                found.append(f"{name}: a ``` block is too big, keep it to 12 lines of 60 characters")
+        elif any(re.match(r"\s*(#{1,6} |\|.*\|\s*$|!\[)", line) for line in lines):
+            found.append(f"{name}: the tab does not show # headings, tables or images")
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("question", help="one question as JSON, with all test texts in it")
@@ -183,6 +201,11 @@ def main() -> int:
         missing += [name for name in ("optimal.md", "brute.md") if not (folder / name).is_file()]
     if missing:
         raise SystemExit(f"Missing in {folder}: {', '.join(missing)}")
+    if args.write:
+        unclear = [problem for name in ("optimal.md", "brute.md")
+                   for problem in explanation_problems(name, (folder / name).read_text(encoding="utf-8"))]
+        if unclear:
+            raise SystemExit("\n".join(unclear))
     for number, test in enumerate(tests, 1):
         if len(test["input"].encode()) > MAX_INPUT_BYTES:
             raise SystemExit(f"Test {number} has more than 1 MB of input. Make it smaller.")
@@ -196,7 +219,7 @@ def main() -> int:
     small = [n for n in range(1, len(tests) + 1) if n not in big]
 
     memory = limits_by_language(question)
-    problems, chosen, slowest, brute_runs = [], {}, {}, {}
+    problems, chosen, slowest, brute_runs, brute_proven = [], {}, {}, {}, set()
     sources = {
         (language, kind): (folder / f"{kind}.{EXTENSIONS[language]}").read_text(encoding="utf-8")
         for language in languages for kind in ("optimal", "brute")
@@ -215,6 +238,10 @@ def main() -> int:
                     problems.append(f"{language}: optimal fails test {number}: {status if status != 'SUCCESS' else 'wrong answer'} {note}".rstrip())
             else:
                 brute_runs.setdefault(language, []).append((ms, status, number))
+                if right:
+                    brute_proven.add(language)
+                elif status not in ("SUCCESS", "TIME_LIMIT_EXCEEDED") and number in small:
+                    problems.append(f"{language}: brute force fails test {number}: {status} {note}".rstrip())
                 if status == "SUCCESS" and not right:
                     problems.append(f"{language}: brute force gives another answer on test {number}, so one of the two is wrong")
 
@@ -235,10 +262,13 @@ def main() -> int:
                 problems.append(f"{language}: optimal takes {slowest[language]} ms, more than {OPTIMAL_MAX_MS}. Make the big tests smaller.")
             if not too_slow_on(language) and language not in accepted:
                 problems.append(f"{language}: brute force is not clearly over {limit_for(slowest[language])} ms on a big test. Make the big tests bigger.")
-        # Then one pass of the optimal solution over the rest, to check every answer.
+        # Then both solutions once over the rest, to check every answer.
         if not problems:
             for language in languages:
                 time_tests(language, "optimal", small)
+                time_tests(language, "brute", small)
+                if language not in brute_proven:
+                    problems.append(f"{language}: brute force gave no right answer on any test")
     finally:
         if token:
             sign_out(token)

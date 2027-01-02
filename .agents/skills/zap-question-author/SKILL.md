@@ -2,7 +2,8 @@
 name: zap-question-author
 description: >-
   Author original university-level DSA / competitive-programming contest questions
-  (single or bulk, any topic, any count) or convert raw problem descriptions into
+  (single or bulk, any topic, any count), or turn a problem link from any coding site
+  or a raw problem description into a story-based question (plain if the user says no story), as
   validated ZAP Question JSON payloads for /api/v1/questions and /admin/questions.
   Activate whenever the user asks to generate coding/contest/assessment questions,
   create story-based DSA problems, produce 10-testcase ZAP JSON batches, format or
@@ -13,15 +14,29 @@ description: >-
 
 # ZAP Question Author (`zap-question-author`)
 
-Generate original, contest-grade DSA problems — or convert raw problem statements — into validated ZAP Question JSON payloads ready for `/admin/questions` or `POST /api/v1/questions`.
+Turn a topic, a problem link or a raw problem statement into validated ZAP Question JSON payloads ready for `/admin/questions` or `POST /api/v1/questions`.
 
 This skill targets ZAP's **function-based** execution engine (`mode: "FUNCTION"`, `methodName: "solve"`), not stdin/stdout `PROGRAM` mode unless the user explicitly asks for `main()` stdin/stdout parsing.
 
 ## Modes & Clarification Rule
 
-1. **Authoring Mode (default)** — User asks to generate 1 or N questions on a topic (e.g., "generate 5 medium hashing questions", "create contest problems on trees"). Follow every authoring, story, no-leakage, test-case, and validation rule below.
-2. **Conversion Mode** — User supplies a complete problem statement, constraints, and raw test cases to format for ZAP. Preserve the original requirements, constraints, test-case inputs, and `expectedOutput` values faithfully — do not invent, simplify, or alter them. Structure them into ZAP JSON + `ioSchema`, align `starterCode`, and validate (skip `--strict-contest` if the supplied problem doesn't have 10 test cases / 2 examples).
-3. **Ask Only on Genuine Ambiguity** — Never ask about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `languageLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
+**Every question gets an original story, whatever the user gives.** Only the user can turn the story off, in words such as "no story", "story not needed", "plain" or "keep the exact question". "Convert", "format" or "upload" alone does not turn it off.
+
+| The user gives | Story (default): Authoring Mode | The user said no story: Conversion Mode |
+|---|---|---|
+| A topic | Write new questions | Same, with a short plain statement |
+| A link or a name, from any site (LeetCode, Codeforces, CodeChef, HackerRank, GeeksforGeeks and others) | Keep its logic and the size of its constraints. Write a new title, story, examples and tests | Keep the same task, rules, constraints, input and output. Write a short plain statement in your own words, and your own examples and tests: the site's text is not ours to copy |
+| The full problem as text | Keep its rules, constraints and supplied tests exactly. Write a new title, story and example explanations around them, and add tests up to 10 | Keep everything as supplied: text, constraints, test inputs and `expectedOutput` |
+
+- **No story changes only the wording.** Solutions, explanations, time limits and, for a topic or a link, the 10 tests and 2 examples stay required. Skip `--strict-contest` only when the user's own tests are kept and do not fit its counts.
+- **A link that cannot be read** (sign-in, blocked, empty page): use the problem only if its name makes it certain which one it is. Otherwise ask the user to paste the text; never guess the rules.
+- **Ask only on genuine ambiguity.** Never ask whether to write a story, or about optional defaults (`slug`, `difficulty`, `tags`, `executionLimits`, `languageLimits`, `methodName`, `status`, or `PUBLIC`/`HIDDEN` split). Ask a short targeted question only when a requirement cannot be resolved from the prompt (e.g., contradictory expected outputs or an unclear upload target environment).
+
+### Where to work
+
+Use one scratch folder per question, outside the repository: `question.json`, the script that builds it, and `solutions/`. `question.json` holds **one question object**, because the timing script takes one at a time. For a batch, repeat the work for each question.
+
+The scripts need no reading, this file says all they expect (`--help` lists the options). The order is: solutions and explanations, tests, validate, time, validate again, upload.
 
 ---
 
@@ -49,6 +64,8 @@ Defaults (unless explicitly overridden):
 ## Problem Quality, Story & No-Leakage Standards
 
 ### Quality Bar
+This bar is for questions you invent. When the user gives a problem, its logic stays as it is, even if it is a simple one.
+
 Act as a university-level / ICPC / Codeforces problem setter. Students should have to understand an unfamiliar scenario, identify the underlying pattern, derive logical relationships, and implement an efficient solution. Every problem must:
 - Be original (or a substantially original variation), deterministic, independently solvable, and technically sound within the execution limits.
 - Contain at least one non-obvious observation for `MEDIUM` and multiple interacting observations for `HARD`.
@@ -56,6 +73,8 @@ Act as a university-level / ICPC / Codeforces problem setter. Students should ha
 - Avoid bare textbook exercises (e.g., "count frequencies", "reverse a linked list", "find tree height", "implement binary search", "find max", "check palindrome") unless explicitly requested — embed those mechanics inside a meaningful logical challenge.
 
 ### Story & Problem Statement (~250–500 words)
+Without a story, skip this section and the next one's wording advice: state the task, the rules and the return value directly. Every rule and edge case must still be there.
+
 Write an immersive, contest-style problem statement so students can read it once and break down every rule without guessing hidden requirements:
 - Naturally cover: background/setting, characters or system, the specific challenge and why it matters, available input data, rules, restrictions/exceptional conditions, and the exact value the function must return.
 - **Meaningful, not decorative**: every rule in the story must map to an actual computational requirement — never paste a long intro onto an unrelated standard prompt.
@@ -178,8 +197,8 @@ Populate every field below and omit undocumented fields. Do **not** write `solut
 
 ## Test Cases, Examples & Serialization
 
-### Test Case Distribution (Authoring Mode)
-Generate **exactly 10** test cases per question — **2 `PUBLIC`** and **8 `HIDDEN`**, in this order — each with a unique UUID `id` and `enabled: true`:
+### Test Case Distribution
+Unless Conversion Mode keeps the user's own tests, generate **exactly 10** test cases per question — **2 `PUBLIC`** and **8 `HIDDEN`**, in this order — each with a unique UUID `id` and `enabled: true`:
 
 | Tests | Visibility | Kind |
 |---|---|---|
@@ -193,7 +212,7 @@ Choose the scenarios and edges from minimum/maximum boundaries, single-element (
 **Big cases:** for `MEDIUM` and `HARD`, at the largest size in `constraints`, in the shape that hurts brute force most (space complexity, if that is what the question is about). Generate them with a seeded script and compute `expectedOutput` with the optimal solution. Never type them out.
 
 ### Sample Explanations
-Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: null`). Each `explanation` must clearly trace which elements, positions, paths, or operations produce the output, why rules are satisfied, and why a better answer is impossible (when relevant) — without naming or explaining the optimized algorithm.
+Generate **exactly 2 `examples`** matching the 2 `PUBLIC` test cases (`image: null`). Each `explanation` is 2 to 5 short sentences: which elements, positions, paths or operations give the output, the calculation with the real values, then why no other choice is better (when relevant). No full proof, and nothing that names or explains the optimized algorithm. Plain text in one paragraph: the page shows no backticks, bold or line breaks there.
 
 ### Input & Output Encoding
 - `testCases[i].input`: a JSON-encoded array of the logical function arguments matching `ioSchema.params` order. Array parameters stay nested inside the outer array, and C array size parameters are **never** included.
@@ -213,10 +232,10 @@ Never guess an expected output. Before finalizing or uploading:
 1. **Programmatic Reference Solver**: Write and run a Python reference solver (and a brute-force cross-check on small inputs when feasible) against every `(input, expectedOutput)` pair in a temporary scratch script — assert exact equality, constraint satisfaction, optimality/tie-breakers, valid graph/tree structure, and absence of contradictions or integer overflow. Student-facing text never includes the solver or its analysis; they belong only in `solutions`, which students cannot read. The Python reference solver can be `optimal.py` of [Time limits](#time-limits-required).
 2. **Deterministic Schema & Starter Code Validation**:
    ```bash
-   # Authoring Mode (strict 10-case / 2-example / DRAFT / solve checks + starterCode generation):
+   # 10 tests and 2 examples, with or without a story (strict 10-case / 2-example / DRAFT / solve checks + starterCode generation):
    .venv/bin/python .agents/skills/zap-question-author/scripts/validate_question_json.py --fill-starter --strict-contest <path-to-question-or-batch.json>
 
-   # Conversion Mode (flexible count/status/methodName):
+   # The user's own tests, kept as supplied (flexible count/status/methodName):
    .venv/bin/python .agents/skills/zap-question-author/scripts/validate_question_json.py --fill-starter <path-to-question.json>
    ```
    The validator supports both a single JSON object and a JSON array of questions. Fix every reported error and confirm exit code `0` before outputting or uploading.
@@ -228,17 +247,18 @@ Never guess an expected output. Before finalizing or uploading:
 A limit must pass the intended solution and stop brute force, in every language. No language gets more than **1 second**, so that a slow submission does not keep a student waiting: tests run one after another. Measure; never guess.
 
 1. In a scratch folder write `optimal.{py,js,java,cpp,c}` and `brute.{py,js,java,cpp,c}`. Each is only the function or class, with the signature of `starterCode`. Read input the way a normal student would, nothing tuned.
-2. Run the script. It wraps each solution as the judge does, runs it through ZAP's **live** compiler, compares the answers and sets `languageLimits`. It first times both solutions on the three big cases (30 runs, each stopped at 3 s), and only when those pass runs the optimal one once over the other cases (35 runs). The admin-only batch route compiles once for several cases; where it is not available the script sends one case a call:
+2. Run the script. It wraps each solution as the judge does, runs it through ZAP's **live** compiler, compares the answers and sets `languageLimits`. It first times both solutions on the three big cases (30 runs, each stopped at 3 s), and only when those pass runs both once over the other cases (70 runs). That also proves the brute force in every language, since it finishes no big case. The admin-only batch route compiles once for several cases; where it is not available the script sends one case a call:
    ```bash
    .venv/bin/python .agents/skills/zap-question-author/scripts/measure_limits.py <question.json> --solutions <folder> --write
    ```
-   It signs in with `ZAP_QUESTION_EMAIL` and `ZAP_QUESTION_PASSWORD` from `.env`. If they are missing or refused, ask the user to fill them in; never ask for the password in chat or write it anywhere. The live compiler is the only source of limits: a local run is on a faster computer. Do not run it during a contest, students use the same compiler.
+   It signs in with `ZAP_QUESTION_EMAIL` and `ZAP_QUESTION_PASSWORD` from `.env`. If they are missing or refused, ask the user to fill them in; never ask for the password in chat or write it anywhere. The live compiler is the only source of limits: a local run is on a faster computer. If the user says that a contest is running, wait: students use the same compiler. Nothing in the API shows it, many contests have no start or end time.
 3. Fix what it reports and run again until it exits 0:
-   - **Optimal over 500 ms** in any language: lower the largest size in `constraints` in proportion to the time (3 times too slow needs about a third, for near-linear code) and regenerate the big cases.
+   - **Optimal over 500 ms** in any language: lower the largest size in `constraints` in proportion to the time (3 times too slow needs about a third, for near-linear code) and regenerate the big cases. If the constraints came with the user's own text, ask before you change them.
    - **Brute force passes:** raise the size. One size serves all languages, so the slowest optimal language caps it and the fastest brute-force language (usually C or C++) needs it large. An input is at most 1 MB.
+   - **Brute force gives another answer, or fails:** one of the two solutions is wrong. Find out which; never adjust the expected output to fit.
    - **Both cannot be met:** the brute force is not slow enough for a time limit to catch (for example `O(n log² n)` against `O(n log n)`, or `n²` in C). Tell the user, and only with their agreement pass `--brute-may-pass c,cpp`.
 
-In Conversion Mode the supplied tests stay as they are: if a check fails for lack of big cases, report it and offer to add them.
+Tests that the user supplied stay as they are: if a check fails for lack of big cases, report it and offer to add them.
 
 For `EASY` questions where brute force is meant to pass, run it with `--brute-may-pass python,node,java,cpp,c`.
 
@@ -261,8 +281,6 @@ Write for a student who could not solve the question. They should be able to wri
 - Point by point: a bold line names each part, then `- ` points or `1.` steps under it. The tab shows paragraphs, lists, `code`, **bold** and ``` blocks; it does not show `#` headings, tables or images.
 - `optimal.md`, in this order: **Idea** (the one observation, and how you could have noticed it), **Steps**, **Why it works**, **Example** (one small input traced step by step, showing what each variable holds), **Complexity** (time and space, each with its reason).
 - `brute.md`, shorter: **Idea**, **Steps**, **Complexity**, **Why it is too slow** (count the operations at the biggest input). For an `EASY` question where it is fast enough, say so instead.
-
-Give the explanations of the public examples in the question the same care.
 
 ### How to write the code
 
@@ -297,7 +315,7 @@ nums:    3  1  4  1
 
 ## Output Rules
 
-- **Authoring Mode (JSON output)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, and no intro, outro, hints or analysis around it (the `solutions` field stays inside).
+- **Authoring Mode (JSON output in the chat)**: Return a single valid JSON array containing the exact requested number of importable question objects (properly escaped, no trailing commas, no comments, no duplicate keys). When the user requests JSON-only output, return **only** the raw JSON — no markdown fences, and no intro, outro, hints or analysis around it (the `solutions` field stays inside).
 - **Conversion Mode (JSON output)**: Return **only** the single valid JSON object unless the user asked for a file, summary, or upload.
 - **Large batches and big cases**: If a question has big cases, or the batch is too large for a single response, write a complete `.json` file with every question intact — never truncate JSON, shrink test cases, shorten statements, omit starter code, or drop example explanations.
 
@@ -305,10 +323,10 @@ nums:    3  1  4  1
 
 ## Upload (last step)
 
-After validation and timing pass, upload the question, unless the user asked for JSON only:
+Uploading changes the live site, so it needs the user's yes. A request that says to upload is that yes: do not ask again. Otherwise show the title, limits and test counts, and ask once. Then:
 
 ```bash
 .venv/bin/python .agents/skills/zap-question-author/scripts/upload_question.py <question.json>
 ```
 
-It signs in with the question account in `.env` and creates each question as `DRAFT`, so students see nothing until an admin publishes it. A taken slug is refused (409): choose another, never overwrite. Report each id, slug and test counts.
+It signs in with the question account in `.env` and creates each question as `DRAFT`, so students see nothing until an admin publishes it. A taken slug is refused (409): change `slug` and upload again, with no new timing; never overwrite. Report each id, slug and test counts.
